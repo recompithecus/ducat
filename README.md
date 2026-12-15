@@ -141,6 +141,7 @@ choose a cell and press the new key or button: Escape cancels and Delete clears.
 | | Window size | 1x to 8x | `[Display] WindowScale` |
 | | Integer scaling | On, off | `[Display] IntegerScale` |
 | | Pixels | Nearest, sharp, smooth | `[Game] Pixels` |
+| | Widescreen (native player only; spike, docs/WIDESCREEN.md) | Off (default), on | `[Game] Widescreen` |
 | | Pixel aspect | Square, 8:7 | `[Game] PixelAspect` |
 | | Crop overscan | Off, top and bottom, all edges | `[Game] Overscan` |
 | | HUD split line | Clean, original | `[Game] HudSplit` |

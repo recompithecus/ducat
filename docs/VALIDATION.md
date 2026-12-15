@@ -684,6 +684,13 @@ five land intros give 91 kind and frame keys, none drawn with a different shape 
 Not verified: kinds and frames past the land intros against other graphics, sprite replacements in
 the window by eye.
 
+## Widescreen in the window (2026-12-15)
+
+`[Game] Widescreen` and `--widescreen` in the native player: results, harness and what was not
+run are in [WIDESCREEN.md](WIDESCREEN.md) "Results: window". With the setting off, 300 of 300
+compared frames at a 1920x1080 drawable were identical to the build before the change. No route
+check ran: the change touches presentation only.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
