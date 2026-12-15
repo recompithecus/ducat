@@ -7,6 +7,9 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- A Hor+ widescreen spike (docs/WIDESCREEN.md), offline only: `ducktales_native --wide-*` renders
+  wider windows with the room drawn from the level data around the unchanged guest frame, at the
+  same pixel size, sliding against the room's bounds. No setting yet; the window is unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and
