@@ -20,6 +20,17 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#ifndef _WIN32
+/* The MSVC names the mod core uses, outside Windows (no supported build:
+ * a Linux build of the window serves the Hor+ proof only). */
+#include <strings.h>
+#define _stricmp  strcasecmp
+#define _strnicmp strncasecmp
+#define strtok_s  strtok_r
+#define _fseeki64 fseeko
+#define _ftelli64 ftello
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
