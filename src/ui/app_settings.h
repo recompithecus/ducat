@@ -24,6 +24,7 @@ typedef struct {
     int clean_split;   /* bool */
     int pacing;        /* AppPacing; applies at the next launch */
     int volume;        /* 0..100 */
+    int widescreen;    /* bool: the one in force (app_present_widescreen) */
 } AppDisplay;
 
 void app_display_get(AppDisplay *out);

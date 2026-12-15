@@ -35,7 +35,12 @@
  *                 the decomp error that stopped the game, if any
  *   picture       app_ui_present (ui/app_present.h) or the plain picture, in
  *                 a texture the size of the picture, logical size and integer
- *                 scaling as the cycle host keeps them
+ *                 scaling as the cycle host keeps them. With [Game]
+ *                 Widescreen in force (or --widescreen on), the Hor+ picture
+ *                 for the drawable's size of this frame instead
+ *                 (native_wide_window.h), drawn at its own whole scale with
+ *                 no logical size; at exit a line reports how many shown
+ *                 frames were wide
  *   pacing        each frame at its deadline (1 / 60.0988 s); VSync as
  *                 [Display] VSync says (FramePacing resolves it at launch),
  *                 off while fast-forwarding or --uncapped
@@ -70,6 +75,7 @@
 #include "native/native_audio.h"
 #include "native/native_output.h"
 #include "native/native_player.h"
+#include "native/native_wide_window.h"
 
 #include "decomp/decomp.h"
 #include "ducktales/events.h"
@@ -77,6 +83,7 @@
 #include "host/ducktales_host.h"
 #include "host/ducktales_sprites.h"
 #include "mods/app_mods.h"
+#include "ui/app_present.h"
 #include "ui/app_ui.h"
 
 #include "cpu6502.h"
@@ -116,6 +123,7 @@ static char s_pad_guid[CYC_INPUT_MAX_PADS][40];
 static int s_pad_count;
 static bool s_fullscreen_chord;
 static char s_note_title[64], s_note_body[128];
+static long s_wide_shown, s_wide_frames;
 static uint64_t s_note_until;
 
 static void save_settings(void)
@@ -371,17 +379,53 @@ static void apply_fullscreen(void)
     }
 }
 
+/* The Hor+ picture of this frame for the drawable, when Widescreen is in force. */
+static bool wide_picture(int ow, int oh, NwShown *wide)
+{
+    if (!app_present_widescreen()) {
+        return false;
+    }
+    AppPresentation p;
+    app_present_get(&p);
+    bool tall = p.aspect == APP_ASPECT_8_7;
+    if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), wide)) {
+        return false;
+    }
+    s_wide_shown++;
+    s_wide_frames += wide->result.wide;
+    return true;
+}
+
+static void set_logical_size(int w, int h)
+{
+    int lw = 0, lh = 0;
+    SDL_RenderGetLogicalSize(s_ren, &lw, &lh);
+    if (lw != w || lh != h) {
+        SDL_RenderSetLogicalSize(s_ren, w, h);
+    }
+}
+
 static void show(void)
 {
     int ow = 0, oh = 0, w, h;
     SDL_GetRendererOutputSize(s_ren, &ow, &oh);
-    const uint32_t *pic = app_ui_present(&w, &h);
-    if (!pic || w <= 0 || h <= 0) {
-        pic = cyc_render_present(&w, &h);
+    NwShown wide;
+    const bool horplus = wide_picture(ow, oh, &wide);
+    const uint32_t *pic;
+    if (horplus) {
+        pic = wide.pixels;
+        w = wide.w;
+        h = wide.h;
+    } else {
+        pic = app_ui_present(&w, &h);
+        if (!pic || w <= 0 || h <= 0) {
+            pic = cyc_render_present(&w, &h);
+        }
     }
     if (!ensure_texture(w, h)) {
         return;
     }
+    set_logical_size(horplus ? 0 : w, horplus ? 0 : h);
     if (s_note_until > SDL_GetTicks64()) {
         static uint32_t *copy;
         static size_t copy_cap;
@@ -400,8 +444,12 @@ static void show(void)
     SDL_UpdateTexture(s_tex, NULL, pic, w * 4);
     SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);
     SDL_RenderClear(s_ren);
-    apply_integer_scale();
     SDL_Rect dst = { 0, 0, w, h };
+    if (horplus) {
+        dst = (SDL_Rect){ wide.dst_x, wide.dst_y, wide.dst_w, wide.dst_h };
+    } else {
+        apply_integer_scale();
+    }
     SDL_RenderCopy(s_ren, s_tex, NULL, &dst);
 }
 
@@ -681,6 +729,10 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
     }
     scheduling_end();
     app_ui_set_menu_tick(NULL);
+    if (s_wide_shown) {
+        printf("[ducktales] Widescreen: %ld of %ld shown frames wide\n", s_wide_frames, s_wide_shown);
+        fflush(stdout);
+    }
 #ifdef _WIN32
     SDL_SetWindowsMessageHook(NULL, NULL);
 #endif

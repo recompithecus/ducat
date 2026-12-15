@@ -11,6 +11,11 @@
  *   overscan       8 lines at the top and bottom, or 8 pixels on every edge
  *   pixels         nearest, sharp (area) or smooth (bilinear) scaling
  *   pixel aspect   square, or 8:7 as an NTSC television shows it
+ *   widescreen     [Game] Widescreen (off by default), or --widescreen for
+ *                  one run: the native player shows the room around the
+ *                  guest frame when the window is wider (docs/WIDESCREEN.md,
+ *                  native/native_wide_window.h); this file only keeps the
+ *                  choice and the guest frame it starts from
  *
  * Everything here works on the picture CycHostExtras.present hands the
  * window, after cyc_render_present (and any compositor the game installed),
@@ -58,6 +63,7 @@ typedef struct {
     int overscan;    /* AppOverscan */
     int pixels;      /* AppPixels */
     int aspect;      /* AppAspect */
+    int widescreen;  /* bool: saved choice; app_present_widescreen() is the one in force */
 } AppPresentation;
 
 void app_present_get(AppPresentation *out);
@@ -79,6 +85,17 @@ void app_present_base_size(int *w, int *h);
  * exists). NULL keeps the host's own picture. *exact is set when the picture
  * is already at drawable resolution, to be drawn 1:1. */
 const uint32_t *app_present_picture(int out_w, int out_h, bool integer_scale, int *w, int *h, bool *exact);
+
+/* Widescreen in force: a --widescreen value for this run, else the saved
+ * [Game] Widescreen. */
+bool app_present_widescreen(void);
+/* --widescreen on|off: this run only (-1 clears); config.ini keeps the saved
+ * choice. A change in the menu replaces it. */
+void app_present_override_widescreen(int on);
+
+/* The guest frame (256x240) as the window would show it before the crop and
+ * scaling: cyc_render_present with the clean HUD split when it is on. */
+const uint32_t *app_present_guest(void);
 
 #ifdef __cplusplus
 }

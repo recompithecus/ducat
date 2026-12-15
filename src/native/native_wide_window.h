@@ -1,0 +1,45 @@
+/*
+ * native_wide_window.h - the Hor+ picture in the player's window
+ * (native/native_wide_window.c, docs/WIDESCREEN.md "Window"): for the
+ * window's drawable size and pixel aspect, the solver's plan
+ * (native_wide_plan.h) and the composed picture (native_wide.h) of the last
+ * machine frame, with the rectangle it is drawn to. The window
+ * (native_window.c) calls it each shown frame while [Game] Widescreen is in
+ * force (ui/app_present.h), so a change of the drawable's width applies on
+ * the next frame. Owns no setting.
+ *
+ *   scale      whole game pixels: the plan's scale k on both axes (times the
+ *              pixel aspect across), the remainder black and centred; no
+ *              crop and no stretch of the guest frame
+ *   frames     every frame has the picture's width: a gameplay frame with
+ *              the room's level data in the margins, any other frame (title,
+ *              Land Select, a boss fight, a transition, a refused seam) the
+ *              guest frame unchanged in the middle on black, at the same
+ *              scale, so the guest frame never changes size
+ *   actors     none outside the guest's 256 columns (a candidate blocker)
+ */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "native/native_wide.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const uint32_t *pixels; /* w x h ARGB game pixels */
+    int w, h;
+    int dst_x, dst_y, dst_w, dst_h; /* drawable pixels it is drawn to */
+    NwResult result;                /* the composition's result (wide or why not) */
+} NwShown;
+
+/* False for a drawable that holds no game pixel (minimised): the window shows
+ * its normal picture. guest: the 256x240 frame to place (app_present_guest). */
+bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,
+                     NwShown *out);
+
+#ifdef __cplusplus
+}
+#endif

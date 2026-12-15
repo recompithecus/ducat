@@ -14,6 +14,9 @@
  *                 decompiled routines in replace mode (decomp/decomp_native.c)
  *   extra voices  [Audio] MusicUnderEffects and OverlapEffects, or
  *                 --music-under-effects and --overlap-effects for one run
+ *   widescreen    [Game] Widescreen (ui/app_present.h), or --widescreen for
+ *                 one run: the window's Hor+ picture (native_wide_window.h);
+ *                 the runs with no window ignore it
  *
  * Options: ROM [--hidden] [--exit-after N] [--config FILE] [--uncapped]
  * [--present-out FILE [--present-every N]] and each enhancement and sprite
@@ -45,6 +48,7 @@
 #include "host/ducktales_host.h"
 #include "host/ducktales_sprites.h"
 #include "mods/app_mods.h"
+#include "ui/app_present.h"
 #include "ui/app_ui.h"
 
 #include "cyc_render.h"
@@ -211,7 +215,7 @@ static int usage(const char *self)
             "        [--audio-out FILE [--audio-sim SPEC]]]\n"
             "       [--jump-scale N] [--no-damage on|off] [--infinite-time on|off] [--infinite-lives on|off]\n"
             "       [--start-lives 0-9|off] [--no-sprite-flicker on|off]\n"
-            "       [--music-under-effects on|off] [--overlap-effects on|off]\n"
+            "       [--music-under-effects on|off] [--overlap-effects on|off] [--widescreen on|off]\n"
             "       [--mods on|off] [--mods-dir DIR] [--mods-order ID:on|off,...] [--mods-dump DIR]\n",
             self);
     return 2;
@@ -223,7 +227,7 @@ int ducktales_host_main(int argc, char **argv)
     AudioSim sim;
     player_parse_audio_sim("refresh=0", &sim);
     long exit_after = -1, present_every = 1, frames = -1, state_check = -1;
-    int lag = -1;
+    int lag = -1, widescreen = -1;
     bool hidden = false, uncapped = false, mod_ok = false;
 
     struct {
@@ -271,6 +275,8 @@ int ducktales_host_main(int argc, char **argv)
         } else if ((!strcmp(a, "--music-under-effects") || !strcmp(a, "--overlap-effects")) && v &&
                    (!strcmp(v, "on") || !strcmp(v, "off"))) {
             s_voice_override[a[2] == 'o'] = !strcmp(argv[++i], "on");
+        } else if (!strcmp(a, "--widescreen") && v && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+            widescreen = !strcmp(argv[++i], "on");
         } else if (!strcmp(a, "--lag") && v && !strcmp(v, "none")) {
             lag = NATIVE_LAG_NONE, i++;
         } else if (!strcmp(a, "--lag") && v && !strcmp(v, "faithful")) {
@@ -313,6 +319,7 @@ int ducktales_host_main(int argc, char **argv)
         cyc_settings_load(&player_settings, player_settings_path, stderr, &GAME);
         ducktales_host_load_audio_settings(player_settings_path);
         player_settings.bind.shortcut_off |= 1u << CYC_SC_DISK;
+        app_present_override_widescreen(widescreen);
     } else {
         ducktales_host_set_decompiled(false);
     }
