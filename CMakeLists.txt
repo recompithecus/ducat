@@ -409,6 +409,9 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${_nes_cyc}/cyc_png.c")
     ducktales_native_target(ducktales_native)
+    if(NOT MSVC)
+        target_link_libraries(ducktales_native PRIVATE m)
+    endif()
 endif()
 
 # The player build on the native runtime (src/native/native_player.c, its window
