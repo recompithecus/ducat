@@ -337,6 +337,11 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/mods/core/fm_codec.c")
     target_include_directories(mods_catalogue_test PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/external/stb")
     target_compile_definitions(mods_catalogue_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+    # Unit test of the Hor+ window solver (pure C, no machine).
+    add_executable(wide_plan_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_plan_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
+    target_include_directories(wide_plan_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
 endif()
 
 # The native runtime (docs/NATIVE-RUNTIME.md): the same generated C as the
@@ -394,7 +399,15 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/game/ai.c"
         "${CMAKE_SOURCE_DIR}/src/game/tune.c"
         ${_ducktales_decomp}
-        "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c")
+        "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_present.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
+        "${_nes_cyc}/cyc_png.c")
     ducktales_native_target(ducktales_native)
 endif()
 

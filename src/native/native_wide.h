@@ -1,0 +1,63 @@
+/*
+ * native_wide.h - the Hor+ picture (native/native_wide.c): the guest's
+ * 256x240 frame, unchanged, placed in a wider picture whose other columns
+ * show the room from its level data (native_wide_world.h), drawn by the
+ * native renderer (native_render.h) with the frame's own pattern tables,
+ * palette, control and mask, at the frame's own playfield scroll. Outside
+ * gameplay, or when the level data does not reproduce the guest's own
+ * background, the picture is the guest frame centred on black.
+ * docs/WIDESCREEN.md.
+ *
+ *   HUD band   the lines above the playfield keep the guest's HUD in the
+ *              guest's columns; the margins repeat the HUD's edge column
+ *   seam       inside the guest's columns the decoded background is drawn
+ *              too and compared with the guest's own background, pixel by
+ *              pixel, on every playfield line below the split line: the
+ *              count is the frame's evidence that the margins continue the
+ *              guest's world
+ *   actors     none: sprites stay the guest's, clipped to its 256 columns
+ */
+#pragma once
+#include "native/native_render.h"
+#include "native/native_wide_plan.h"
+#include "native/native_wide_world.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Above this share of differing pixels the picture falls back to the guest
+ * frame: one 16x16 tile edit is 0.5 % of the compared area. */
+#define NW_SEAM_LIMIT_PERMILLE 20
+
+typedef struct {
+    const NvVideo *video; /* the guest frame's video state */
+    const uint32_t *argb; /* the guest's picture, 256x240 */
+    NwGame game;
+} NwFrame;
+
+typedef struct {
+    bool wide;       /* false: the guest frame centred on black */
+    const char *why; /* why not wide */
+    NwRoom room;
+    NwSpan span;
+    int view_x;        /* world X of the guest's column 0 */
+    int playfield_top; /* first line drawn from the level data */
+    long seam_checked; /* guest pixels compared with the decode */
+    long seam_differ;
+} NwResult;
+
+/* Compose the picture (plan->picture_w x plan->picture_h ARGB). */
+void nw_compose(const NwFrame *frame, const NwPlan *plan, uint32_t *picture, NwResult *result);
+
+/* The window's pixels (drawable_w x drawable_h): the picture scaled by
+ * plan->scale with nearest neighbour at plan->origin, black around it. */
+void nw_window(const NwPlan *plan, int drawable_w, int drawable_h, const uint32_t *picture, uint32_t *window);
+
+/* The guest frame alone at the same scale, centred: the normal picture to
+ * compare with (a picture with no margin). */
+void nw_window_native(const NwPlan *plan, int drawable_w, int drawable_h, const uint32_t *guest, uint32_t *window);
+
+#ifdef __cplusplus
+}
+#endif

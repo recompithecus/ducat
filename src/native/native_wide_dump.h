@@ -1,0 +1,38 @@
+/*
+ * native_wide_dump.h - ducktales_native's offline Hor+ render
+ * (native/native_wide_dump.c has the options and the files).
+ */
+#pragma once
+#include "native/native_wide_plan.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define NW_DUMP_MAX_WINDOWS 8
+
+typedef struct {
+    int windows;
+    int w[NW_DUMP_MAX_WINDOWS], h[NW_DUMP_MAX_WINDOWS];
+    NwPlan plan[NW_DUMP_MAX_WINDOWS];
+    long frames[64];
+    int frame_count;
+    long range_first, range_last;
+    const char *out_dir, *canvas_dir, *log_path;
+    FILE *log;
+} NwDump;
+
+/* argv[*i] is a --wide-* option: take it (and its value) and return true. */
+bool nw_dump_arg(NwDump *dump, int argc, char **argv, int *i);
+/* Plan every window size and open the log. False: report and stop. */
+bool nw_dump_open(NwDump *dump);
+/* After the frame ran: compose and write what was asked for. */
+bool nw_dump_frame(NwDump *dump, long frame);
+void nw_dump_close(NwDump *dump);
+
+#ifdef __cplusplus
+}
+#endif

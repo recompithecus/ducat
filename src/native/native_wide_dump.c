@@ -1,0 +1,178 @@
+/*
+ * native_wide_dump.c - ducktales_native's offline Hor+ render
+ * (native/native_wide_dump.h): after each frame, the guest picture through
+ * the native renderer (native_present.c), the Hor+ picture for every window
+ * size asked for (native_wide.h), and the files:
+ *
+ *   --wide-window WxH       a drawable size (repeatable, up to 8)
+ *   --wide-frames F,F,...   frames whose window pictures are written to
+ *   --wide-out DIR          DIR/<W>x<H>-<frame>-wide.png and -native.png (the
+ *                           normal picture at the same scale, to compare)
+ *   --wide-range A:B        frames whose game-pixel pictures (first window
+ *   --wide-canvas-out DIR   size) are written as DIR/<frame>.png, for a video
+ *   --wide-log FILE         one line per frame and window size:
+ *       <frame> <W>x<H> wide=0|1 [why="..."] view=<x> world=<x> guest=<col>
+ *       room=<row>:<first page>-<last page> seam=<differ>/<checked>
+ *
+ * It reads the machine and writes files only: the run's RAM, cycles and
+ * hashes are the same with and without it.
+ */
+#include "native/native_wide_dump.h"
+
+#include "native/native_cycle.h"
+#include "native/native_present.h"
+#include "native/native_runtime.h"
+#include "native/native_wide.h"
+
+#include "cyc_core.h"
+#include "cyc_png.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_FRAMES_LISTED 64
+
+static NvVideo s_video;
+
+static bool parse_size(const char *s, int *w, int *h)
+{
+    return sscanf(s, "%dx%d", w, h) == 2 && *w > 0 && *h > 0 && *w <= 16384 && *h <= 16384;
+}
+
+bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
+{
+    const char *a = argv[*i];
+    if (*i + 1 >= argc) {
+        return false;
+    }
+    const char *v = argv[*i + 1];
+    if (!strcmp(a, "--wide-window") && d->windows < NW_DUMP_MAX_WINDOWS) {
+        if (!parse_size(v, &d->w[d->windows], &d->h[d->windows])) {
+            return false;
+        }
+        d->windows++;
+    } else if (!strcmp(a, "--wide-frames")) {
+        for (const char *p = v; *p && d->frame_count < MAX_FRAMES_LISTED;) {
+            d->frames[d->frame_count++] = strtol(p, (char **)&p, 10);
+            if (*p == ',') {
+                p++;
+            }
+        }
+    } else if (!strcmp(a, "--wide-out")) {
+        d->out_dir = v;
+    } else if (!strcmp(a, "--wide-canvas-out")) {
+        d->canvas_dir = v;
+    } else if (!strcmp(a, "--wide-range")) {
+        if (sscanf(v, "%ld:%ld", &d->range_first, &d->range_last) != 2) {
+            return false;
+        }
+    } else if (!strcmp(a, "--wide-log")) {
+        d->log_path = v;
+    } else {
+        return false;
+    }
+    (*i)++;
+    return true;
+}
+
+bool nw_dump_open(NwDump *d)
+{
+    if (!d->windows) {
+        return !(d->out_dir || d->canvas_dir || d->log_path || d->frame_count);
+    }
+    for (int k = 0; k < d->windows; k++) {
+        NwPlanInput in = { d->w[k], d->h[k], 1, 1 };
+        if (!nw_plan(&in, &d->plan[k])) {
+            fprintf(stderr, "--wide-window %dx%d: no picture fits\n", d->w[k], d->h[k]);
+            return false;
+        }
+    }
+    if (d->log_path && !(d->log = fopen(d->log_path, "w"))) {
+        fprintf(stderr, "cannot write %s\n", d->log_path);
+        return false;
+    }
+    return true;
+}
+
+static bool listed(const NwDump *d, long frame)
+{
+    for (int k = 0; k < d->frame_count; k++) {
+        if (d->frames[k] == frame) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool write_window(const NwDump *d, int k, long frame, const char *kind, const uint32_t *picture,
+                         const uint32_t *guest)
+{
+    size_t n = (size_t)d->w[k] * (size_t)d->h[k];
+    uint32_t *window = (uint32_t *)malloc(n * sizeof *window);
+    if (!window) {
+        return false;
+    }
+    if (picture) {
+        nw_window(&d->plan[k], d->w[k], d->h[k], picture, window);
+    } else {
+        nw_window_native(&d->plan[k], d->w[k], d->h[k], guest, window);
+    }
+    char path[1024];
+    snprintf(path, sizeof path, "%s/%dx%d-%06ld-%s.png", d->out_dir, d->w[k], d->h[k], frame, kind);
+    bool ok = cyc_write_png(path, window, d->w[k], d->h[k]);
+    free(window);
+    if (!ok) {
+        fprintf(stderr, "cannot write %s\n", path);
+    }
+    return ok;
+}
+
+static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
+{
+    fprintf(d->log, "%ld %dx%d wide=%d", frame, d->w[k], d->h[k], r->wide);
+    if (!r->wide && r->why) {
+        fprintf(d->log, " why=\"%s\"", r->why);
+    }
+    fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld\n", r->view_x, r->span.world_x,
+            r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked);
+}
+
+bool nw_dump_frame(NwDump *d, long frame)
+{
+    if (!d->windows) {
+        return true;
+    }
+    native_present_frame(native_last_frame());
+    nv_cycle_fill(&s_video);
+    size_t prg_size = 0;
+    const uint8_t *prg = native_prg(&prg_size);
+    NwFrame f = { &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size } };
+    static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
+    bool ok = true;
+    for (int k = 0; k < d->windows; k++) {
+        NwResult r;
+        nw_compose(&f, &d->plan[k], picture, &r);
+        if (d->log) {
+            log_line(d, k, frame, &r);
+        }
+        if (d->out_dir && listed(d, frame)) {
+            ok = write_window(d, k, frame, "wide", picture, NULL) && ok;
+            ok = write_window(d, k, frame, "native", NULL, f.argb) && ok;
+        }
+        if (k == 0 && d->canvas_dir && frame >= d->range_first && frame <= d->range_last) {
+            char path[1024];
+            snprintf(path, sizeof path, "%s/%06ld.png", d->canvas_dir, frame);
+            ok = cyc_write_png(path, picture, d->plan[k].picture_w, d->plan[k].picture_h) && ok;
+        }
+    }
+    return ok;
+}
+
+void nw_dump_close(NwDump *d)
+{
+    if (d->log) {
+        fclose(d->log);
+        d->log = NULL;
+    }
+}

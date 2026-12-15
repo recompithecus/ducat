@@ -1,0 +1,169 @@
+/*
+ * native_wide_world.c - DuckTales' rooms and pages from the level data
+ * (native/native_wide_world.h). The tables and their layout are the ones
+ * docs/RENDERING.md ("Map, screen, block and metatile format") verified
+ * against the nametables; the decode follows the game's $CE2C, $CDAF and
+ * $CCBD (src/decomp/level/map.c) without touching the machine. Owns no
+ * setting.
+ */
+#include "native/native_wide_world.h"
+
+#include "game/ducktales_symbols.h"
+
+#include <string.h>
+
+#define PRG_BANK      0x4000u
+#define CELL_NONE     0xFF
+#define MAP_PAGES     8
+#define LAND_COUNT    5
+#define LAND_HIMAL    3
+#define LAND_MOON_    4
+#define BLOCK_ROWS    8
+#define BLOCK_COLUMNS 8
+#define SCREEN_BYTES  72
+#define TILE_ROWS     30
+#define ATTR_TABLE    0x3C0
+#define BOSS_BIT      0x80
+#define SCENE_CAMERA  0x02
+
+static uint8_t prg_at(const NwGame *g, unsigned bank, uint16_t addr)
+{
+    size_t banks = g->prg_size / PRG_BANK;
+    if (!banks) {
+        return 0;
+    }
+    size_t at = addr >= 0xC000 ? (banks - 1) * PRG_BANK + (addr - 0xC000u)
+                               : (bank % banks) * PRG_BANK + ((addr - 0x8000u) & (PRG_BANK - 1));
+    return at < g->prg_size ? g->prg[at] : 0;
+}
+
+static uint8_t ram(const NwGame *g, uint16_t addr)
+{
+    return g->ram[addr & 0x7FF];
+}
+
+static int map_cell(const NwGame *g, int row, int page)
+{
+    uint16_t grid = (uint16_t)(ram(g, DT_ADDR_MAP_GRID) | ram(g, DT_ADDR_MAP_GRID + 1) << 8);
+    int stride = ram(g, DT_ADDR_MAP_STRIDE);
+    if (grid < 0xC000 || row < 0 || row >= ram(g, DT_ADDR_MAP_ROWS) || page < 0 || page >= MAP_PAGES ||
+        page >= stride) {
+        return CELL_NONE;
+    }
+    return prg_at(g, 0, (uint16_t)(grid + row * stride + page));
+}
+
+bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
+{
+    const char *reason = NULL;
+    if (ram(g, DT_ADDR_LAND) >= LAND_COUNT) {
+        reason = "not a land";
+    } else if (!ram(g, DT_ADDR_HUD_SPLIT)) {
+        reason = "no HUD split";
+    } else if (ram(g, DT_ADDR_PPU_OFF)) {
+        reason = "blanked";
+    } else if (ram(g, DT_ADDR_ROW_SCROLL)) {
+        reason = "row scroll";
+    } else if (ram(g, DT_ADDR_BG_OFF_BELOW_SPLIT)) {
+        reason = "background off";
+    } else if (ram(g, DT_ADDR_BOSS_FIGHT) & BOSS_BIT) {
+        reason = "boss fight";
+    } else if (ram(g, DT_ADDR_SCENE) & SCENE_CAMERA) {
+        reason = "scripted camera";
+    }
+    int row = ram(g, DT_ADDR_MAP_ROW), page = ram(g, DT_ADDR_CAMERA_PAGE);
+    if (!reason && map_cell(g, row, page) == CELL_NONE) {
+        reason = "no screen";
+    }
+    if (why) {
+        *why = reason;
+    }
+    if (reason) {
+        return false;
+    }
+    int first = page, last = page;
+    while (first > 0 && map_cell(g, row, first - 1) != CELL_NONE) {
+        first--;
+    }
+    while (last + 1 < MAP_PAGES && map_cell(g, row, last + 1) != CELL_NONE) {
+        last++;
+    }
+    room->row = row;
+    room->page_first = first;
+    room->page_last = last;
+    room->bound_left = first * NW_PAGE_PIXELS;
+    room->bound_right = (last + 1) * NW_PAGE_PIXELS;
+    room->camera_x = page * NW_PAGE_PIXELS + ram(g, DT_ADDR_CAMERA_X);
+    return true;
+}
+
+/* $CD24: the opened passages, drawn over the map unless a row scroll runs
+ * (the caller's room excludes one). Returns the metatile to draw and clears
+ * *attr like the original when the Himalayas passage is drawn. */
+static uint8_t substitute(const NwGame *g, int screen, int cell, int quadrant, uint8_t metatile, uint8_t *attr)
+{
+    int land = ram(g, DT_ADDR_LAND);
+    if (land == LAND_MOON_) {
+        if (!(ram(g, DT_ADDR_PROGRESS_A1) & 0x80) || screen != 0x27 || cell < 0x20) {
+            return metatile;
+        }
+        int column = (cell & 7) << 3;
+        if (column == 0x18 && (quadrant & 1)) {
+            return 0xD6;
+        }
+        if (column == 0x20 && !(quadrant & 1)) {
+            return 0xD7;
+        }
+        return metatile;
+    }
+    if (land != LAND_HIMAL || !ram(g, DT_ADDR_HIMALAYAS_OPEN) || screen != 0x28 || (cell != 0x21 && cell != 0x29)) {
+        return metatile;
+    }
+    *attr = 0;
+    return 0x88;
+}
+
+static void put_metatile(uint8_t *nt, int tile_row, int tile_col, const NwGame *g, unsigned bank, uint8_t metatile)
+{
+    for (int k = 0; k < 4; k++) {
+        int r = tile_row + (k >> 1), c = tile_col + (k & 1);
+        if (r < TILE_ROWS) {
+            nt[r * 32 + c] = prg_at(g, bank, (uint16_t)(DT_METATILE_TILES + k * 0x100 + metatile));
+        }
+    }
+}
+
+bool nw_world_page(const NwGame *g, int row, int page, uint8_t nt[0x400])
+{
+    int id = map_cell(g, row, page);
+    memset(nt, 0, 0x400);
+    if (id == CELL_NONE) {
+        return false;
+    }
+    int screen_index = row * ram(g, DT_ADDR_MAP_STRIDE) + page;
+    uint16_t screen = (uint16_t)(DT_SCREEN_BASE + id * SCREEN_BYTES);
+    unsigned tiles = ram(g, DT_ADDR_TILESET_BANK);
+    for (int r = 0; r < BLOCK_ROWS; r++) {
+        uint8_t ninth = prg_at(g, DT_SCREEN_BANK, (uint16_t)(screen + DT_SCREEN_NINTH_BITS + r));
+        for (int c = 0; c < BLOCK_COLUMNS; c++) {
+            int cell = r * BLOCK_COLUMNS + c;
+            unsigned block = prg_at(g, DT_SCREEN_BANK, (uint16_t)(screen + cell));
+            if (ninth & prg_at(g, 0, (uint16_t)(DT_CODE_NINTH_BIT_MASK + c))) {
+                block |= 0x100;
+            }
+            uint16_t entry = (uint16_t)(DT_BLOCK_BASE + block * 4);
+            uint8_t attr = 0;
+            for (int q = 3; q >= 0; q--) {
+                if (q >= 2 && r == BLOCK_ROWS - 1) {
+                    continue;
+                }
+                uint8_t metatile = prg_at(g, tiles, (uint16_t)(entry + q));
+                attr |= (uint8_t)((prg_at(g, tiles, (uint16_t)(DT_METATILE_ATTR + metatile)) & 3) << 2 * q);
+                metatile = substitute(g, screen_index, cell, q, metatile, &attr);
+                put_metatile(nt, r * 4 + (q >> 1) * 2, c * 4 + (q & 1) * 2, g, tiles, metatile);
+            }
+            nt[ATTR_TABLE + cell] = attr;
+        }
+    }
+    return true;
+}

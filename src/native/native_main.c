@@ -14,6 +14,7 @@
  *                        [--sound-request FRAME:IDS]
  *                        [--save-state F:FILE] [--load-state FILE]
  *                        [--decomp off|replace]
+ *                        [--wide-window WxH ... (native_wide_dump.c)]
  *
  * --input takes the cycle host's route format (tests/routes): one
  * "<frame> BUTTONS" line per change, buttons joined by +, "-" releases, "2:"
@@ -61,6 +62,7 @@
 #include "native/native_route.h"
 #include "native/native_runtime.h"
 #include "native/native_state.h"
+#include "native/native_wide_dump.h"
 
 #include "cpu6502.h"
 #include "cyc_recomp.h"
@@ -76,6 +78,7 @@
 #define MAX_STATE_SAVES 256
 
 static NativeRoute route;
+static NwDump wide = { .range_first = 1 };
 
 static struct {
     long frame;
@@ -249,6 +252,8 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--decomp") && i + 1 < argc && Decomp_ParseMode(argv[i + 1], &decomp) &&
                    decomp != DECOMP_CHECK) {
             i++;
+        } else if (!strncmp(argv[i], "--wide-", 7) && nw_dump_arg(&wide, argc, argv, &i)) {
+            continue;
         } else if (argv[i][0] != '-' && !rom) {
             rom = argv[i];
         } else {
@@ -304,6 +309,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "--decomp replace needs --lag none\n");
         return 2;
     }
+    if (!nw_dump_open(&wide)) {
+        return 2;
+    }
     native_power_on();
     native_set_lag_mode(lag_mode);
     Decomp_SetMode(decomp);
@@ -337,6 +345,9 @@ int main(int argc, char **argv)
         cyc_trace_enabled = trace_f && frame == trace_frame;
         cyc_trace_file = cyc_trace_enabled ? trace_f : NULL;
         native_run_frame();
+        if (!nw_dump_frame(&wide, frame)) {
+            return 2;
+        }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {
                 native_poke((uint16_t)(0xC8 + k), k < request_count ? requests[k] : 0x88);
@@ -398,6 +409,7 @@ int main(int argc, char **argv)
         }
     }
     double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+    nw_dump_close(&wide);
     if (lag_f) {
         fclose(lag_f);
     }
