@@ -25,6 +25,8 @@ typedef struct {
     long range_first, range_last;
     const char *out_dir, *canvas_dir, *log_path;
     FILE *log;
+    const char *band_log_path, *band_out; /* --wide-band-log, --wide-band-out (native_wide_band.h) */
+    FILE *band_log;
     bool no_edits;        /* --wide-edits off */
     bool actors;          /* --wide-actors on */
     bool hud_guest;       /* --wide-hud off */

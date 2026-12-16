@@ -19,6 +19,9 @@
  *       the guest frame and the HUD pixels drawn from its own render)
  *   and at the end, on stdout, the model's counts (native_wide_edits.h):
  *       wide edits: decodes= unbinds= edits= unbound= wrapped= forgets= overflows=
+ *   --wide-band-log FILE    the HUD band coverage measure, one line per frame
+ *   --wide-band-out DIR     and window size; HUD-less media of --wide-frames
+ *                           (native_wide_band.h)
  *   --wide-edits off        draw the level data alone (the spike's picture),
  *                           without the tile edit model, to compare
  *   --wide-hud off          keep the HUD with the guest frame (the picture
@@ -44,6 +47,7 @@
 #include "native/native_present.h"
 #include "native/native_runtime.h"
 #include "native/native_wide.h"
+#include "native/native_wide_band.h"
 #include "native/native_wide_watch.h"
 
 #include "cyc_core.h"
@@ -95,6 +99,10 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         }
     } else if (!strcmp(a, "--wide-log")) {
         d->log_path = v;
+    } else if (!strcmp(a, "--wide-band-log")) {
+        d->band_log_path = v;
+    } else if (!strcmp(a, "--wide-band-out")) {
+        d->band_out = v;
     } else if (!strcmp(a, "--wide-edits") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->no_edits = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
@@ -111,7 +119,7 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
 bool nw_dump_open(NwDump *d)
 {
     if (!d->windows) {
-        return !(d->out_dir || d->canvas_dir || d->log_path || d->frame_count);
+        return !(d->out_dir || d->canvas_dir || d->log_path || d->frame_count || d->band_log_path || d->band_out);
     }
     for (int k = 0; k < d->windows; k++) {
         NwPlanInput in = { d->w[k], d->h[k], 1, 1 };
@@ -122,6 +130,10 @@ bool nw_dump_open(NwDump *d)
     }
     if (d->log_path && !(d->log = fopen(d->log_path, "w"))) {
         fprintf(stderr, "cannot write %s\n", d->log_path);
+        return false;
+    }
+    if (d->band_log_path && !(d->band_log = fopen(d->band_log_path, "w"))) {
+        fprintf(stderr, "cannot write %s\n", d->band_log_path);
         return false;
     }
     nw_watch_enable(!d->no_edits);
@@ -220,6 +232,11 @@ bool nw_dump_frame(NwDump *d, long frame)
         if (d->log) {
             log_line(d, k, frame, &r);
         }
+        if (d->band_log || (d->band_out && listed(d, frame))) {
+            ok = nw_band_frame(&f, &d->plan[k], d->w[k], d->h[k], &r, picture, frame, d->band_log,
+                               d->band_out && listed(d, frame) ? d->band_out : NULL) &&
+                 ok;
+        }
         if (k == 0) {
             d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH, r.bound_right,
                                          r.span.guest_x, r.bound_left };
@@ -259,5 +276,9 @@ void nw_dump_close(NwDump *d)
     if (d->log) {
         fclose(d->log);
         d->log = NULL;
+    }
+    if (d->band_log) {
+        fclose(d->band_log);
+        d->band_log = NULL;
     }
 }
