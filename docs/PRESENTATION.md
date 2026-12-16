@@ -35,7 +35,7 @@ HUD chooses how the HUD sits over the wide picture: Original (the game's band, i
 the picture's edges), Compact or Hidden (the band shows the level and the game's own boxes come
 back as plates in the top corners, always or only when a value changes; docs/WIDESCREEN.md "HUD
 modes"). Widescreen actors, unlike the rest of this page, changes the game (docs/WIDESCREEN.md
-"Window actors").
+"Actors at the picture's edge").
 
 ## How it attaches to NESRecomp
 
