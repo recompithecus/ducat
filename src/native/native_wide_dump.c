@@ -13,9 +13,17 @@
  *   --wide-log FILE         one line per frame and window size:
  *       <frame> <W>x<H> wide=0|1 [why="..."] view=<x> world=<x> guest=<col>
  *       room=<row>:<first page>-<last page> seam=<differ>/<checked>
+ *       edits=<quadrants drawn from the tile edit model>
+ *   and at the end, on stdout, the model's counts (native_wide_edits.h):
+ *       wide edits: decodes= unbinds= edits= unbound= wrapped= forgets= overflows=
+ *   --wide-edits off        draw the level data alone (the spike's picture),
+ *                           without the tile edit model, to compare
  *
  * It reads the machine and writes files only: the run's RAM, cycles and
- * hashes are the same with and without it.
+ * hashes are the same with and without it. With a window size the tile edit
+ * watch is on (native_wide_watch.h) unless --wide-edits off; --save-state
+ * then carries its model, and a state loaded without one (--load-state)
+ * starts it with every slot unknown.
  */
 #include "native/native_wide_dump.h"
 
@@ -23,6 +31,7 @@
 #include "native/native_present.h"
 #include "native/native_runtime.h"
 #include "native/native_wide.h"
+#include "native/native_wide_watch.h"
 
 #include "cyc_core.h"
 #include "cyc_png.h"
@@ -69,6 +78,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         }
     } else if (!strcmp(a, "--wide-log")) {
         d->log_path = v;
+    } else if (!strcmp(a, "--wide-edits") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->no_edits = !strcmp(v, "off");
     } else {
         return false;
     }
@@ -92,6 +103,7 @@ bool nw_dump_open(NwDump *d)
         fprintf(stderr, "cannot write %s\n", d->log_path);
         return false;
     }
+    nw_watch_enable(!d->no_edits);
     return true;
 }
 
@@ -134,8 +146,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (!r->wide && r->why) {
         fprintf(d->log, " why=\"%s\"", r->why);
     }
-    fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld\n", r->view_x, r->span.world_x,
-            r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked);
+    fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d\n", r->view_x, r->span.world_x,
+            r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
+            r->edits_drawn);
 }
 
 bool nw_dump_frame(NwDump *d, long frame)
@@ -143,11 +156,12 @@ bool nw_dump_frame(NwDump *d, long frame)
     if (!d->windows) {
         return true;
     }
+    nw_watch_frame_end();
     native_present_frame(native_last_frame());
     nv_cycle_fill(&s_video);
     size_t prg_size = 0;
     const uint8_t *prg = native_prg(&prg_size);
-    NwFrame f = { &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size } };
+    NwFrame f = { &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size }, nw_watch_edits() };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
@@ -171,6 +185,13 @@ bool nw_dump_frame(NwDump *d, long frame)
 
 void nw_dump_close(NwDump *d)
 {
+    const NwEdits *e = nw_watch_edits();
+    if (e) {
+        const NwEditStats *t = &e->stats;
+        printf("wide edits: decodes=%u unbinds=%u edits=%u unbound=%u wrapped=%u forgets=%u overflows=%u\n",
+               (unsigned)t->decodes, (unsigned)t->unbinds, (unsigned)t->edits, (unsigned)t->edits_unbound,
+               (unsigned)t->edits_wrapped, (unsigned)t->forgets, (unsigned)t->overflows);
+    }
     if (d->log) {
         fclose(d->log);
         d->log = NULL;

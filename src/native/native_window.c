@@ -58,7 +58,10 @@
  *                 the frame loop in the MMCSS "Games" class and a 1 ms timer,
  *                 so an unfocused window keeps its pace
  *   save states   F8 saves and F9 loads <exe dir>/saves/DuckTales.native-state:
- *                 CPU, bus, video state and the frame count (native_runtime.h)
+ *                 CPU, bus, video state and the frame count (native_runtime.h).
+ *                 While the Hor+ picture is in force the tile edit model's
+ *                 section follows them (native_wide_watch.h); a state
+ *                 without it leaves every slot of the model unknown
  *
  * The player is three files that share native_player.h: native_player.c
  * (the entry, its options and the frame both kinds of run play), this window
@@ -75,6 +78,7 @@
 #include "native/native_audio.h"
 #include "native/native_output.h"
 #include "native/native_player.h"
+#include "native/native_wide_watch.h"
 #include "native/native_wide_window.h"
 
 #include "decomp/decomp.h"
@@ -207,15 +211,16 @@ static void save_state(void)
 {
     char path[1200];
     state_path(path, sizeof path);
-    size_t size = native_state_save(NULL, 0);
-    uint8_t *blob = (uint8_t *)malloc(size);
+    size_t size = native_state_save(NULL, 0), wide = nw_watch_save_section(NULL, 0);
+    uint8_t *blob = (uint8_t *)malloc(size + wide);
     FILE *f = blob ? fopen(path, "wb") : NULL;
     bool ok = false;
     if (f) {
         uint32_t head[3] = { STATE_VERSION, native_prg_hash(), (uint32_t)size };
         native_state_save(blob, size);
+        nw_watch_save_section(blob + size, wide);
         ok = fwrite(STATE_MAGIC, 1, 8, f) == 8 && fwrite(head, sizeof head, 1, f) == 1 &&
-             fwrite(blob, 1, size, f) == size;
+             fwrite(blob, 1, size + wide, f) == size + wide;
         ok = fclose(f) == 0 && ok;
     }
     free(blob);
@@ -229,17 +234,23 @@ static void load_state(void)
     size_t size = 0;
     uint8_t *data = player_read_file(path, &size);
     uint32_t head[3];
+    size_t machine = 0;
     if (!data) {
         snprintf(why, sizeof why, "no saved state");
     } else if (size < 8 + sizeof head || memcmp(data, STATE_MAGIC, 8)) {
         snprintf(why, sizeof why, "not a state file");
     } else {
         memcpy(head, data + 8, sizeof head);
-        if (head[0] != STATE_VERSION || head[1] != native_prg_hash() || head[2] != size - 8 - sizeof head) {
+        machine = 8 + sizeof head + head[2];
+        if (head[0] != STATE_VERSION || head[1] != native_prg_hash() || head[2] > size - 8 - sizeof head ||
+            !nw_watch_section_fits(data + machine, size - machine)) {
             snprintf(why, sizeof why, "saved by another version");
-        } else if (!native_state_load(data + 8 + sizeof head, size - 8 - sizeof head)) {
+        } else if (!native_state_load(data + 8 + sizeof head, head[2])) {
             snprintf(why, sizeof why, "the state does not fit this build");
         }
+    }
+    if (!why[0]) {
+        nw_watch_load_section(data + machine, size - machine);
     }
     free(data);
     if (!why[0]) {
@@ -557,6 +568,14 @@ static void SDLCALL window_message(void *data, void *hwnd, unsigned int message,
 }
 #endif
 
+/* One machine frame, with the Hor+ picture's tile edit watch on while the
+ * picture is in force (a menu change applies from the next frame). */
+static void run_frame(uint8_t pad0, uint8_t pad1)
+{
+    nw_watch_enable(app_present_widescreen());
+    player_run_frame(pad0, pad1);
+}
+
 static int menu_tick(bool run)
 {
     static Uint64 next;
@@ -571,7 +590,7 @@ static int menu_tick(bool run)
     }
     int ran = 0;
     while (next <= now) {
-        player_run_frame(0, 0);
+        run_frame(0, 0);
         queue_audio(false);
         next += frame_ticks;
         ran++;
@@ -693,7 +712,7 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
         uint8_t buttons[2] = { st.buttons[0], st.buttons[1] };
         app_ui_input(buttons);
         app_ui_frame_begin();
-        player_run_frame(buttons[0], buttons[1]);
+        run_frame(buttons[0], buttons[1]);
         frames_done++;
         bool fast = st.shortcut[CYC_SC_FAST_FORWARD];
         queue_audio(fast);

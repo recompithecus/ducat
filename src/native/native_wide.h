@@ -15,10 +15,15 @@
  *              pixel, on every playfield line below the split line: the
  *              count is the frame's evidence that the margins continue the
  *              guest's world
+ *   tile edits the decoded pages carry the background the game changed
+ *              over the level data and the nametables still hold (a broken
+ *              block, an opened passage of the tile edit), from the run's
+ *              model (native_wide_edits.h), by world block
  *   actors     none: sprites stay the guest's, clipped to its 256 columns
  */
 #pragma once
 #include "native/native_render.h"
+#include "native/native_wide_edits.h"
 #include "native/native_wide_plan.h"
 #include "native/native_wide_world.h"
 
@@ -34,6 +39,7 @@ typedef struct {
     const NvVideo *video; /* the guest frame's video state */
     const uint32_t *argb; /* the guest's picture, 256x240 */
     NwGame game;
+    const NwEdits *edits; /* the run's tile edits; NULL: the level data alone */
 } NwFrame;
 
 typedef struct {
@@ -45,6 +51,7 @@ typedef struct {
     int playfield_top; /* first line drawn from the level data */
     long seam_checked; /* guest pixels compared with the decode */
     long seam_differ;
+    int edits_drawn; /* edited 16x16 quadrants drawn from the model */
 } NwResult;
 
 /* Compose the picture (plan->picture_w x plan->picture_h ARGB). */

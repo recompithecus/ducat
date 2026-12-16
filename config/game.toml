@@ -852,3 +852,23 @@ bank = 6
 addr = 0xAF2B
 length = 8
 crc32 = 0x60B1217E
+
+# Widescreen watch (src/native/native_wide_watch.c, docs/WIDESCREEN.md "Tile
+# edits"): read-only observers of the block decoder and the tile edit for the
+# Hor+ picture, enabled only while it is in force. They come after the
+# decompilation's sites, so at $F574 the decompiled routine runs first in
+# replace mode.
+
+# Level_DecodeBlock's entry
+[[mod_function_hook]]
+id = "ducktales.widescreen.decode-block"
+addr = 0xCCBD
+length = 8
+crc32 = 0xBC76485E
+
+# Level_TileEdit's entry
+[[mod_function_hook]]
+id = "ducktales.widescreen.tile-edit"
+addr = 0xF574
+length = 8
+crc32 = 0xB3B7F5F4

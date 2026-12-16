@@ -412,6 +412,8 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${_nes_cyc}/cyc_png.c")
     ducktales_native_target(ducktales_native)
@@ -438,6 +440,8 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
         "${CMAKE_SOURCE_DIR}/src/game/ducktales_state.c"
         "${CMAKE_SOURCE_DIR}/src/game/game_ram.c"

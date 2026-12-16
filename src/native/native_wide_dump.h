@@ -23,6 +23,7 @@ typedef struct {
     long range_first, range_last;
     const char *out_dir, *canvas_dir, *log_path;
     FILE *log;
+    bool no_edits; /* --wide-edits off */
 } NwDump;
 
 /* argv[*i] is a --wide-* option: take it (and its value) and return true. */

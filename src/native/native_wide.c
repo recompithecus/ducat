@@ -70,10 +70,14 @@ static int view_x(const NvSegment *s, int camera_x)
 /* Draw page `page` of the room with the native renderer into the strip's
  * columns it covers: the frame's pattern tables, palette, control and mask,
  * no sprites. */
-static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room, int page, int strip_x0, int width)
+static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room, int page, int strip_x0, int width,
+                      NwResult *r)
 {
     if (!nw_world_page(&f->game, room->row, page, s_nametable)) {
         return;
+    }
+    if (f->edits) {
+        r->edits_drawn += nw_edits_overlay(f->edits, &f->game, room->row, page, s_nametable);
     }
     NvVideo *v = &s_page_video;
     memcpy(v->chr, f->video->chr, sizeof v->chr);
@@ -164,7 +168,7 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
     int lo = r->span.world_x > r->room.bound_left ? r->span.world_x : r->room.bound_left;
     int hi = r->span.world_x + width < r->room.bound_right ? r->span.world_x + width : r->room.bound_right;
     for (int page = lo / NW_PAGE_PIXELS; page <= (hi - 1) / NW_PAGE_PIXELS && page < WORLD_PAGES; page++) {
-        draw_page(f, pf, &r->room, page, r->span.world_x, width);
+        draw_page(f, pf, &r->room, page, r->span.world_x, width, r);
     }
     seam(f, r, width, r);
     if (r->seam_differ * 1000 > r->seam_checked * NW_SEAM_LIMIT_PERMILLE) {

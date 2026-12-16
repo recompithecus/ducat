@@ -40,6 +40,7 @@
 #include "native/native_player.h"
 #include "native/native_present.h"
 #include "native/native_runtime.h"
+#include "native/native_wide_watch.h"
 
 #include "decomp/decomp.h"
 #include "ducktales/events.h"
@@ -105,6 +106,7 @@ uint8_t player_frame_mute;
 void player_power_on(void)
 {
     native_power_on();
+    nw_watch_forget();
     dt_sprites_forget();
     app_mods_reset();
     player_frame_mute = 0;
@@ -130,6 +132,7 @@ void player_run_frame(uint8_t pad0, uint8_t pad1)
     native_set_controller(1, pad1);
     uint8_t mute = app_mods_audio_mute();
     native_run_frame();
+    nw_watch_frame_end();
     native_present_frame(native_last_frame());
     dt_sprites_frame_end();
     player_frame_mute = mute;

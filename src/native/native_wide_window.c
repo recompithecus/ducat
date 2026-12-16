@@ -8,6 +8,7 @@
 
 #include "native/native_cycle.h"
 #include "native/native_runtime.h"
+#include "native/native_wide_watch.h"
 
 #include "cyc_render.h"
 
@@ -44,7 +45,7 @@ static void compose(const uint32_t *guest)
     }
     size_t prg_size = 0;
     const uint8_t *prg = native_prg(&prg_size);
-    NwFrame f = { &s_video, guest, { native_cpu_ram(), prg, prg_size } };
+    NwFrame f = { &s_video, guest, { native_cpu_ram(), prg, prg_size }, nw_watch_edits() };
     nw_compose(&f, &s_plan, s_picture, &s_result);
 }
 
