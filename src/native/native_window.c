@@ -421,7 +421,7 @@ static bool wide_picture(int ow, int oh, NwShown *wide)
         return false;
     }
     bool tall = wide_tall();
-    nw_window_set_hud(app_present_hud_mode());
+    nw_window_set_hud(app_present_hud_mode(), dt_enh_get(DT_ENH_INFINITE_TIME) != 0);
     if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide)) {
         return false;
     }
@@ -608,7 +608,7 @@ static void run_frame(uint8_t pad0, uint8_t pad1)
     nw_window_actors_enable(app_present_widescreen_actors());
     nw_window_actors_before_frame();
     if (wide) {
-        nw_window_set_hud(app_present_hud_mode());
+        nw_window_set_hud(app_present_hud_mode(), dt_enh_get(DT_ENH_INFINITE_TIME) != 0);
         nw_window_before_frame();
     }
     player_run_frame(pad0, pad1);

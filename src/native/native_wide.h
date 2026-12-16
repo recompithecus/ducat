@@ -102,6 +102,7 @@ typedef struct {
                                        band and its split lines are filled from it); NULL: argb */
     int band_count;                 /* after the residents: the parked objects' sprites the builder deletes in the
                                        band (nw_objects_parked_band), drawn only while the band is filled */
+    bool hud_time_off;              /* Compact and Hidden: the clock plate without TIME (Infinite time) */
 } NwFrame;
 
 typedef struct {

@@ -355,6 +355,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "--decomp replace needs --lag none\n");
         return 2;
     }
+    wide.hud_time_off = dt_enh_get(DT_ENH_INFINITE_TIME) != 0;
     if (!nw_dump_open(&wide) || !nw_residents_open(&residents)) {
         return 2;
     }

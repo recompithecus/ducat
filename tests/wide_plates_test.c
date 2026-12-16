@@ -153,6 +153,7 @@ static void source(void)
     ink(48, 40, NW_HUD_INK_SPRITE, DOT);       /* the dots' last line */
     ink(30, 28, NW_HUD_INK_BACKGROUND, TEXT);  /* on the dropped row */
     ink(178, 26, NW_HUD_INK_SPRITE, WHITE);    /* TIME's T */
+    ink(210, 32, NW_HUD_INK_BACKGROUND, TEXT); /* the bottom line of TIME's digits */
     ink(200, 18, NW_HUD_INK_SPRITE, WHITE);    /* on the clock's dropped row */
     ink(120, 34, NW_HUD_INK_SPRITE, WHITE);    /* P of P.n */
     ink(112, 17, NW_HUD_INK_BACKGROUND, TEXT); /* TOTAL: on no plate */
@@ -167,7 +168,7 @@ static void test_build(void)
 {
     source();
     static NwPlate pl[NW_PLATES];
-    nw_plates_build(&s_src, pl);
+    nw_plates_build(&s_src, pl, true);
     const NwPlate *purse = &pl[NW_PLATE_PURSE], *clock = &pl[NW_PLATE_CLOCK];
     CHECK(purse->w == 93 && clock->w == 87);
     CHECK(px(purse, 0, 0) == 0 && px(purse, 0, 1) == 0);
@@ -191,6 +192,32 @@ static void test_build(void)
     }
 }
 
+/* The time off: the clock's text row is the box's line 16 repeated (no T,
+ * nothing of row 2), the lives sit in it, and the purse is unchanged. */
+static void test_build_time_off(void)
+{
+    source();
+    static NwPlate on[NW_PLATES], off[NW_PLATES];
+    nw_plates_build(&s_src, on, true);
+    nw_plates_build(&s_src, off, false);
+    const NwPlate *clock = &off[NW_PLATE_CLOCK];
+    CHECK(!memcmp(&on[NW_PLATE_PURSE], &off[NW_PLATE_PURSE], sizeof on[0]));
+    CHECK(clock->w == 87);
+    CHECK(px(clock, 17, 10) == WHITE);
+    for (int py = 0; py < NW_PLATE_H; py++) {
+        for (int x = 0; x < NW_PLATE_MAX_W; x++) {
+            CHECK(px(clock, x, py) != WHITE || (x == 17 && py == 10));
+        }
+    }
+    CHECK(px(clock, 39, 10) == BACK && px(clock, 6, 10) == BACK && px(clock, 0, 10) == FRAME);
+    CHECK(px(clock, 17, 18) == BACK && px(clock, 49, 16) == BACK && px(&on[NW_PLATE_CLOCK], 49, 16) == TEXT);
+    for (int py = 0; py < 8; py++) {
+        for (int x = 0; x < NW_PLATE_MAX_W; x++) {
+            CHECK(px(clock, x, py) == px(&on[NW_PLATE_CLOCK], x, py));
+        }
+    }
+}
+
 #define WIDE 480
 static uint32_t s_pic[WIDE * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
 static uint8_t s_front[WIDE * NW_GUEST_HEIGHT];
@@ -199,7 +226,7 @@ static void test_draw(void)
 {
     source();
     static NwPlate pl[NW_PLATES];
-    nw_plates_build(&s_src, pl);
+    nw_plates_build(&s_src, pl, true);
     NwPlan p = plan(1920, 1080, 1, 1);
     NwPlatesLayout l;
     nw_plates_layout(&p, &l);
@@ -238,6 +265,7 @@ int main(void)
     test_ladder();
     test_thresholds();
     test_build();
+    test_build_time_off();
     test_draw();
     if (failures) {
         printf("wide_plates_test: %d failure(s)\n", failures);

@@ -19,6 +19,9 @@
 #define LIVES_X0       104 /* the centre group's P.n: columns 104-159, lines 32-40 */
 #define LIVES_X1       159
 #define LIVES_TO_CLOCK (-103) /* P (column 120) under TIME's T (plate column 17) */
+#define LIVES_UNDER    (-16)  /* lines 32-40 to plate lines 16-24, under TIME's row */
+#define LIVES_IN_ROW   (-24)  /* lines 32-40 to plate lines 8-16, TIME's own row */
+#define TIME_TEXT_LAST 16     /* TIME's text: plate lines 8-16 (lines 24-32; its digits reach line 32) */
 
 typedef struct {
     int box_x, w;
@@ -108,16 +111,17 @@ static void paste(const NwHudSource *s, NwPlate *p, int x0, int x1, int y0, int 
     }
 }
 
-void nw_plates_build(const NwHudSource *s, NwPlate plates[NW_PLATES])
+void nw_plates_build(const NwHudSource *s, NwPlate plates[NW_PLATES], bool time_shown)
 {
     NwPlate *purse = &plates[NW_PLATE_PURSE], *clock = &plates[NW_PLATE_CLOCK];
     purse->w = NW_PLATE_PURSE_W;
     clock->w = NW_PLATE_CLOCK_W;
     for (int py = 0; py < NW_PLATE_H; py++) {
         plate_line(s, &LEFT, purse, py, py < 16 ? py + 8 : py + 16);
-        plate_line(s, &TIME, clock, py, py < 8 ? py + 8 : py + 16);
+        bool text = py >= 8 && py <= TIME_TEXT_LAST;
+        plate_line(s, &TIME, clock, py, py < 8 ? py + 8 : text && !time_shown ? NOTCH_EDGE : py + 16);
     }
-    paste(s, clock, LIVES_X0, LIVES_X1, 32, 40, LIVES_TO_CLOCK, -16);
+    paste(s, clock, LIVES_X0, LIVES_X1, 32, 40, LIVES_TO_CLOCK, time_shown ? LIVES_UNDER : LIVES_IN_ROW);
 }
 
 long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], unsigned shown, uint32_t *picture,

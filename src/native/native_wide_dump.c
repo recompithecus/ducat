@@ -297,9 +297,10 @@ bool nw_dump_frame(NwDump *d, long frame)
                   (d->band_fill || modes) && s_prev_frame == frame - 1 ? &before : NULL,
                   d->band_sprites_off,
                   d->hud_mode,
-                  nw_reveal_plates(&s_reveal, native_cpu_ram()),
+                  nw_reveal_plates(&s_reveal, native_cpu_ram(), !d->hud_time_off),
                   NULL,
-                  actors ? s_band_count : 0 };
+                  actors ? s_band_count : 0,
+                  d->hud_time_off };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {

@@ -544,7 +544,7 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
     nw_hud_source(&band, &s_source);
     r->plates = plates_shown(f, &s_source);
     if (r->plates) {
-        nw_plates_build(&s_source, s_plates);
+        nw_plates_build(&s_source, s_plates, !f->hud_time_off);
         r->plate_pixels = nw_plates_draw(&l, s_plates, r->plates, picture, width, s_front);
     }
 }

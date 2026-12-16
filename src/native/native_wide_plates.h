@@ -11,7 +11,10 @@
  *            its right edge straightened from the edge of line 16. clock:
  *            the TIME box without tile row 2 (lines 16-23), its left notch
  *            straightened the same way, and the lives P.n cut from the
- *            centre group and placed under TIME. Pixels outside a plate
+ *            centre group and placed under TIME. With the time off
+ *            (Infinite time) the clock drops TIME: each line of its text
+ *            (plate lines 8-16) is the box's line 16 (frame and background
+ *            only), and the lives sit in that row. Pixels outside a plate
  *            row's frame stay the world's, so the boxes keep their rounded
  *            corners. TOTAL has no plate: while paused the game shows its
  *            pause screen in the band, and the modes show that band
@@ -85,8 +88,9 @@ typedef struct {
     uint8_t opaque[NW_PLATE_H * NW_PLATE_MAX_W];
 } NwPlate;
 
-/* Cut the plates out of the HUD's own render. */
-void nw_plates_build(const NwHudSource *src, NwPlate plates[NW_PLATES]);
+/* Cut the plates out of the HUD's own render; time_shown false: the clock
+ * shows the lives alone. */
+void nw_plates_build(const NwHudSource *src, NwPlate plates[NW_PLATES], bool time_shown);
 
 /* Draw the plates in `shown` into picture (width columns, l->pad_top rows
  * above line 0, then the 240 lines), but not over a pixel front marks

@@ -31,6 +31,7 @@ typedef struct {
     bool actors;           /* --wide-actors on */
     bool hud_guest;        /* --wide-hud off */
     int hud_mode;          /* --wide-hud original|compact|hidden (NwHudMode) */
+    bool hud_time_off;     /* the plates without TIME (the run's Infinite time; NwFrame.hud_time_off) */
     bool band_fill;        /* --wide-band-fill on */
     bool band_sprites_off; /* --wide-band-sprites off */
     NwResidentsEdge edge;  /* the first window size's last frame, for the resident pool */
