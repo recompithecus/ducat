@@ -17,6 +17,10 @@
  *   widescreen    [Game] Widescreen (ui/app_present.h), or --widescreen for
  *                 one run: the window's Hor+ picture (native_wide_window.h);
  *                 the runs with no window ignore it
+ *   wide actors   [Game] WidescreenActors (ui/app_present.h), or
+ *                 --widescreen-actors for one run: the resident pool at the
+ *                 Hor+ picture's edges (native_wide_window_actors.h), in
+ *                 force only with Widescreen; the runs with no window ignore it
  *
  * Options: ROM [--hidden] [--exit-after N] [--config FILE] [--uncapped]
  * [--present-out FILE [--present-every N]] and each enhancement and sprite
@@ -40,6 +44,7 @@
 #include "native/native_player.h"
 #include "native/native_present.h"
 #include "native/native_runtime.h"
+#include "native/native_wide_residents.h"
 #include "native/native_wide_watch.h"
 
 #include "decomp/decomp.h"
@@ -107,6 +112,7 @@ void player_power_on(void)
 {
     native_power_on();
     nw_watch_forget();
+    nw_residents_forget();
     dt_sprites_forget();
     app_mods_reset();
     player_frame_mute = 0;
@@ -219,6 +225,7 @@ static int usage(const char *self)
             "       [--jump-scale N] [--no-damage on|off] [--infinite-time on|off] [--infinite-lives on|off]\n"
             "       [--start-lives 0-9|off] [--no-sprite-flicker on|off]\n"
             "       [--music-under-effects on|off] [--overlap-effects on|off] [--widescreen on|off]\n"
+            "       [--widescreen-actors on|off]\n"
             "       [--mods on|off] [--mods-dir DIR] [--mods-order ID:on|off,...] [--mods-dump DIR]\n",
             self);
     return 2;
@@ -230,7 +237,7 @@ int ducktales_host_main(int argc, char **argv)
     AudioSim sim;
     player_parse_audio_sim("refresh=0", &sim);
     long exit_after = -1, present_every = 1, frames = -1, state_check = -1;
-    int lag = -1, widescreen = -1;
+    int lag = -1, widescreen = -1, widescreen_actors = -1;
     bool hidden = false, uncapped = false, mod_ok = false;
 
     struct {
@@ -280,6 +287,8 @@ int ducktales_host_main(int argc, char **argv)
             s_voice_override[a[2] == 'o'] = !strcmp(argv[++i], "on");
         } else if (!strcmp(a, "--widescreen") && v && (!strcmp(v, "on") || !strcmp(v, "off"))) {
             widescreen = !strcmp(argv[++i], "on");
+        } else if (!strcmp(a, "--widescreen-actors") && v && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+            widescreen_actors = !strcmp(argv[++i], "on");
         } else if (!strcmp(a, "--lag") && v && !strcmp(v, "none")) {
             lag = NATIVE_LAG_NONE, i++;
         } else if (!strcmp(a, "--lag") && v && !strcmp(v, "faithful")) {
@@ -323,6 +332,7 @@ int ducktales_host_main(int argc, char **argv)
         ducktales_host_load_audio_settings(player_settings_path);
         player_settings.bind.shortcut_off |= 1u << CYC_SC_DISK;
         app_present_override_widescreen(widescreen);
+        app_present_override_widescreen_actors(widescreen_actors);
     } else {
         ducktales_host_set_decompiled(false);
     }

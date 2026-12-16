@@ -48,8 +48,8 @@
  * save state), so the next NMI hands them to the driver; it changes the
  * machine and is for audio measurements only. --save-state F:FILE
  * (repeatable) writes the machine (native_state_save) after frame F, and
- * with a --wide-window the Hor+ tile edit model's section after it
- * (native_wide_watch.h);
+ * with a --wide-window the Hor+ tile edit model's section after it, and
+ * with --wide-residents the resident pool's (native_wide_sections.h);
  * --load-state FILE starts from one: the run continues at the frame after it,
  * with the route's input from there and the frame numbers of every log
  * continuing the saved run's (tests/quick_verify.py --from-state). The lag
@@ -67,7 +67,7 @@
 #include "native/native_state.h"
 #include "native/native_wide_dump.h"
 #include "native/native_wide_residents.h"
-#include "native/native_wide_watch.h"
+#include "native/native_wide_sections.h"
 
 #include "cpu6502.h"
 #include "cyc_recomp.h"
@@ -159,14 +159,14 @@ static uint8_t *read_file(const char *path, size_t *size)
 
 static bool write_state(const char *path, long next_frame)
 {
-    size_t size = native_state_save(NULL, 0), wide = nw_watch_save_section(NULL, 0);
+    size_t size = native_state_save(NULL, 0), wide = nw_sections_save(NULL, 0);
     uint8_t *blob = (uint8_t *)malloc(size + wide);
     FILE *f = blob ? fopen(path, "wb") : NULL;
     bool ok = false;
     if (f) {
         uint32_t head[4] = { STATE_VERSION, native_prg_hash(), (uint32_t)size, (uint32_t)next_frame };
         native_state_save(blob, size);
-        nw_watch_save_section(blob + size, wide);
+        nw_sections_save(blob + size, wide);
         ok = fwrite(STATE_MAGIC, 1, 8, f) == 8 && fwrite(head, sizeof head, 1, f) == 1 &&
              fwrite(blob, 1, size + wide, f) == size + wide;
         ok = fclose(f) == 0 && ok;
@@ -185,9 +185,8 @@ static long read_state(const char *path)
         memcpy(head, data + 8, sizeof head);
         size_t machine = 8 + sizeof head + head[2];
         if (head[0] == STATE_VERSION && head[1] == native_prg_hash() && head[2] <= size - 8 - sizeof head &&
-            nw_watch_section_fits(data + machine, size - machine) &&
-            native_state_load(data + 8 + sizeof head, head[2])) {
-            nw_watch_load_section(data + machine, size - machine);
+            nw_sections_fit(data + machine, size - machine) && native_state_load(data + 8 + sizeof head, head[2])) {
+            nw_sections_load(data + machine, size - machine);
             frame = (long)head[3];
         }
     }

@@ -202,10 +202,20 @@ void page_graphics(SDL_Window *win)
     if (ui::toggle("Widescreen", &widescreen,
                    "In a window wider than the NES picture, show more of the level at the sides, drawn from the "
                    "game's own level data, in whole-pixel steps with no crop. Enemies and items appear only in the "
-                   "middle part. Title, menus, boss fights and transitions keep the NES picture. Changes only the "
-                   "picture.")) {
+                   "middle part unless Widescreen actors is on. Title, menus, boss fights and transitions keep the "
+                   "NES picture. Changes only the picture.")) {
         d.widescreen = widescreen;
     }
+    bool actors = d.widescreen_actors != 0;
+    ImGui::BeginDisabled(!wide);
+    if (ui::toggle("Widescreen actors", &actors,
+                   "With Widescreen on, some objects already move at the sides: walkers, talkers, doors and hidden "
+                   "items, run by the game's own code. They enter the game early, before the NES picture reaches "
+                   "them. Other enemies still appear only in the middle part. Changes the game, not only the "
+                   "picture.")) {
+        d.widescreen_actors = actors;
+    }
+    ImGui::EndDisabled();
 #endif
     ImGui::BeginDisabled(wide);
     ui::combo("Pixels", &d.pixels, PIXELS, APP_PIXELS_COUNT, nullptr,

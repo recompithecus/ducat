@@ -2,9 +2,10 @@
  * native_wide_residents.h - spike: a resident pool for the object kinds the
  * kind survey proved, at the Hor+ picture's edges
  * (native/native_wide_residents.c, docs/WIDESCREEN.md "Actors: resident pool
- * experiment" and "Resident kinds"). Offline only (ducktales_native
- * --wide-residents KIND[,KIND...]); the window does not run it. Owns no
- * setting and no save-state section.
+ * experiment", "Resident kinds" and "Window actors"). Offline with
+ * ducktales_native --wide-residents KIND[,KIND...], and in the player's
+ * window with every proven kind while [Game] WidescreenActors is in force
+ * (nw_residents_enable, native_wide_window_actors.h). Owns no setting.
  *
  *   trigger   a land record of a taken kind whose X enters the picture's
  *             margin on the side the camera moved, outside the game's spawn
@@ -57,15 +58,27 @@
  *             its live slot's bytes: the picture draws it in the guest's
  *             columns alone (the margins draw the live slot already)
  *
+ *   records   the pool's records are the current land's and row's: when
+ *             the land or the row changes, every resident and handed object
+ *             is forgotten (a handed object stays the game's)
+ *   states    while the pool runs, a save state carries its residents,
+ *             handed objects, frame count and the audit's spawner window in
+ *             a section (NW_RESIDENTS_MAGIC, a 32-bit size, the bytes) after
+ *             the tile edit model's (native_wide_sections.h). Loading a state
+ *             without it, or while the pool does not run, forgets them
+ *
  * The handoff writes object slots: it changes the run (RAM hash) from the
- * first handoff on. Without --wide-residents nothing here runs; the audit
- * and the survey (--wide-residents-survey) write nothing.
+ * first handoff on. Without --wide-residents (or WidescreenActors) nothing
+ * here runs; the audit and the survey (--wide-residents-survey) write
+ * nothing.
  */
 #pragma once
 #include "native/native_wide_actors.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -95,6 +108,29 @@ typedef struct {
 bool nw_residents_arg(NwResidentsOptions *o, int argc, char **argv, int *i);
 bool nw_residents_open(const NwResidentsOptions *o);
 bool nw_residents_on(void);
+/* The window's pool: every proven kind, no log, no harness; a change forgets
+ * the pool. */
+void nw_residents_enable(bool on);
+/* Forget every resident and handed object (power-on, a state without the
+ * section, a change of the setting). */
+void nw_residents_forget(void);
+/* The frame number nw_residents_frame last ran (-1: none). */
+long nw_residents_last_frame(void);
+/* The list nw_residents_frame returned for that frame, from the pool as it
+ * is now (after a state was loaded). */
+int nw_residents_shown(NwActorSprite *shown, int cap, int *exits);
+/* One line of the pool's counts and the audit's results. */
+void nw_residents_report(FILE *f, const char *prefix);
+
+#define NW_RESIDENTS_MAGIC "DTNWRES1"
+/* The section for a save state: the size needed (0 while the pool does not
+ * run); written when out holds it. */
+size_t nw_residents_save_section(uint8_t *out, size_t cap);
+/* Whether size bytes are one whole section. */
+bool nw_residents_section_fits(const uint8_t *in, size_t size);
+/* After the machine was loaded: restore the pool from the section (size 0:
+ * none), or forget it. */
+void nw_residents_load_section(const uint8_t *in, size_t size);
 /* After frame `frame` ran and was composed: step, hand off, trigger. Fills
  * shown (up to cap, front first) with the sprites the next picture draws for
  * the residents and returns their count; the first *exits of them are the

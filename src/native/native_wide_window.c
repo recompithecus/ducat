@@ -2,7 +2,8 @@
  * native_wide_window.c - the Hor+ picture in the player's window
  * (native/native_wide_window.h). Read-only on the machine: the last frame's
  * video state (nv_cycle_fill over native_present.c), its RAM and the PRG.
- * A picture is composed once per machine frame and plan. Owns no setting.
+ * A picture is composed once per machine frame and plan, with the actors
+ * nw_window_set_actors gave (native_wide_window_actors.c). Owns no setting.
  */
 #include "native/native_wide_window.h"
 
@@ -23,6 +24,7 @@ static NwResult s_result;
 static NwPlanInput s_input;
 static uint64_t s_generation;
 static bool s_valid;
+static NwWindowActors s_actors;
 
 static void centred(const NwPlan *plan, const uint32_t *guest)
 {
@@ -45,8 +47,24 @@ static void compose(const uint32_t *guest, bool hud_records)
     }
     size_t prg_size = 0;
     const uint8_t *prg = native_prg(&prg_size);
-    NwFrame f = { &s_video, guest, { native_cpu_ram(), prg, prg_size }, nw_watch_edits(), NULL, hud_records, false };
+    NwGame before = { s_actors.before, prg, prg_size };
+    NwFrame f = { &s_video,
+                  guest,
+                  { native_cpu_ram(), prg, prg_size },
+                  nw_watch_edits(),
+                  s_actors.before ? &before : NULL,
+                  hud_records,
+                  false,
+                  s_actors.residents,
+                  s_actors.before ? s_actors.resident_count : 0,
+                  s_actors.before ? s_actors.exit_count : 0 };
     nw_compose(&f, &s_plan, s_picture, &s_result);
+}
+
+void nw_window_set_actors(const NwWindowActors *actors)
+{
+    static const NwWindowActors NONE;
+    s_actors = actors ? *actors : NONE;
 }
 
 bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,

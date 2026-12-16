@@ -102,7 +102,9 @@ static struct {
     bool kinds[NW_RESIDENT_KINDS];
     int shadow_record;
     long full_first, full_last;
-    int last_right, last_left, last_land, last_row;
+    long frame;                                     /* the last frame nw_residents_frame ran */
+    int at_land, at_row;                            /* where the pool's records belong */
+    int last_right, last_left, last_land, last_row; /* the audit's spawner window */
     FILE *log;
     Resident pool[POOL];
     Handed handed[POOL];
@@ -110,11 +112,14 @@ static struct {
     long spawns, spawns_left, borrowed, steps, handoffs_edge, handoffs_spawner, defers, releases, duplicates, passes;
     long coll_patched, coll_steps, guest_sprites;
     long shown, shown_deferred, shown_handed, shown_empty, shown_exit;
-    long violations, misses, misses_full, full_frames, demotes, kills;
+    long violations, misses, misses_full, full_frames, demotes, kills, forgets;
     bool coll_detail;
 } s = { .shadow_record = -1,
         .full_first = -1,
         .full_last = -1,
+        .frame = -1,
+        .at_land = -1,
+        .at_row = -1,
         .last_right = -1,
         .last_left = -1,
         .last_land = -1,
@@ -219,6 +224,32 @@ bool nw_residents_open(const NwResidentsOptions *o)
 bool nw_residents_on(void)
 {
     return s.on;
+}
+
+void nw_residents_forget(void)
+{
+    memset(s.pool, 0, sizeof s.pool);
+    memset(s.handed, 0, sizeof s.handed);
+    s.at_land = s.at_row = -1;
+    s.last_right = s.last_left = s.last_land = s.last_row = -1;
+}
+
+void nw_residents_enable(bool on)
+{
+    if (on == s.on) {
+        return;
+    }
+    s.on = s.any_kind = on;
+    memset(s.kinds, 0, sizeof s.kinds);
+    for (size_t i = 0; on && i < sizeof PROVEN; i++) {
+        s.kinds[PROVEN[i]] = true;
+    }
+    nw_residents_forget();
+}
+
+long nw_residents_last_frame(void)
+{
+    return s.frame;
 }
 
 /* ---- the machine ---- */
@@ -754,15 +785,40 @@ static int shown_sprites(long frame, NwActorSprite *out, int cap, int *exits)
 
 /* ---- the frame ---- */
 
+/* The pool's records are the land's and the row's: when either changes
+ * (another land, Land Select, the title, a row change), every resident and every handed object is forgotten. A handed object
+ * stays in its slot as the game's own. */
+static void leave_records(long frame, const uint8_t *ram)
+{
+    int land = ram[DT_ADDR_LAND], row = ram[DT_ADDR_MAP_ROW];
+    if (land == s.at_land && row == s.at_row) {
+        return;
+    }
+    bool any = false;
+    for (int i = 0; i < POOL; i++) {
+        any |= s.pool[i].used || s.handed[i].used;
+    }
+    if (any) {
+        say(frame, "forget why=\"land %d row %d, was land %d row %d\"", land, row, s.at_land, s.at_row);
+        s.forgets++;
+    }
+    memset(s.pool, 0, sizeof s.pool);
+    memset(s.handed, 0, sizeof s.handed);
+    s.at_land = land;
+    s.at_row = row;
+}
+
 int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap, int *exits)
 {
     *exits = 0;
     if (!s.on) {
         return 0;
     }
+    s.frame = frame;
     s.full = frame >= s.full_first && frame <= s.full_last;
     s.full_frames += s.full;
     nw_survey_observe(frame);
+    leave_records(frame, native_cpu_ram());
     audit_spawner(frame, native_cpu_ram());
     step_shadow(frame);
     watch_handed(frame);
@@ -771,6 +827,147 @@ int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *s
     audit_owners(frame, native_cpu_ram());
     nw_survey_predict(frame);
     return shown_sprites(frame, shown, cap, exits);
+}
+
+/* ---- the save-state section ---- */
+
+#define SECTION_HEAD   12
+#define RESIDENT_BYTES (4 + FIELDS + 4)
+#define HANDED_BYTES   (6 + FIELDS + 4)
+#define STATE_BYTES    (4 * 7 + POOL * (RESIDENT_BYTES + HANDED_BYTES))
+
+typedef struct {
+    uint8_t *p;
+    const uint8_t *q;
+} Cursor;
+
+static void put8(Cursor *c, int v)
+{
+    *c->p++ = (uint8_t)v;
+}
+
+static void put32(Cursor *c, long v)
+{
+    uint32_t u = (uint32_t)v;
+    for (int k = 0; k < 4; k++) {
+        *c->p++ = (uint8_t)(u >> (8 * k));
+    }
+}
+
+static int get8(Cursor *c)
+{
+    return *c->q++;
+}
+
+static long get32(Cursor *c)
+{
+    uint32_t u = 0;
+    for (int k = 0; k < 4; k++) {
+        u |= (uint32_t)*c->q++ << (8 * k);
+    }
+    return (long)(int32_t)u;
+}
+
+static void put_state(Cursor *c)
+{
+    const long head[7] = { s.frame, s.at_land, s.at_row, s.last_right, s.last_left, s.last_land, s.last_row };
+    for (int k = 0; k < 7; k++) {
+        put32(c, head[k]);
+    }
+    for (int i = 0; i < POOL; i++) {
+        const Resident *r = &s.pool[i];
+        put8(c, r->used), put8(c, r->record), put8(c, r->deferred), put8(c, r->side);
+        memcpy(c->p, r->b, FIELDS), c->p += FIELDS;
+        put32(c, r->born);
+    }
+    for (int i = 0; i < POOL; i++) {
+        const Handed *h = &s.handed[i];
+        put8(c, h->used), put8(c, h->record), put8(c, h->slot), put8(c, h->lost), put8(c, h->edge), put8(c, h->side);
+        memcpy(c->p, h->last, FIELDS), c->p += FIELDS;
+        put32(c, h->at);
+    }
+}
+
+static void get_state(Cursor *c)
+{
+    long head[7];
+    for (int k = 0; k < 7; k++) {
+        head[k] = get32(c);
+    }
+    s.frame = head[0], s.at_land = (int)head[1], s.at_row = (int)head[2];
+    s.last_right = (int)head[3], s.last_left = (int)head[4], s.last_land = (int)head[5], s.last_row = (int)head[6];
+    for (int i = 0; i < POOL; i++) {
+        Resident *r = &s.pool[i];
+        r->used = get8(c) != 0, r->record = get8(c), r->deferred = get8(c) != 0;
+        r->side = get8(c) ? SIDE_LEFT : SIDE_RIGHT;
+        memcpy(r->b, c->q, FIELDS), c->q += FIELDS;
+        r->born = get32(c);
+    }
+    for (int i = 0; i < POOL; i++) {
+        Handed *h = &s.handed[i];
+        h->used = get8(c) != 0, h->record = get8(c), h->slot = get8(c), h->lost = get8(c) != 0;
+        h->edge = get8(c) != 0, h->side = get8(c) ? SIDE_LEFT : SIDE_RIGHT;
+        memcpy(h->last, c->q, FIELDS), c->q += FIELDS;
+        h->at = get32(c);
+    }
+}
+
+size_t nw_residents_save_section(uint8_t *out, size_t cap)
+{
+    if (!s.on || !s.any_kind) {
+        return 0;
+    }
+    size_t need = SECTION_HEAD + STATE_BYTES;
+    if (out && cap >= need) {
+        Cursor c = { out, NULL };
+        memcpy(c.p, NW_RESIDENTS_MAGIC, 8), c.p += 8;
+        put32(&c, STATE_BYTES);
+        put_state(&c);
+    }
+    return need;
+}
+
+bool nw_residents_section_fits(const uint8_t *in, size_t size)
+{
+    if (size != SECTION_HEAD + STATE_BYTES || memcmp(in, NW_RESIDENTS_MAGIC, 8)) {
+        return false;
+    }
+    Cursor c = { NULL, in + 8 };
+    if (get32(&c) != STATE_BYTES) {
+        return false;
+    }
+    for (int i = 0; i < POOL; i++) {
+        const uint8_t *h = in + SECTION_HEAD + 4 * 7 + POOL * RESIDENT_BYTES + i * HANDED_BYTES;
+        if (h[0] && (h[2] < 1 || h[2] >= SLOTS)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void nw_residents_load_section(const uint8_t *in, size_t size)
+{
+    nw_residents_forget();
+    if (!s.on || !s.any_kind || !size || !nw_residents_section_fits(in, size)) {
+        return;
+    }
+    Cursor c = { NULL, in + SECTION_HEAD };
+    get_state(&c);
+}
+
+int nw_residents_shown(NwActorSprite *shown, int cap, int *exits)
+{
+    *exits = 0;
+    return s.on ? shown_sprites(s.frame, shown, cap, exits) : 0;
+}
+
+void nw_residents_report(FILE *f, const char *prefix)
+{
+    fprintf(f,
+            "%sspawns=%ld handoffs=%ld+%ld defers=%ld releases=%ld demotes=%ld lost=%ld passes=%ld duplicates=%ld "
+            "forgets=%ld violations=%ld misses=%ld misses_full=%ld failed=%ld\n",
+            prefix, s.spawns, s.handoffs_edge, s.handoffs_spawner, s.defers, s.releases, s.demotes, s.kills, s.passes,
+            s.duplicates, s.forgets, s.violations, s.misses, s.misses_full, nw_step_stats()->failed_calls);
 }
 
 static void top(const char *what, const uint32_t *counts)

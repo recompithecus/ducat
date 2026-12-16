@@ -40,7 +40,11 @@
  *                 for the drawable's size of this frame instead
  *                 (native_wide_window.h), drawn at its own whole scale with
  *                 no logical size; at exit a line reports how many shown
- *                 frames were wide
+ *                 frames were wide. With [Game] WidescreenActors in force
+ *                 too (or --widescreen-actors on), the resident pool at
+ *                 that picture's edges (native_wide_window_actors.h), run
+ *                 after every machine frame on the drawable's size then; at
+ *                 exit a line reports its counts and audit
  *   pacing        each frame at its deadline (1 / 60.0988 s); VSync as
  *                 [Display] VSync says (FramePacing resolves it at launch),
  *                 off while fast-forwarding or --uncapped
@@ -61,7 +65,10 @@
  *                 CPU, bus, video state and the frame count (native_runtime.h).
  *                 While the Hor+ picture is in force the tile edit model's
  *                 section follows them (native_wide_watch.h); a state
- *                 without it leaves every slot of the model unknown
+ *                 without it leaves every slot of the model unknown. While
+ *                 Widescreen actors is in force the resident pool's section
+ *                 follows (native_wide_sections.h); a state without it
+ *                 forgets the pool
  *
  * The player is three files that share native_player.h: native_player.c
  * (the entry, its options and the frame both kinds of run play), this window
@@ -78,8 +85,10 @@
 #include "native/native_audio.h"
 #include "native/native_output.h"
 #include "native/native_player.h"
+#include "native/native_wide_sections.h"
 #include "native/native_wide_watch.h"
 #include "native/native_wide_window.h"
+#include "native/native_wide_window_actors.h"
 
 #include "decomp/decomp.h"
 #include "ducktales/events.h"
@@ -211,14 +220,14 @@ static void save_state(void)
 {
     char path[1200];
     state_path(path, sizeof path);
-    size_t size = native_state_save(NULL, 0), wide = nw_watch_save_section(NULL, 0);
+    size_t size = native_state_save(NULL, 0), wide = nw_sections_save(NULL, 0);
     uint8_t *blob = (uint8_t *)malloc(size + wide);
     FILE *f = blob ? fopen(path, "wb") : NULL;
     bool ok = false;
     if (f) {
         uint32_t head[3] = { STATE_VERSION, native_prg_hash(), (uint32_t)size };
         native_state_save(blob, size);
-        nw_watch_save_section(blob + size, wide);
+        nw_sections_save(blob + size, wide);
         ok = fwrite(STATE_MAGIC, 1, 8, f) == 8 && fwrite(head, sizeof head, 1, f) == 1 &&
              fwrite(blob, 1, size + wide, f) == size + wide;
         ok = fclose(f) == 0 && ok;
@@ -243,14 +252,15 @@ static void load_state(void)
         memcpy(head, data + 8, sizeof head);
         machine = 8 + sizeof head + head[2];
         if (head[0] != STATE_VERSION || head[1] != native_prg_hash() || head[2] > size - 8 - sizeof head ||
-            !nw_watch_section_fits(data + machine, size - machine)) {
+            !nw_sections_fit(data + machine, size - machine)) {
             snprintf(why, sizeof why, "saved by another version");
         } else if (!native_state_load(data + 8 + sizeof head, head[2])) {
             snprintf(why, sizeof why, "the state does not fit this build");
         }
     }
     if (!why[0]) {
-        nw_watch_load_section(data + machine, size - machine);
+        nw_sections_load(data + machine, size - machine);
+        nw_window_actors_loaded();
     }
     free(data);
     if (!why[0]) {
@@ -390,15 +400,21 @@ static void apply_fullscreen(void)
     }
 }
 
+/* The Hor+ picture's pixel aspect: 8:7 or square. */
+static bool wide_tall(void)
+{
+    AppPresentation p;
+    app_present_get(&p);
+    return p.aspect == APP_ASPECT_8_7;
+}
+
 /* The Hor+ picture of this frame for the drawable, when Widescreen is in force. */
 static bool wide_picture(int ow, int oh, NwShown *wide)
 {
     if (!app_present_widescreen()) {
         return false;
     }
-    AppPresentation p;
-    app_present_get(&p);
-    bool tall = p.aspect == APP_ASPECT_8_7;
+    bool tall = wide_tall();
     if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide)) {
         return false;
     }
@@ -569,11 +585,21 @@ static void SDLCALL window_message(void *data, void *hwnd, unsigned int message,
 #endif
 
 /* One machine frame, with the Hor+ picture's tile edit watch on while the
- * picture is in force (a menu change applies from the next frame). */
+ * picture is in force, and the resident pool while Widescreen actors is, on
+ * the edges of this frame's picture at the drawable's size now (a menu
+ * change applies from the next frame). */
 static void run_frame(uint8_t pad0, uint8_t pad1)
 {
     nw_watch_enable(app_present_widescreen());
+    nw_window_actors_enable(app_present_widescreen_actors());
+    nw_window_actors_before_frame();
     player_run_frame(pad0, pad1);
+    if (nw_window_actors_on()) {
+        int ow = 0, oh = 0;
+        SDL_GetRendererOutputSize(s_ren, &ow, &oh);
+        bool tall = wide_tall();
+        nw_window_actors_after_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get());
+    }
 }
 
 static int menu_tick(bool run)
@@ -752,6 +778,7 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
         printf("[ducktales] Widescreen: %ld of %ld shown frames wide\n", s_wide_frames, s_wide_shown);
         fflush(stdout);
     }
+    nw_window_actors_report();
 #ifdef _WIN32
     SDL_SetWindowsMessageHook(NULL, NULL);
 #endif

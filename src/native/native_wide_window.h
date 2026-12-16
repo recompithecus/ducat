@@ -16,7 +16,11 @@
  *              Land Select, a boss fight, a transition, a refused seam) the
  *              guest frame unchanged in the middle on black, at the same
  *              scale, so the guest frame never changes size
- *   actors     none outside the guest's 256 columns (a candidate blocker)
+ *   actors     by default none outside the guest's 256 columns. With
+ *              nw_window_set_actors (WidescreenActors,
+ *              native_wide_window_actors.h) the live objects in the margins
+ *              from the RAM the shown OAM was built from, and the resident
+ *              pool's sprites (native_wide.h "actors", "residents", "exits")
  *   HUD        placed by the picture's width, its groups docked to the
  *              edges (native_wide_hud.h); hud_records says the guest draws
  *              the HUD's sprite records over Scrooge (the sprite compositor)
@@ -37,6 +41,16 @@ typedef struct {
     int dst_x, dst_y, dst_w, dst_h; /* drawable pixels it is drawn to */
     NwResult result;                /* the composition's result (wide or why not) */
 } NwShown;
+
+typedef struct {
+    const uint8_t *before;          /* the RAM after the frame before ($0000-$07FF); NULL: no actors */
+    const NwActorSprite *residents; /* the pool's list for this picture (nw_residents_frame) */
+    int resident_count, exit_count;
+} NwWindowActors;
+
+/* What the next composition draws besides the guest and the level data
+ * (NULL: nothing). The pointers must stay valid until the next call. */
+void nw_window_set_actors(const NwWindowActors *actors);
 
 /* False for a drawable that holds no game pixel (minimised): the window shows
  * its normal picture. guest: the 256x240 frame to place (app_present_guest). */

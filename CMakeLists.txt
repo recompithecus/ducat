@@ -440,6 +440,7 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_sections.c"
         "${_nes_cyc}/cyc_png.c")
     ducktales_native_target(ducktales_native)
     if(NOT MSVC)
@@ -470,6 +471,11 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_window_actors.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_sections.c"
         "${CMAKE_SOURCE_DIR}/src/game/ducktales_state.c"
         "${CMAKE_SOURCE_DIR}/src/game/game_ram.c"
         "${CMAKE_SOURCE_DIR}/src/game/events.c"

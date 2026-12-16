@@ -27,7 +27,8 @@
  *
  * A picture is made once per machine frame, drawable size and setting.
  *
- * [Game] Widescreen is kept here with the other picture keys, and the guest
+ * [Game] Widescreen and its sub-setting WidescreenActors are kept here with
+ * the other picture keys, and the guest
  * frame it starts from (app_present_guest: steps 1 only, no crop, no
  * scaling); the native window composes and scales the wide picture itself
  * (native/native_wide_window.h).
@@ -43,8 +44,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0 };
-static int s_widescreen_run = -1;
+static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0, 0 };
+static int s_widescreen_run = -1, s_widescreen_actors_run = -1;
 
 static const char *const PACING[] = { "auto", "vsync", "steady" };
 static const char *const SPLIT[] = { "original", "clean" };
@@ -65,6 +66,7 @@ static const struct {
     { "Pixels", PIXELS, APP_PIXELS_COUNT, offsetof(AppPresentation, pixels) },
     { "PixelAspect", ASPECT, APP_ASPECT_COUNT, offsetof(AppPresentation, aspect) },
     { "Widescreen", WIDESCREEN, 2, offsetof(AppPresentation, widescreen) },
+    { "WidescreenActors", WIDESCREEN, 2, offsetof(AppPresentation, widescreen_actors) },
 };
 
 #define KEY_COUNT (sizeof KEYS / sizeof KEYS[0])
@@ -121,6 +123,21 @@ bool app_present_widescreen(void)
 void app_present_override_widescreen(int on)
 {
     s_widescreen_run = on < 0 ? -1 : on != 0;
+}
+
+bool app_present_widescreen_actors_choice(void)
+{
+    return s_widescreen_actors_run >= 0 ? s_widescreen_actors_run != 0 : s_p.widescreen_actors != 0;
+}
+
+bool app_present_widescreen_actors(void)
+{
+    return app_present_widescreen() && app_present_widescreen_actors_choice();
+}
+
+void app_present_override_widescreen_actors(int on)
+{
+    s_widescreen_actors_run = on < 0 ? -1 : on != 0;
 }
 
 bool app_present_vsync_for(int pacing, int refresh_hz)

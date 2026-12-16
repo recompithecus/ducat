@@ -16,6 +16,13 @@
  *                  guest frame when the window is wider (docs/WIDESCREEN.md,
  *                  native/native_wide_window.h); this file only keeps the
  *                  choice and the guest frame it starts from
+ *   widescreen     [Game] WidescreenActors (off by default), or
+ *   actors         --widescreen-actors for one run: a sub-setting of
+ *                  Widescreen, in force only while Widescreen is. The
+ *                  window runs the resident pool at the picture's edges
+ *                  (native/native_wide_window_actors.h). Unlike the rest of
+ *                  this file it changes the game: objects of the proven
+ *                  kinds start in the margins and enter the game early
  *
  * Everything here works on the picture CycHostExtras.present hands the
  * window, after cyc_render_present (and any compositor the game installed),
@@ -58,12 +65,13 @@ typedef enum {
 } AppOverscan;
 
 typedef struct {
-    int pacing;      /* AppPacing; applies at the next launch */
-    int clean_split; /* bool */
-    int overscan;    /* AppOverscan */
-    int pixels;      /* AppPixels */
-    int aspect;      /* AppAspect */
-    int widescreen;  /* bool: saved choice; app_present_widescreen() is the one in force */
+    int pacing;            /* AppPacing; applies at the next launch */
+    int clean_split;       /* bool */
+    int overscan;          /* AppOverscan */
+    int pixels;            /* AppPixels */
+    int aspect;            /* AppAspect */
+    int widescreen;        /* bool: saved choice; app_present_widescreen() is the one in force */
+    int widescreen_actors; /* bool: saved choice; app_present_widescreen_actors() is the one in force */
 } AppPresentation;
 
 void app_present_get(AppPresentation *out);
@@ -92,6 +100,14 @@ bool app_present_widescreen(void);
 /* --widescreen on|off: this run only (-1 clears); config.ini keeps the saved
  * choice. A change in the menu replaces it. */
 void app_present_override_widescreen(int on);
+/* The WidescreenActors choice: a --widescreen-actors value for this run,
+ * else the saved [Game] WidescreenActors, whatever Widescreen is. */
+bool app_present_widescreen_actors_choice(void);
+/* Actors in force: Widescreen in force and the WidescreenActors choice on. */
+bool app_present_widescreen_actors(void);
+/* --widescreen-actors on|off: this run only (-1 clears), as
+ * app_present_override_widescreen. */
+void app_present_override_widescreen_actors(int on);
 
 /* The guest frame (256x240) as the window would show it before the crop and
  * scaling: cyc_render_present with the clean HUD split when it is on. */
