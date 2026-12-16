@@ -156,7 +156,7 @@ void FrameLoop(Regs *r)
             r->a = gPaused;
             Call(r, DT_CODE_OAM_CLEAR);
             SelectBank(r, DT_BANK_SPRITES);
-            Call(r, DT_B5_BUILD_OAM);
+            BuildOam(r);
             if (!Gosub(PauseText, r, DT_FLOW_PAUSED)) {
                 return;
             }
@@ -494,7 +494,7 @@ void BossTrigger_Streamed(Regs *r)
         r->a = 0;
         Call(r, DT_CODE_OAM_CLEAR);
         SelectBank(r, DT_BANK_SPRITES);
-        Call(r, DT_B5_BUILD_OAM);
+        BuildOam(r);
         Yield(DT_FLOW_BOSS_NEXT);
         return;
     }
