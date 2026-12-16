@@ -100,6 +100,8 @@ typedef struct {
     unsigned hud_reveal;            /* Hidden: the plates shown (nw_reveal_plates) */
     const uint32_t *argb_raw;       /* HUD modes: the guest's picture before the window's split clean-up (the
                                        band and its split lines are filled from it); NULL: argb */
+    int band_count;                 /* after the residents: the parked objects' sprites the builder deletes in the
+                                       band (nw_objects_parked_band), drawn only while the band is filled */
 } NwFrame;
 
 typedef struct {

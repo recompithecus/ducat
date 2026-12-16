@@ -90,7 +90,7 @@ static NvVideo s_video;
 static uint8_t s_prev_ram[0x800];
 static long s_prev_frame = -2;
 static NwActorSprite s_residents[NW_ACTOR_SPRITES_MAX];
-static int s_resident_count, s_exit_count;
+static int s_resident_count, s_exit_count, s_band_count;
 static NwReveal s_reveal;
 
 static bool parse_size(const char *s, int *w, int *h)
@@ -297,7 +297,9 @@ bool nw_dump_frame(NwDump *d, long frame)
                   (d->band_fill || modes) && s_prev_frame == frame - 1 ? &before : NULL,
                   d->band_sprites_off,
                   d->hud_mode,
-                  nw_reveal_plates(&s_reveal, native_cpu_ram()) };
+                  nw_reveal_plates(&s_reveal, native_cpu_ram()),
+                  NULL,
+                  actors ? s_band_count : 0 };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
@@ -327,15 +329,16 @@ bool nw_dump_frame(NwDump *d, long frame)
     }
     memcpy(s_prev_ram, native_cpu_ram(), sizeof s_prev_ram);
     s_prev_frame = frame;
-    s_resident_count = s_exit_count = 0;
+    s_resident_count = s_exit_count = s_band_count = 0;
     return ok;
 }
 
-void nw_dump_set_residents(const NwActorSprite *list, int n, int exits)
+void nw_dump_set_residents(const NwActorSprite *list, int n, int exits, int band)
 {
     s_resident_count = n < NW_ACTOR_SPRITES_MAX ? n : NW_ACTOR_SPRITES_MAX;
     s_exit_count = exits < s_resident_count ? exits : s_resident_count;
-    memcpy(s_residents, list, (size_t)s_resident_count * sizeof *list);
+    s_band_count = band < NW_ACTOR_SPRITES_MAX - s_resident_count ? band : NW_ACTOR_SPRITES_MAX - s_resident_count;
+    memcpy(s_residents, list, (size_t)(s_resident_count + s_band_count) * sizeof *list);
 }
 
 void nw_dump_close(NwDump *d)

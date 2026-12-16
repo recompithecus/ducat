@@ -136,17 +136,50 @@ static void seam(const NwFrame *f, const NwResult *r, int width, NwResult *out)
     }
 }
 
+/* The band shows the world and its object sprites are drawn: the sprites
+ * the builder deletes there, and every sprite on the band's lines. */
+static bool band_sprites(const NwFrame *f)
+{
+    return f->band_fill && !f->band_sprites_hidden;
+}
+
+/* The margin sprites drawn into s_over, into the strip, and on the band's
+ * lines in front of the plates (s_front). */
+static void merge_margins(int width, int top)
+{
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        if (s_over[i] != 0xFFFF) {
+            s_strip[i] = s_over[i];
+            s_front[i] = (uint8_t)(s_front[i] | (i < top * width));
+        }
+    }
+}
+
 /* The live objects in the margins, from the RAM the shown OAM was built from
- * (native_wide_actors.h). */
+ * (native_wide_actors.h). While the band shows the world (band_sprites) the
+ * band's lines too, and with them the sprites the builder deletes there, the
+ * live objects' and the parked ones'. */
 static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResult *r)
 {
-    int n = nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX), all = n;
-    for (int i = f->exit_count; i < f->resident_count && all < NW_ACTOR_SPRITES_MAX; i++) {
+    bool band = band_sprites(f);
+    int n = band ? nw_actors_build_all(f->actors, s_actors, NW_ACTOR_SPRITES_MAX)
+                 : nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX);
+    int all = n, last = f->resident_count + (band ? f->band_count : 0);
+    for (int i = f->exit_count; i < last && all < NW_ACTOR_SPRITES_MAX; i++) {
         s_actors[all++] = f->residents[i];
     }
-    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
-                        r->span.room_x0, r->span.room_x1, r->playfield_top, width,           NULL };
-    r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_strip, s_strip_opaque);
+    int top = band ? 0 : r->playfield_top;
+    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask, r->span.world_x, r->span.guest_x,
+                        r->span.room_x0, r->span.room_x1, top,      width,           NULL };
+    if (band) {
+        for (int i = 0; i < width * NV_HEIGHT; i++) {
+            s_over[i] = 0xFFFF;
+        }
+        r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_over, s_strip_opaque);
+        merge_margins(width, r->playfield_top);
+    } else {
+        r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_strip, s_strip_opaque);
+    }
     r->actor_matched = nw_actors_check(s_actors, n, r->view_x, f->video->oam, &r->actor_checked);
 }
 
@@ -165,17 +198,52 @@ static void guest_under(const NwFrame *f)
     }
 }
 
+/* For the guest's columns of a filled band: the crossing sprites, the
+ * crossing objects' sprites the builder deletes in the band, the parked
+ * objects' sprites and theirs, front first, into s_actors. */
+static int band_residents(const NwFrame *f)
+{
+    int n = 0;
+    for (int i = 0; i < f->exit_count; i++) {
+        s_actors[n++] = f->residents[i];
+    }
+    static NwActorSprite all[NW_ACTOR_SPRITES_MAX];
+    int live = nw_actors_build_all(f->actors, all, NW_ACTOR_SPRITES_MAX);
+    for (int i = 0; i < live && n < NW_ACTOR_SPRITES_MAX; i++) {
+        if (all[i].cut && !all[i].anchor_on) {
+            s_actors[n++] = all[i];
+        }
+    }
+    for (int i = f->exit_count; i < f->resident_count + f->band_count && n < NW_ACTOR_SPRITES_MAX; i++) {
+        s_actors[n++] = f->residents[i];
+    }
+    return n;
+}
+
 /* The residents over the guest's background, into the guest's columns of
- * the picture (after the guest frame is placed). */
+ * the picture (after the guest frame is placed). While the band shows the
+ * world (band_sprites) on its lines too, over the band's background
+ * (fill_band's s_band_under), with the sprites the builder deletes there. */
 static void draw_residents_over_guest(const NwFrame *f, const NvSegment *pf, int width, NwResult *r, uint32_t *picture)
 {
-    guest_under(f);
+    bool band = band_sprites(f);
+    const NwActorSprite *list = f->residents;
+    int n = f->resident_count;
+    if (band) {
+        n = band_residents(f);
+        list = s_actors;
+    } else {
+        guest_under(f);
+    }
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         s_over[i] = 0xFFFF;
     }
-    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
-                        r->span.room_x0, r->span.room_x1, r->playfield_top, width,           s_guest_under };
-    r->resident_pixels = nw_actors_draw(f->residents, f->resident_count, &c, s_over, NULL);
+    int top = band ? 0 : r->playfield_top;
+    NwActorCanvas c = {
+        f->video,        pf->ctrl,        pf->mask, r->span.world_x, r->span.guest_x,
+        r->span.room_x0, r->span.room_x1, top,      width,           band ? s_band_under : s_guest_under
+    };
+    r->resident_pixels = nw_actors_draw(list, n, &c, s_over, NULL);
     r->exit_found = nw_actors_found(f->residents, f->exit_count, r->view_x, f->video->oam);
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
@@ -272,6 +340,7 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
         if (s_over[i] != 0xFFFF) {
             nv_to_argb(&s_over[i], &picture[i], 1);
             s_front[i] = 1;
+            s_band_under[i / width * NV_WIDTH + i % width - span->guest_x] = 0;
         }
     }
 }
@@ -399,7 +468,7 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
         nw_hud_band(&band, &hud, picture, &r->hud);
     }
-    if (f->actors && f->resident_count) {
+    if (f->actors && (f->resident_count || band_sprites(f))) {
         draw_residents_over_guest(f, pf, width, r, picture);
     }
     r->wide = true;

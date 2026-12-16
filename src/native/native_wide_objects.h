@@ -21,7 +21,10 @@
  *            (native_wide_actors.h); the parts of them that reach into the
  *            guest's 256 columns are listed for the guest's background
  *            pixels (nw_objects_crossing). Parked objects are drawn as they
- *            were parked (nw_objects_parked)
+ *            were parked (nw_objects_parked). While the band shows the world
+ *            (the HUD's Compact and Hidden modes) the sprites the builder
+ *            deletes in the band are drawn too: the live objects' from the
+ *            same RAM, the parked ones' from nw_objects_parked_band
  *   log      --wide-objects-log FILE: per frame the camera, the window and
  *            every live object slot with its sprites' world extent, for
  *            tools/wide_objects.py
@@ -55,10 +58,14 @@ int nw_objects_crossing(const uint8_t *ram, NwActorSprite *out, int cap);
  * parked, at the camera of ram: the margins draw them where they wait, so a
  * parked object does not vanish (it is not stepped). */
 int nw_objects_parked(const uint8_t *ram, NwActorSprite *out, int cap);
+/* The sprites of the parked objects that the builder would delete in the
+ * HUD band (cut): drawn only while the band shows the world. */
+int nw_objects_parked_band(const uint8_t *ram, NwActorSprite *out, int cap);
 /* The list a picture draws over the guest's background and in the margins:
- * the crossing sprites of ram, then the parked ones; *crossing gets their
- * number. */
-int nw_objects_list(const uint8_t *ram, NwActorSprite *out, int cap, int *crossing);
+ * the crossing sprites of ram, then the parked ones; *crossing gets the
+ * crossing sprites' number. Returns the number of both; after them, *band
+ * more: nw_objects_parked_band. */
+int nw_objects_list(const uint8_t *ram, NwActorSprite *out, int cap, int *crossing, int *band);
 
 bool nw_objects_open_log(const char *path);
 /* After machine frame `frame`, the RAM after it. */

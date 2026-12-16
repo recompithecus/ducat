@@ -386,14 +386,15 @@ int main(int argc, char **argv)
             static NwActorSprite shown[NW_ACTOR_SPRITES_MAX];
             int n = 0, exits = 0;
             if (nw_residents_after_frame(shown, NW_ACTOR_SPRITES_MAX, &n, &exits)) {
-                nw_dump_set_residents(shown, n, exits);
+                nw_dump_set_residents(shown, n, exits, 0);
             }
             nw_residents_set_edge(&wide.edge);
         }
         if (objects) {
             static NwActorSprite list[NW_ACTOR_SPRITES_MAX];
-            int crossing = 0, n = nw_objects_list(native_cpu_ram(), list, NW_ACTOR_SPRITES_MAX, &crossing);
-            nw_dump_set_residents(list, n, crossing);
+            int crossing = 0, band = 0;
+            int n = nw_objects_list(native_cpu_ram(), list, NW_ACTOR_SPRITES_MAX, &crossing, &band);
+            nw_dump_set_residents(list, n, crossing, band);
         }
         if (objects || objects_log) {
             nw_objects_set_edge(&wide.edge);

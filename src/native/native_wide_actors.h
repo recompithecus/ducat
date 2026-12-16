@@ -55,6 +55,7 @@ typedef struct {
     uint8_t slot;   /* object slot 0-15 */
     bool anchor_on; /* the slot's X is on the camera's page: the builder drew it */
     bool x_fits;    /* the builder's carry test across X passes (it kept this sprite) */
+    bool cut;       /* the builder deletes it in the HUD band (nw_actors_build_all only) */
 } NwActorSprite;
 
 /* The sprites of the live world objects in game->ram, front first. */
@@ -65,6 +66,11 @@ int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap);
  * the live world objects on the camera's page, those both of the builder's
  * carry tests keep, front first. The machine draws none of them. */
 int nw_actors_build_band(const NwGame *game, NwActorSprite *out, int cap);
+
+/* Every sprite of the live world objects, those the builder deletes in the
+ * HUD band too (marked cut, wherever the slot's X), in the builder's order:
+ * the band's sprites while the band shows the world (native_wide.h). */
+int nw_actors_build_all(const NwGame *game, NwActorSprite *out, int cap);
 
 typedef struct {
     const NvVideo *video; /* CHR and palette */
@@ -88,7 +94,7 @@ typedef struct {
 long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, uint16_t *index,
                     const uint8_t *bg_opaque);
 
-/* Of the sprites the builder kept (anchor_on and x_fits) at view_x, how many
+/* Of the sprites the builder kept (anchor_on and x_fits, not cut) at view_x, how many
  * are an entry of oam (Y, tile, attribute and X equal); *checked counts them. */
 int nw_actors_check(const NwActorSprite *list, int n, int view_x, const uint8_t oam[256], int *checked);
 

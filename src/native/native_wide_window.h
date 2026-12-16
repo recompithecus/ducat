@@ -53,6 +53,7 @@ typedef struct {
     const uint8_t *before;          /* the RAM after the frame before ($0000-$07FF); NULL: no actors */
     const NwActorSprite *residents; /* the pool's list for this picture (nw_residents_after_frame) */
     int resident_count, exit_count;
+    int band_count; /* after the residents: their sprites deleted in the HUD band (NwFrame.band_count) */
 } NwWindowActors;
 
 /* What the next composition draws besides the guest and the level data
