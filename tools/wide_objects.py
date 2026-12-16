@@ -16,7 +16,7 @@ console's spawn window).
   pops      a record spawn or a despawn with its whole extent inside the picture, except a
             despawn the game made on purpose: the record consumed, the slot beaten (kind $0B) or
             after its kind changed (kind 0), Scrooge within 48 pixels (a contact), an object that
-            fell out of the bottom, or one parked for a slot (the window draws it where it waits). A
+            fell out of the bottom, one that blinked before it went (a dropped item running out), or one parked for a slot (the window draws it where it waits). A
             parked object's return ('unpark') is not a spawn pop either Spawns in the first 2 frames of a land or
             row, after a frame without a wide picture, after a camera jump (a respawn, a warp) or after a
             frame with no live record object (the game cleared them: a respawn) are
@@ -44,6 +44,7 @@ STATUS, KIND, RECORD, WX, WPAGE = 0x0700, 0x0710, 0x07F0, 0x0720, 0x0730
 LIVE, WORLD = 0x80, 0x20
 DEFEATED = 0x0B
 Y = 0x0640
+FLAGS, BLINK = 0x0600, 0x02  # a blinking object is running out (a dropped item's timer)
 FELL_Y = 0xC8  # an object this low left the screen at the bottom (Obj_Fall despawns it)
 NATIVE_KINDS = (0x08, 0x0A)  # hidden records of these spawn in the guest's columns (decomp/wide.h)
 NEAR = 48
@@ -160,6 +161,7 @@ def report(args):
                     near = abs(world_x(prev, n) - world_x(prev, 0)) < NEAR
                     cause = ('consumed' if rec != 0xFF and consumed(ram, rec) else
                              'beaten' if kind == DEFEATED else 'near' if near else
+                             'expired' if prev[FLAGS + n] & BLINK else
                              'fell' if prev[Y + n] >= FELL_Y else 'parked' if rec in entry['parked'] else
                              'effect' if kind == 0 else 'other')
                     despawns[kind][where] += 1

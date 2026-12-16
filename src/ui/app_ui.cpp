@@ -209,9 +209,9 @@ void page_graphics(SDL_Window *win)
     bool actors = d.widescreen_actors != 0;
     ImGui::BeginDisabled(!wide);
     if (ui::toggle("Widescreen actors", &actors,
-                   "With Widescreen on, some objects already move at the sides: walkers, talkers, doors and hidden "
-                   "items, run by the game's own code. They enter the game early, before the NES picture reaches "
-                   "them. Other enemies still appear only in the middle part. Changes the game, not only the "
+                   "With Widescreen on, enemies and items appear and leave at the edges of the wider picture, "
+                   "and move, touch Scrooge and make their sounds there as in the middle. The game meets them "
+                   "earlier than on the NES. Boss fights keep the NES picture. Changes the game, not only the "
                    "picture.")) {
         d.widescreen_actors = actors;
     }

@@ -4,8 +4,9 @@ A wider window shows more of the room at the same pixel size, from the level dat
 guest's unchanged 256x240 frame. Status: spike, not a release candidate. It runs as an offline
 render of `ducktales_native` (headless builds) and in the native player's window behind
 `[Game] Widescreen` (off by default) or `--widescreen on|off` for one run, with its sub-setting
-`[Game] WidescreenActors` (off by default) or `--widescreen-actors on|off`, which runs the resident
-pool of five proven object kinds at the picture's edges ("Window actors"). The normal picture
+`[Game] WidescreenActors` (off by default) or `--widescreen-actors on|off`, which makes every object
+kind enter and leave at the picture's edges as the game's own objects ("Actors at the picture's
+edge"). The normal picture
 stays the default. Status words as in [MEMORY-MAP.md](MEMORY-MAP.md).
 
 The method follows Super Mario Bros. Recompiled's widescreen (`mstan/SuperMarioBrosNESRecomp`,
@@ -30,12 +31,16 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_hud.[ch]` | The HUD band: the HUD placed by the picture's width with its groups docked, the gameplay over it kept with the guest frame |
 | `tests/wide_hud_test.c` | Unit test of the HUD plan, groups and layers on a made-up frame (no ROM) |
 | `src/native/native_wide_residents.[ch]` | Resident pool: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline with `--wide-residents`, in the window with Widescreen actors), at its `config/game.toml` site in the frame loop ("Pool site"), and its save-state section |
-| `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the edges of the picture the window shows after every machine frame, for the pool's next step, and the lists the picture draws |
+| `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the edges of the picture the window shows after every machine frame, for the next step of the game's window, and the lists the picture draws |
 | `src/native/native_wide_sections.[ch]` | The Hor+ sections after a save state's machine: the tile edit model, then the resident pool |
 | `src/native/native_wide_fill.[ch]` | Band fill: the HUD band drawn from the level data, the base of a picture without the HUD or with a redesigned one (offline only, `ducktales_native --wide-band-fill on`) |
 | `src/native/native_wide_band.[ch]`, `tools/hud_band_coverage.py` | HUD band coverage: a measure of what the level data holds under the HUD and in the margins, and HUD-less media (offline only, `ducktales_native --wide-band-log`, `--wide-band-out`) |
 | `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
 | `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
+| `src/decomp/wide.[ch]` | Widescreen actors in the game's own code: the picture's window, the saturated distance, the collision the game does not hold, the spawner's state and parked slots |
+| `src/native/native_wide_objects.[ch]` | Widescreen actors as game objects: the switch and the window's sites, the edges, the level data's collision, the crossing and parked sprites, the log, the save-state section |
+| `tests/wide_objects_test.c` | Unit test of the window, the builder's rule, the distance and the state on made-up RAM (no ROM) |
+| `tools/wide_objects.py` | Read-only measure of Widescreen actors as game objects: entry and exit by kind, pops, owners, lost records, slots |
 
 ## Window solver
 
@@ -868,11 +873,102 @@ What it shows and does not show:
   handler reads Scrooge's side in a way the guard changes (none of the five), the reserve rule with
   two spawns in one frame, `--decomp replace`, and the window.
 
+## Actors at the picture's edge
+
+Status: spike in the window behind Widescreen actors (off by default), and offline with
+`ducktales_native --wide-objects on`. It replaces the resident pool in the window: every object
+kind enters and leaves at the edges of the picture the window shows, as the game's own object in a
+game slot (contact, damage, children, sound). It changes the game: the game meets each object when
+the picture reaches it, earlier than on the console, and a wider window meets it earlier still.
+
+Measured first (this slice's offline runs, 2688x1216, the five full routes): the pool's resident
+rule refused every kind with children, writes to other slots, sound or tile edits, and those kinds
+cover most enemies. The game itself has three 256-column assumptions; widening them in the game's
+own routines makes every kind a real object at once, with no per-kind replica:
+
+- **Spawn window.** `Spawn_Update` (bank 6 `$AEA0`, `level/spawn.c`) spawns the land's records as
+  they enter the picture's world columns L..R and passes them as they leave, instead of the
+  camera's 256 columns. L and R are the last wide picture's margins at the camera now, cut at its
+  room bounds. Each end moves on its own: an end that moved out spawns the records it reaches, an
+  end that moved in passes them back, so a resize, a slide against a bound or the first wide frame
+  of a land spawns what came into the picture. `$4C` stays the first record right of R and `$4D`
+  the first at or right of L. The timed objects (`$B0AB`, kinds 1 and `$0D`) enter at the picture's
+  edge on the side the camera moves (its offset from the picture's edge, not the camera's).
+- **On-screen bit.** The builder (bank 5 `$80BE`, `sprites.c`) gives a world object off the camera's
+  page but inside L..R `$0600` bit 7, as it does on the page: its handler keeps it (the 14 kinds
+  that free their own slot off the page), it touches Scrooge and blocks, and its animation runs.
+  It puts none of its sprites in the OAM (the 8-bit screen X would wrap); the window draws it. It
+  deletes an object `$40` past L..R, as the original deletes one `$40` past the page.
+- **8-bit distance.** The X distances of `Obj_TouchScrooge` (`$F436`), `Obj_DistanceX` (`$F7DA`),
+  the block tests (`$F332`/`$F3B7`, `Obj_HitOthers`), Scrooge's contact tests (`$D202`/`$D291`)
+  and the crawler's wait keep only the low byte: inside a 256-column window that is exact, in a
+  wider one an object 256 + n pixels away tests as n (a contact or a hit across the picture). While
+  the window is active they saturate at 255 (`Wide_DistanceX`).
+- **Collision.** `$0580` holds two pages of collision (512 columns, page parity) and the picture at
+  2688x1216 is 537 columns wide. A probe of a 32x32 block the game does not hold (the tile edit
+  model's slot is bound to another screen or unknown, "Tile edits") reads the level data's class
+  (`nw_world_collision`, `Bg_ClassAt` in `collision.c`). A block the game holds keeps its byte and
+  its edits.
+- **Native kinds.** A hidden block or dropper (kinds 8 and `$0A` with status bit 4) draws its tiles
+  through the tile edit when it spawns. Spawned in a margin, the edit would land on a nametable
+  slot that holds another page (512 columns away). These records wait until the guest's columns
+  reach them, as on the console. The runs saw no wrapped tile edit (`wide edits: wrapped=0`).
+- **Slots.** The game has 15 object slots and the routes need more at 2688x1216 (Amazon,
+  Transylvania and the Moon reach 15 live slots on 365-927 frames). A record that finds no free slot
+  takes the slot of a record object outside the guest's columns (32 columns of slack): a hidden one
+  (it draws nothing) first, the farthest from Scrooge; else a visible one on the side the camera
+  moves away from, farther from Scrooge than the record by 32 pixels. Its 32 slot bytes are parked
+  unchanged and come back to a free slot when it is near the guest's columns (taking another
+  parkable slot if none is free) or two slots are free; it leaves the list `$40` past L..R, as the
+  builder would cull it. The window draws a parked object where it waits; it is not stepped
+  meanwhile. Kinds that write other slots (`$07`, `$12`, `$1C`, `$26`) and the timed object are never
+  parked. A record with no slot and no parkable slot waits (16 at most) and spawns when a slot
+  frees. Parked and waiting records are never spawned twice.
+- **Where it is native.** The window is active in a land with a wide picture's edges of the same
+  land and map row (a frame that is not wide keeps the last wide picture's edges, so a one-frame
+  seam fallback changes nothing), not in a boss fight (`$FB` bit 7) and not while a script moves the
+  camera (`$78` bit 1). Boss fights keep the guest frame (decided in "Room and bounds"), so their
+  minions stay native too. Out of the active window the spawner's ends go back to the camera's 256
+  columns once (the waiting and parked records are dropped, and passed back), and the original
+  update runs.
+- **Both code paths.** The routines above are decompiled C (`src/decomp/`), and Widescreen actors
+  changes them there (`decomp/wide.h`). While the window holds a wide picture's edges, the sites of
+  `Obj_UpdateAll` (bank 6 `$8000`: every handler), `Oam_Build` (bank 5 `$8000`), `Spawn_Update`
+  (bank 6 `$AEA0`), `Player_Update` (`$E354`, his contact tests), `Bg_Probe` (`$D120`),
+  `Obj_TouchScrooge` (`$F436`) and `Obj_DistanceX` (`$F7DA`) run their C whatever Decompiled code
+  says (`Decomp_SetWideSites`, native runtime only): the original code and the decompiled code
+  reach the same window through the `config/game.toml` sites the decompilation already declares.
+  The C's events and mod hooks are raised there as in replace mode. With Decompiled code off and
+  the console's slowdown (Original mode), these routines take no CPU time, so the lag frames differ
+  from the console's while the option is on. Before a land's first wide frame and with the option
+  off, no site is enabled for it and the original runs.
+- **Picture.** The window draws the live objects in the margins from the RAM the shown OAM was
+  built from (`--wide-actors`), the parts of objects off the camera's page that reach into the
+  guest's 256 columns over the guest's background (`nw_objects_crossing`), and the parked objects
+  where they wait (`nw_objects_parked`). The guest's own sprites and the machine frame stay as the
+  game made them.
+- **Save states.** While it is on, F8 writes a section `DTNWOBJ1` after the tile edit model: the
+  edges, the spawner's ends, the waiting and the parked records. F9 restores it, or forgets them
+  (a state without the section: the first wide picture after it spawns what is in the margins).
+  With actors off the files are as before.
+- **Measure.** `--wide-objects-log FILE` writes per frame the camera, the window, the parked and
+  waiting records and every live slot with its sprites' world extent; `tools/wide_objects.py`
+  reads it with `--ram-dump` and reports each kind's spawns and despawns against the picture's
+  edges, the pops inside the picture with their cause, frames with one record in two owners, lost
+  records and the slots per land. The window's harness writes the same log per window frame.
+
+Gameplay changes while on (encounter differences, not failures): every object acts earlier and
+farther from Scrooge; a hidden block Scrooge broke comes back only when the wider window has passed
+it; a parked object pauses; where the console misses a record for want of a slot (Transylvania row
+6, record 126 at frame 1330) the picture's extra objects can make it miss another one (record 127).
+
 ## Window actors
 
-Status: spike in the window, off by default. The resident pool of "Actors: resident pool
-experiment" with the five kinds of "Resident kinds" (`$02`, `$14`, `$1E`, `$2F`, `$35`), run by the
-native player's window on the edges of the picture it shows. Every other kind stays native.
+Status: spike in the window, off by default. Since "Actors at the picture's edge" the window runs
+that (every kind, as game objects) instead of the resident pool; the setting, the edges and the
+overrides below are as they were. The pool's bullets (what it changed, its records, its section
+`DTNWRES2`, its exit line) describe the earlier slice and its results; the pool still runs offline
+with `--wide-residents`.
 
 - **Setting.** `[Game] WidescreenActors = off|on` (`src/ui/app_present.c`, next to `Widescreen`),
   the Widescreen actors switch under Widescreen in Settings, Graphics (native player only, greyed

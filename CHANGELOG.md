@@ -38,6 +38,15 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   The picture draws each resident from its own bytes, so a walker waiting for a slot stays
   visible, and over the guest's background where it reaches into the guest's columns before the
   game draws it; the guest's own sprites and the machine are unchanged.
+- Widescreen actors now covers every object kind (docs/WIDESCREEN.md "Actors at the picture's
+  edge"): the game's own spawner, sprite builder and distance tests use the window of the picture
+  the window shows, so enemies, items and their shots enter and leave at the picture's edges as
+  real game objects (contact, damage, children, sound). The routines it changes run as the
+  decompiled C at their sites whether Decompiled code is on or off. When the picture needs more than
+  the game's 15 object slots, the objects nearest Scrooge get them and the others wait, parked
+  with their state and drawn where they wait. Boss fights and scripted camera scenes stay native.
+  The resident pool stays as an offline experiment (`--wide-residents`); offline the new mode is
+  `ducktales_native --wide-objects on`, measured by `tools/wide_objects.py`.
 - Widescreen actors in the native player's window (docs/WIDESCREEN.md "Window actors"), a spike,
   off by default: `[Game] WidescreenActors` under Widescreen in Settings, Graphics (greyed while
   Widescreen is off), or `--widescreen-actors on|off` for one run. It runs the resident pool of the
