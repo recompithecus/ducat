@@ -16,6 +16,10 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 - The Hor+ margins keep the game's tile edits (docs/WIDESCREEN.md "Tile edits"): a block Scrooge
   broke stays broken there while the nametables hold it, from read-only watches of the block decoder
   and the tile edit, and save states carry it while Widescreen is on.
+- A Hor+ actors spike (docs/WIDESCREEN.md "Actors"), offline only: `ducktales_native --wide-actors
+  on` draws the live objects the game keeps in the margins at their world X, and
+  `tools/wide_actors.py` measures where objects spawn and despawn against the picture. The game
+  spawns and removes almost every object at the guest's edge, so the window still shows no actors.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

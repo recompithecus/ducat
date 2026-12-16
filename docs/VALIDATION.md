@@ -701,6 +701,15 @@ compared window frames were identical to the build before and F8 writes the same
 No route check ran: the new `$CCBD` and `$F574` sites are disabled unless Widescreen is on, which a
 `tests/quick_verify.py --runtime cycle` run on Windows has to confirm.
 
+## Widescreen actors (2026-12-16)
+
+A spike, offline only: results, trace and blockers are in [WIDESCREEN.md](WIDESCREEN.md)
+"Results: actors". On `full_amazon` every record spawn was inside the guest's columns and 64 of 65
+despawns in a margin came at dx -1 or -2, so actors do not enter at the picture's edge. With
+`--wide-actors on` the RAM hash and the log without the actor fields are the same as before, and
+130,177 of 130,438 rebuilt guest sprites match the shown OAM (the rest follow a spawn by one
+frame). No route check ran: the change reads the machine only and is off unless asked for.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

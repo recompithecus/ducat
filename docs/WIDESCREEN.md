@@ -22,6 +22,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_watch.[ch]` | The run's model, told by the game's block decoder and tile edit (6502 sites and decompiled C), and its save-state section |
 | `tests/wide_plan_test.c` | Unit test of the solver (no ROM) |
 | `tests/wide_edits_test.c` | Unit test of the tile edit model on a made-up map (no ROM) |
+| `src/native/native_wide_actors.[ch]` | Actor drawing spike: the live objects' sprites at their signed world X, drawn in the margins (offline only) |
+| `tests/wide_actors_test.c` | Unit test of the actor list and margin drawing on made-up sprite tables (no ROM) |
+| `tools/wide_actors.py` | Read-only measure of the actors against the picture: activation, culling, slot pressure |
 
 ## Window solver
 
@@ -203,13 +206,101 @@ Not verified: the Windows build (MSVC, D3D renderer, DPI scaling), full screen m
 no window manager), the menu's Graphics page as drawn, `tests/window_smoke.py`, and any route
 past the first room of the Amazon.
 
+## Actors (spike: drawing proof, no activation)
+
+Status: the margins can draw the objects the game keeps alive, at their real positions, but the
+game keeps almost none of them alive outside the guest's 256 columns. Actors do not enter at the
+expanded edge and they pop at the guest's edge. Safe activation at the picture's edges is not
+built; the blockers are below. Nothing here changes the machine, the window or a default.
+
+Trace (static reading of the decompiled C, confirmed by the run below):
+
+- **Coordinates.** A world object (status `$0700` bit 5) has world X `$0730:$0720` (page 0-7, so
+  16 bits never wrap). The builder (bank 5 `$80BE`) makes the 8-bit screen X `$0650` = world X -
+  camera `$F3:$F2`, and draws the slot only when the high byte of that difference is 0 (the
+  camera's page). Off the page it clears `$0600` bit 7 and draws nothing, and it deletes the slot
+  when the low byte's distance (`|(int8)dx|`) is `$40` or more, except action `$5A`. Because only
+  the low byte counts, an object `$1C0`-`$1FF` pixels away would be kept (6502 byte wrapping); the
+  run saw no such object.
+- **Frame order.** Objects move, the camera moves, the builder runs, then the spawner. The OAM is
+  shown one frame later, so the RAM after frame f - 1 is what frame f's sprites were built from:
+  the guest's view of frame f equals the camera after f - 1 on 6,596 of 6,596 wide frames.
+- **Activation.** The spawner (bank 6 `$AEA0`) spawns a land record when its X enters
+  [camera, camera + 255], at the edge the camera moved to; timed objects (`$B0AB`) appear at an
+  offset from the camera (measured: + 248, once + 8). Both are the guest's columns.
+- **Deactivation.** At least 14 kind handlers (kinds 6, 7, 8, `$0A`, `$11`, `$13`-`$17`, `$19`,
+  `$1D` and two more in `enemies.c` and `props.c`) clear their own slot when `$0600` bit 7 is clear,
+  that is the first frame after the builder found them off the page. The same bit gates the
+  contact with Scrooge (`$F436`) and the block tests, so it cannot be widened for drawing alone.
+- **Slots.** 15 object slots (1-15, `$F7BE` takes the highest free one); a spawn that finds none
+  spawns nothing.
+
+Drawing proof: `ducktales_native --wide-actors on` (no other build, no setting). For each live
+world object that is not hidden, skipped (`$0600` = `$FF`) or blinked out, the builder's sprites
+are rebuilt from the RAM after the frame before, with the world X as a signed int and no carry test
+across X (the Y carry test and the HUD band stay), and drawn only in the margin columns, with the
+frame's pattern tables, sprite size, palette, mask and background priority. The guest's columns
+stay the guest's. Each log line ends with `actors=<pixels> check=<matched>/<sprites>`: the rebuilt
+sprites that the builder kept in the guest's columns, matched against the shown frame's OAM.
+
+## Results: actors (2026-12-16, aka, `full_amazon`, 9,600 frames, ROMLESS headless build)
+
+`tools/wide_actors.py` on `--ram-dump` and `--wide-log` of the build before this change (c97c174),
+then one run of this change with `--wide-actors on` at 1920x1080 and 2688x1216:
+
+| Check | Result |
+|---|---|
+| RAM hash with `--wide-actors on` | 535f3dfc...4c50, as without it |
+| `--wide-log` with the actor fields removed | identical to c97c174's |
+| Rebuilt guest sprites found in the shown OAM | 130,177 of 130,438. The other 261 are in the 36 frames that follow a spawn: the spawner ran after the builder, so those slots are in the RAM but not in that OAM (the margin draws them one frame early) |
+| Record spawns, by place | 74 of 74 in the guest's columns (at dx 254-255 walking right, the rest on entering a room) |
+| Spawns without a record (timed: kinds 1 and `$0D`) | 13 of 13 in the guest's columns (dx 248, once 8) |
+| Despawns in a margin | 65: 64 at dx -1 or -2 (kinds 7, 8, `$13`-`$15` by the handlers' own test; kinds 1 and `$0D` by a path not traced), 1 at dx -63 (kind 5, the snake: the builder's `$40` rule) |
+| Wide frames with a live actor in a margin | 202 of 6,596 (1 or 2 actors): 176 are the snake (frames 1157-1332), the rest 1 frame each |
+| Frames with margin sprite pixels drawn | 754 (121,225 pixels, the same at both shapes): the 202 above, and frames where an object on the page has sprites past the guest's edge, which the builder drops |
+| Land records absent from the margins (not consumed, not hidden, not in a slot) | 17 distinct (kinds 8 blocks, 7 plants, 5 watchers, 2 a walker), on 5,990 (1920x1080) and 6,141 (2688x1216) wide frames |
+| Live slots 1-15 | peak 12; no spawn lacked a free slot |
+| Live slots + absent records in the picture (a lower bound for picture-wide activation) | peak 15 at 1920x1080; peak 16 at 2688x1216, over 15 on 29 frames |
+| Objects kept only by the 8-bit distance | 0 |
+| `wide_actors_test` | ok: signed X past the 8-bit screen X, flip, Y carry, HUD band, hidden, skipped, screen and blinking slots, slot order, margin columns only, background priority, the OAM check |
+
+Frame 1332 at 1920x1080 shows the snake drawn on its ledge in the left margin at dx -63; in frame
+1333 the builder has deleted it. Frame 871 shows a block for one frame at dx -1, gone in 872.
+
+Not verified: other lands and rows, a route that walks left (the right edge's culling), timed
+objects in the margins, the window (it does not draw actors), and the decompiled-C path
+(`--decomp replace`) with the actors drawn.
+
+### Blockers for actors that enter at the picture's edge
+
+Each of these needs a change to the game's behaviour: an enhancement off by default, at a hook
+site in `config/game.toml`, documented as changing timing (AGENTS.md). None is built.
+
+1. **Spawn window.** `$AEA0` would have to spawn records when they enter the picture, not the
+   guest. The picture's span is the window's, so the game's activation would depend on the window
+   size, and an object would move and act earlier than on the console.
+2. **Off-page removal.** The kind handlers above would have to keep objects that are off the page
+   but in the picture, without the contact tests that share `$0600` bit 7 (a second flag, or the
+   handler run in an isolated context as SMB Recompiled's resident actors are).
+3. **Animation.** The builder advances an animation only for a slot on the page, so a kept object
+   in a margin would freeze its frame.
+4. **Slot pressure.** Picture-wide activation needs at least 16 live slots on this route at
+   2688x1216 and the game has 15; the 16th spawn would fail and the record would wait until the
+   window crossed it again. Wider shapes need more.
+5. **Spawn lag.** A slot spawned after the builder is in the RAM one frame before the guest draws
+   it; the margin drawing shows it one frame early (261 sprites on this route).
+
+SMB Recompiled's two policies (`docs/WIDESCREEN.md` of `mstan/SuperMarioBrosNESRecomp`) map to
+these: its classic policy draws a frozen preview at the record's place (a static replica, which
+this spike does not do), and its viewport policy runs the original routines for residents outside
+the native slots in an isolated guest context and hands them to native slots near the player
+(blockers 1-4 at once).
+
 ## Not built (follow-ups)
 
-- **Actors (candidate blocker).** The margins show no sprites. Objects spawn and despawn at the guest's edges (bank 6
-  `$AEA0`, LEVELS.md "Object placement"), and the sprite builder draws only objects on the camera's
-  page. Enemies, items and Scrooge's cane sprites appear only inside the 256 guest columns and are
-  cut at its edges. The spawn window has to be staged at the visible picture's edges, and the
-  object-slot pressure has to be measured. No actor coverage is claimed.
+- **Actors (candidate blocker).** The window shows no sprites in the margins, and the offline
+  drawing shows only the few objects the game keeps alive there. Activation at the picture's edges
+  is blocked as "Blockers for actors that enter at the picture's edge" says.
 - **Tile edits after a state without the model.** Turning Widescreen on in a room, or loading a
   state saved with it off, shows the level data for blocks edited before, until the game draws them
   again.
