@@ -250,7 +250,7 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
                      s_strip_data };
     nw_fill_band(&b, picture, s_band_under, &r->fill);
     r->hud.state = NW_HUD_FILLED;
-    if (!s_band_count) {
+    if (!s_band_count || f->band_sprites_hidden) {
         return;
     }
     for (int i = 0; i < width * NV_HEIGHT; i++) {

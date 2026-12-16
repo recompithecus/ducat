@@ -38,6 +38,8 @@
  *       bandpx=<pixels drawn> found=<of them in the shown OAM: 0>
  *       peers=<their other sprites in the OAM>/<kept by the builder>
  *       slots=<slot:kind:record,...>
+ *   --wide-band-sprites off with --wide-band-fill on: measure the band's deleted
+ *                           sprites but do not draw them, to compare
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -123,6 +125,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->hud_guest = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-band-fill") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->band_fill = !strcmp(v, "on");
+    } else if (!strcmp(a, "--wide-band-sprites") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->band_sprites_off = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->actors = !strcmp(v, "on");
     } else {
@@ -264,7 +268,8 @@ bool nw_dump_frame(NwDump *d, long frame)
                   actors ? s_resident_count : 0,
                   actors ? s_exit_count : 0,
                   d->band_fill,
-                  d->band_fill && s_prev_frame == frame - 1 ? &before : NULL };
+                  d->band_fill && s_prev_frame == frame - 1 ? &before : NULL,
+                  d->band_sprites_off };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {

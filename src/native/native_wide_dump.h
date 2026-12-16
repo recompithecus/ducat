@@ -27,11 +27,12 @@ typedef struct {
     FILE *log;
     const char *band_log_path, *band_out; /* --wide-band-log, --wide-band-out (native_wide_band.h) */
     FILE *band_log;
-    bool no_edits;        /* --wide-edits off */
-    bool actors;          /* --wide-actors on */
-    bool hud_guest;       /* --wide-hud off */
-    bool band_fill;       /* --wide-band-fill on */
-    NwResidentsEdge edge; /* the first window size's last frame, for the resident pool */
+    bool no_edits;         /* --wide-edits off */
+    bool actors;           /* --wide-actors on */
+    bool hud_guest;        /* --wide-hud off */
+    bool band_fill;        /* --wide-band-fill on */
+    bool band_sprites_off; /* --wide-band-sprites off */
+    NwResidentsEdge edge;  /* the first window size's last frame, for the resident pool */
 } NwDump;
 
 /* argv[*i] is a --wide-* option: take it (and its value) and return true. */

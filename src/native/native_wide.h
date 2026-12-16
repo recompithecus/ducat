@@ -78,6 +78,7 @@ typedef struct {
     int exit_count;                 /* the first residents: live slots off the page, guest's columns only */
     bool band_fill;                 /* the band shows the world, not the HUD (native_wide_fill.h) */
     const NwGame *band_ram;         /* the RAM the shown OAM was built from: the band's object sprites; NULL: none */
+    bool band_sprites_hidden;       /* list the band's object sprites but draw none (a comparison) */
 } NwFrame;
 
 typedef struct {
