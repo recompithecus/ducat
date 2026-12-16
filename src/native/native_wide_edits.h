@@ -92,6 +92,10 @@ void nw_edits_frame_end(NwEdits *e, const NwGame *game);
  * (nw_world_page). Returns the number of quadrants written. */
 int nw_edits_overlay(const NwEdits *e, const NwGame *game, int row, int page, uint8_t nametable[0x400]);
 
+/* Bit c: 16-pixel column c of map cell (row, page) holds an edited
+ * quadrant, so its collision may differ from the level data's. */
+uint16_t nw_edits_columns(const NwEdits *e, const NwGame *game, int row, int page);
+
 /* The model as bytes, for a save state: the size needed when out is NULL or
  * cap is too small (nothing written). */
 size_t nw_edits_save(const NwEdits *e, uint8_t *out, size_t cap);

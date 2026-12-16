@@ -203,6 +203,24 @@ int nw_edits_overlay(const NwEdits *e, const NwGame *g, int row, int page, uint8
     return written;
 }
 
+uint16_t nw_edits_columns(const NwEdits *e, const NwGame *g, int row, int page)
+{
+    int screen = nw_world_screen_index(g, row, page);
+    uint16_t columns = 0;
+    for (int cell = 0; cell < 64; cell++) {
+        const NwEditSlot *s = &e->slot[(page & 1) << 6 | cell];
+        if (!s->bound || s->screen != (uint8_t)screen) {
+            continue;
+        }
+        for (int q = 0; q < 4; q++) {
+            if (s->edited >> q & 1) {
+                columns |= (uint16_t)(1u << ((cell & 7) * 2 + (q & 1)));
+            }
+        }
+    }
+    return columns;
+}
+
 size_t nw_edits_save(const NwEdits *e, uint8_t *out, size_t cap)
 {
     const uint32_t head[3] = { SAVE_MAGIC, SAVE_VERSION, (uint32_t)sizeof *e };

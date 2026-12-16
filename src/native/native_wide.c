@@ -6,6 +6,8 @@
  */
 #include "native/native_wide.h"
 
+#include "game/ducktales_symbols.h"
+
 #include <string.h>
 
 #define BLACK         0xFF000000u
@@ -145,6 +147,25 @@ static void fill_hud_band(const NwFrame *f, const NwPlan *plan, int guest_x, int
     }
 }
 
+/* The room's bounds narrowed to what the camera can reach from Scrooge's
+ * side of the nearest wall on each side, never cutting the guest's view. A
+ * column with a tile edit is not a wall: the edit may have opened it. */
+static void reach_bounds(const NwFrame *f, NwResult *r)
+{
+    uint16_t walls[WORLD_PAGES] = { 0 };
+    for (int page = r->room.page_first; page <= r->room.page_last && page < WORLD_PAGES; page++) {
+        walls[page] = nw_world_walls(&f->game, r->room.row, page);
+        if (f->edits) {
+            walls[page] &= (uint16_t)~nw_edits_columns(f->edits, &f->game, r->room.row, page);
+        }
+    }
+    const uint8_t *ram = f->game.ram;
+    int x = ram[DT_ROW_POS_PAGE] * NW_PAGE_PIXELS + ram[DT_ROW_POS_X];
+    NwReach reach = nw_world_reach(walls, r->room.page_first, r->room.page_last, x);
+    r->bound_left = reach.left < r->view_x ? reach.left : r->view_x;
+    r->bound_right = reach.right > r->view_x + NV_WIDTH ? reach.right : r->view_x + NV_WIDTH;
+}
+
 static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const NvSegment **pf)
 {
     if (!nw_world_room(&f->game, &r->room, &r->why)) {
@@ -159,7 +180,8 @@ static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const N
         return false;
     }
     r->playfield_top = (*pf)->first_line;
-    r->span = nw_slide(r->view_x, r->room.bound_left, r->room.bound_right, plan->picture_w, plan->budget_left);
+    reach_bounds(f, r);
+    r->span = nw_slide(r->view_x, r->bound_left, r->bound_right, plan->picture_w, plan->budget_left);
     return true;
 }
 
@@ -181,8 +203,8 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         s_strip[i] = 0;
         s_strip_opaque[i] = 0;
     }
-    int lo = r->span.world_x > r->room.bound_left ? r->span.world_x : r->room.bound_left;
-    int hi = r->span.world_x + width < r->room.bound_right ? r->span.world_x + width : r->room.bound_right;
+    int lo = r->span.world_x > r->bound_left ? r->span.world_x : r->bound_left;
+    int hi = r->span.world_x + width < r->bound_right ? r->span.world_x + width : r->bound_right;
     for (int page = lo / NW_PAGE_PIXELS; page <= (hi - 1) / NW_PAGE_PIXELS && page < WORLD_PAGES; page++) {
         draw_page(f, pf, &r->room, page, r->span.world_x, width, r);
     }

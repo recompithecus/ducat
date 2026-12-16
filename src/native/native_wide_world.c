@@ -25,6 +25,7 @@
 #define ATTR_TABLE    0x3C0
 #define BOSS_BIT      0x80
 #define SCENE_CAMERA  0x02
+#define CLASS_SOLID   1
 
 uint8_t nw_world_prg(const NwGame *g, unsigned bank, uint16_t addr)
 {
@@ -102,6 +103,14 @@ bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
     return true;
 }
 
+/* $CD24's Himalayas passage: the two blocks it opens, which the original
+ * draws as metatile $88 with palette 0 and collision class 0. */
+static bool himalayas_passage(const NwGame *g, int screen, int cell)
+{
+    return ram(g, DT_ADDR_LAND) == LAND_HIMAL && ram(g, DT_ADDR_HIMALAYAS_OPEN) && screen == 0x28 &&
+           (cell == 0x21 || cell == 0x29);
+}
+
 /* $CD24: the opened passages, drawn over the map unless a row scroll runs
  * (the caller's room excludes one). Returns the metatile to draw and clears
  * *attr like the original when the Himalayas passage is drawn. */
@@ -121,11 +130,22 @@ static uint8_t substitute(const NwGame *g, int screen, int cell, int quadrant, u
         }
         return metatile;
     }
-    if (land != LAND_HIMAL || !ram(g, DT_ADDR_HIMALAYAS_OPEN) || screen != 0x28 || (cell != 0x21 && cell != 0x29)) {
+    if (!himalayas_passage(g, screen, cell)) {
         return metatile;
     }
     *attr = 0;
     return 0x88;
+}
+
+/* Block (r, c) of the screen at `screen` in bank 4, with its 9th bit. */
+static unsigned screen_block(const NwGame *g, uint16_t screen, int r, int c)
+{
+    unsigned block = nw_world_prg(g, DT_SCREEN_BANK, (uint16_t)(screen + r * BLOCK_COLUMNS + c));
+    uint8_t ninth = nw_world_prg(g, DT_SCREEN_BANK, (uint16_t)(screen + DT_SCREEN_NINTH_BITS + r));
+    if (ninth & nw_world_prg(g, 0, (uint16_t)(DT_CODE_NINTH_BIT_MASK + c))) {
+        block |= 0x100;
+    }
+    return block;
 }
 
 static void put_metatile(uint8_t *nt, int tile_row, int tile_col, const NwGame *g, unsigned bank, uint8_t metatile)
@@ -149,14 +169,9 @@ bool nw_world_page(const NwGame *g, int row, int page, uint8_t nt[0x400])
     uint16_t screen = (uint16_t)(DT_SCREEN_BASE + id * SCREEN_BYTES);
     unsigned tiles = ram(g, DT_ADDR_TILESET_BANK);
     for (int r = 0; r < BLOCK_ROWS; r++) {
-        uint8_t ninth = nw_world_prg(g, DT_SCREEN_BANK, (uint16_t)(screen + DT_SCREEN_NINTH_BITS + r));
         for (int c = 0; c < BLOCK_COLUMNS; c++) {
             int cell = r * BLOCK_COLUMNS + c;
-            unsigned block = nw_world_prg(g, DT_SCREEN_BANK, (uint16_t)(screen + cell));
-            if (ninth & nw_world_prg(g, 0, (uint16_t)(DT_CODE_NINTH_BIT_MASK + c))) {
-                block |= 0x100;
-            }
-            uint16_t entry = (uint16_t)(DT_BLOCK_BASE + block * 4);
+            uint16_t entry = (uint16_t)(DT_BLOCK_BASE + screen_block(g, screen, r, c) * 4);
             uint8_t attr = 0;
             for (int q = 3; q >= 0; q--) {
                 if (q >= 2 && r == BLOCK_ROWS - 1) {
@@ -171,4 +186,63 @@ bool nw_world_page(const NwGame *g, int row, int page, uint8_t nt[0x400])
         }
     }
     return true;
+}
+
+uint16_t nw_world_walls(const NwGame *g, int row, int page)
+{
+    int id = nw_world_cell(g, row, page);
+    if (id == CELL_NONE) {
+        return 0;
+    }
+    int screen_index = nw_world_screen_index(g, row, page);
+    uint16_t screen = (uint16_t)(DT_SCREEN_BASE + id * SCREEN_BYTES);
+    unsigned tiles = ram(g, DT_ADDR_TILESET_BANK);
+    uint16_t walls = 0xFFFF;
+    for (int r = 0; r < BLOCK_ROWS; r++) {
+        for (int c = 0; c < BLOCK_COLUMNS; c++) {
+            uint16_t entry = (uint16_t)(DT_BLOCK_BASE + screen_block(g, screen, r, c) * 4);
+            bool cleared = himalayas_passage(g, screen_index, r * BLOCK_COLUMNS + c);
+            for (int q = 0; q < 4; q++) {
+                if (q >= 2 && r == BLOCK_ROWS - 1) {
+                    continue;
+                }
+                uint8_t metatile = nw_world_prg(g, tiles, (uint16_t)(entry + q));
+                int cls = nw_world_prg(g, tiles, (uint16_t)(DT_METATILE_ATTR + metatile)) >> 4 & 3;
+                if (cleared || cls != CLASS_SOLID) {
+                    walls &= (uint16_t)~(1u << (c * 2 + (q & 1)));
+                }
+            }
+        }
+    }
+    return walls;
+}
+
+static bool wall_at(const uint16_t walls[], int column)
+{
+    return walls[column / NW_WALL_COLUMNS] >> (column % NW_WALL_COLUMNS) & 1;
+}
+
+NwReach nw_world_reach(const uint16_t walls[], int page_first, int page_last, int x)
+{
+    NwReach reach = { page_first * NW_PAGE_PIXELS, (page_last + 1) * NW_PAGE_PIXELS };
+    int first = page_first * NW_WALL_COLUMNS, end = (page_last + 1) * NW_WALL_COLUMNS;
+    int at = x / NW_WALL_PIXELS;
+    if (x < reach.left || x >= reach.right || wall_at(walls, at)) {
+        return reach;
+    }
+    for (int column = at - 1; column >= first; column--) {
+        if (wall_at(walls, column)) {
+            int left = (column + 1) * NW_WALL_PIXELS - NW_CAMERA_CENTER;
+            reach.left = left > reach.left ? left : reach.left;
+            break;
+        }
+    }
+    for (int column = at + 1; column < end; column++) {
+        if (wall_at(walls, column)) {
+            int right = column * NW_WALL_PIXELS + NW_CAMERA_CENTER;
+            reach.right = right < reach.right ? right : reach.right;
+            break;
+        }
+    }
+    return reach;
 }

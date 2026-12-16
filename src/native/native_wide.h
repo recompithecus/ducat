@@ -57,6 +57,8 @@ typedef struct {
     bool wide;       /* false: the guest frame centred on black */
     const char *why; /* why not wide */
     NwRoom room;
+    int bound_left, bound_right; /* the picture's world columns: the room's, narrowed by its walls (nw_world_reach)
+                                    but never inside the guest's view */
     NwSpan span;
     int view_x;        /* world X of the guest's column 0 */
     int playfield_top; /* first line drawn from the level data */

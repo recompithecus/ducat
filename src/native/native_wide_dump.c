@@ -172,6 +172,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (d->actors) {
         fprintf(d->log, " actors=%ld check=%d/%d", r->actor_pixels, r->actor_matched, r->actor_checked);
     }
+    if (r->wide) {
+        fprintf(d->log, " bounds=%d-%d", r->bound_left, r->bound_right);
+    }
     fputc('\n', d->log);
 }
 

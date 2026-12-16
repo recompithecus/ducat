@@ -124,6 +124,8 @@ static void check_timing_and_place(void)
     CHECK(nt[20 * 32 + 12] == 0);
     CHECK(overlay(EDIT_PAGE + 2, nt) == 0);
     CHECK(overlay(EDIT_PAGE + 1, nt) == 0);
+    CHECK(nw_edits_columns(&s_e, &G, ROW, EDIT_PAGE) == 1u << 7);
+    CHECK(nw_edits_columns(&s_e, &G, ROW, EDIT_PAGE + 2) == 0);
 }
 
 static void check_rebinding(void)

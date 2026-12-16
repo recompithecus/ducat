@@ -348,6 +348,11 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
     target_include_directories(wide_edits_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Hor+ walls and the camera's reach (pure C, a made-up map, no ROM).
+    add_executable(wide_world_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_world_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_world_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
     # Unit test of the Hor+ actor list and margin drawing (pure C, made-up tables, no ROM).
     add_executable(wide_actors_test
         "${CMAKE_SOURCE_DIR}/tests/wide_actors_test.c"
