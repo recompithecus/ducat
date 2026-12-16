@@ -19,9 +19,6 @@
 #define LIVES_X0       104 /* the centre group's P.n: columns 104-159, lines 32-40 */
 #define LIVES_X1       159
 #define LIVES_TO_CLOCK (-103) /* P (column 120) under TIME's T (plate column 17) */
-#define TOTAL_X0       96     /* TOTAL's $ ... 0: columns 96-167, the label 104-159 above */
-#define TOTAL_X1       167
-#define TOTAL_TO_PLATE (-86) /* $ (column 96) at plate column 10: the row centred in the box */
 
 typedef struct {
     int box_x, w;
@@ -47,18 +44,10 @@ void nw_plates_layout(const NwPlan *p, NwPlatesLayout *l)
     int top = above - NW_PLATE_LETTERBOX_GAP - NW_PLATE_H;
     top = top < NW_PLATE_INSET ? NW_PLATE_INSET : top;
     int y = top - above;
-    NwPlateRect *purse = &l->plate[NW_PLATE_PURSE], *clock = &l->plate[NW_PLATE_CLOCK];
-    NwPlateRect *total = &l->plate[NW_PLATE_TOTAL];
-    *purse = (NwPlateRect){ l->field_x + NW_PLATE_INSET, y, NW_PLATE_PURSE_W, NW_PLATE_H };
-    *clock = (NwPlateRect){ l->field_x + field - NW_PLATE_INSET - NW_PLATE_CLOCK_W, y, NW_PLATE_CLOCK_W, NW_PLATE_H };
-    *total = (NwPlateRect){ l->field_x + (field - NW_PLATE_TOTAL_W) / 2, y, NW_PLATE_TOTAL_W, NW_PLATE_H };
-    bool fits = total->x >= purse->x + purse->w + NW_PLATE_INSET && total->x + total->w + NW_PLATE_INSET <= clock->x;
-    if (!fits) {
-        bool on_black = y + NW_PLATE_H <= 0, room = top - NW_PLATE_H - NW_PLATE_INSET >= NW_PLATE_INSET;
-        total->y = on_black && room ? y - NW_PLATE_H - NW_PLATE_INSET : y + NW_PLATE_H + NW_PLATE_INSET;
-    }
-    int highest = total->y < y ? total->y : y;
-    l->pad_top = highest < 0 ? -highest : 0;
+    l->plate[NW_PLATE_PURSE] = (NwPlateRect){ l->field_x + NW_PLATE_INSET, y, NW_PLATE_PURSE_W, NW_PLATE_H };
+    l->plate[NW_PLATE_CLOCK] = (NwPlateRect){ l->field_x + field - NW_PLATE_INSET - NW_PLATE_CLOCK_W, y,
+                                              NW_PLATE_CLOCK_W, NW_PLATE_H };
+    l->pad_top = y < 0 ? -y : 0;
 }
 
 int nw_plates_cover_permille(const NwPlatesLayout *l, const NwPlan *plan, unsigned shown)
@@ -121,18 +110,14 @@ static void paste(const NwHudSource *s, NwPlate *p, int x0, int x1, int y0, int 
 
 void nw_plates_build(const NwHudSource *s, NwPlate plates[NW_PLATES])
 {
-    NwPlate *purse = &plates[NW_PLATE_PURSE], *clock = &plates[NW_PLATE_CLOCK], *total = &plates[NW_PLATE_TOTAL];
+    NwPlate *purse = &plates[NW_PLATE_PURSE], *clock = &plates[NW_PLATE_CLOCK];
     purse->w = NW_PLATE_PURSE_W;
     clock->w = NW_PLATE_CLOCK_W;
-    total->w = NW_PLATE_TOTAL_W;
     for (int py = 0; py < NW_PLATE_H; py++) {
         plate_line(s, &LEFT, purse, py, py < 16 ? py + 8 : py + 16);
         plate_line(s, &TIME, clock, py, py < 8 ? py + 8 : py + 16);
-        plate_line(s, &LEFT, total, py, py < 8 ? py + 8 : py < 24 ? 24 : py + 16);
     }
     paste(s, clock, LIVES_X0, LIVES_X1, 32, 40, LIVES_TO_CLOCK, -16);
-    paste(s, total, LIVES_X0, LIVES_X1, 16, 23, TOTAL_TO_PLATE, -8);
-    paste(s, total, TOTAL_X0, TOTAL_X1, 24, 31, TOTAL_TO_PLATE, -8);
 }
 
 long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], unsigned shown, uint32_t *picture,

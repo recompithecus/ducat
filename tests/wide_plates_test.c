@@ -2,9 +2,9 @@
  * no game and no ROM. The layout over the window ladder of the Compact
  * brief (docs/WIDESCREEN.md "HUD modes") and one step either side of its
  * thresholds, the share of the picture the plates cover, the plates cut
- * from a made-up HUD render (rows dropped, notches straightened, P.n and
- * TOTAL placed), and their drawing: rows above the picture, the window's
- * edges, gameplay pixels in front. */
+ * from a made-up HUD render (rows dropped, notches straightened, P.n
+ * placed), and their drawing: rows above the picture, the window's edges,
+ * gameplay pixels in front. */
 #include "native/native_wide_plates.h"
 
 #include <stdio.h>
@@ -30,19 +30,19 @@ static NwPlan plan(int w, int h, int num, int den)
 typedef struct {
     int w, h;
     int picture_w, field_x, field_w;
-    int purse_x, clock_x, total_x, y, total_y, pad;
+    int purse_x, clock_x, y, pad;
 } Shape;
 
 /* The brief's ladder and the off-ladder sizes. The brief guessed plate
  * widths of 98 and 90; the game's own boxes are 93 and 87 wide, so its clock
  * columns are 3 more here. */
 static const Shape LADDER[] = {
-    { 640, 480, 320, 0, 320, 8, 225, 113, 8, 8, 0 },       { 1240, 1080, 310, 0, 310, 8, 215, 108, -7, 33, 7 },
-    { 1600, 1200, 320, 0, 320, 8, 225, 113, 8, 8, 0 },     { 1080, 1920, 270, 0, 270, 8, 175, 88, -40, -80, 80 },
-    { 1920, 1080, 480, 0, 480, 8, 385, 193, -7, -7, 7 },   { 2688, 1216, 537, 52, 432, 60, 389, 221, 7, 7, 0 },
-    { 2560, 1080, 640, 80, 480, 88, 465, 273, -7, -7, 7 }, { 3440, 1440, 573, 73, 426, 81, 404, 239, 8, 8, 0 },
-    { 5120, 1440, 853, 213, 426, 221, 544, 379, 8, 8, 0 }, { 3840, 2160, 426, 0, 426, 8, 331, 166, 8, 8, 0 },
-    { 1337, 777, 445, 0, 445, 8, 350, 176, -1, -1, 1 },
+    { 640, 480, 320, 0, 320, 8, 225, 8, 0 },       { 1240, 1080, 310, 0, 310, 8, 215, -7, 7 },
+    { 1600, 1200, 320, 0, 320, 8, 225, 8, 0 },     { 1080, 1920, 270, 0, 270, 8, 175, -40, 40 },
+    { 1920, 1080, 480, 0, 480, 8, 385, -7, 7 },    { 2688, 1216, 537, 52, 432, 60, 389, 7, 0 },
+    { 2560, 1080, 640, 80, 480, 88, 465, -7, 7 },  { 3440, 1440, 573, 73, 426, 81, 404, 8, 0 },
+    { 5120, 1440, 853, 213, 426, 221, 544, 8, 0 }, { 3840, 2160, 426, 0, 426, 8, 331, 8, 0 },
+    { 1337, 777, 445, 0, 445, 8, 350, -1, 1 },
 };
 
 static void test_ladder(void)
@@ -52,23 +52,18 @@ static void test_ladder(void)
         NwPlan p = plan(s->w, s->h, 1, 1);
         NwPlatesLayout l;
         nw_plates_layout(&p, &l);
+        const NwPlateRect *a = &l.plate[NW_PLATE_PURSE], *b = &l.plate[NW_PLATE_CLOCK];
         bool ok = p.picture_w == s->picture_w && l.field_x == s->field_x && l.field_w == s->field_w &&
-                  l.plate[NW_PLATE_PURSE].x == s->purse_x && l.plate[NW_PLATE_CLOCK].x == s->clock_x &&
-                  l.plate[NW_PLATE_TOTAL].x == s->total_x && l.plate[NW_PLATE_PURSE].y == s->y &&
-                  l.plate[NW_PLATE_CLOCK].y == s->y && l.plate[NW_PLATE_TOTAL].y == s->total_y && l.pad_top == s->pad;
+                  a->x == s->purse_x && b->x == s->clock_x && a->y == s->y && b->y == s->y && l.pad_top == s->pad;
         if (!ok) {
-            printf("  %dx%d: picture %d field %d+%d purse %d clock %d total %d,%d y %d pad %d\n", s->w, s->h,
-                   p.picture_w, l.field_x, l.field_w, l.plate[NW_PLATE_PURSE].x, l.plate[NW_PLATE_CLOCK].x,
-                   l.plate[NW_PLATE_TOTAL].x, l.plate[NW_PLATE_TOTAL].y, l.plate[NW_PLATE_PURSE].y, l.pad_top);
+            printf("  %dx%d: picture %d field %d+%d purse %d clock %d y %d pad %d\n", s->w, s->h, p.picture_w,
+                   l.field_x, l.field_w, a->x, b->x, a->y, l.pad_top);
         }
         CHECK(ok);
         unsigned both = NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK);
         CHECK(nw_plates_cover_permille(&l, &p, both) <= 100);
-        const NwPlateRect *a = &l.plate[NW_PLATE_PURSE], *b = &l.plate[NW_PLATE_CLOCK], *t = &l.plate[NW_PLATE_TOTAL];
         CHECK(a->x + a->w + NW_PLATE_INSET <= b->x);
-        CHECK(t->y != a->y || (a->x + a->w + NW_PLATE_INSET <= t->x && t->x + t->w + NW_PLATE_INSET <= b->x));
-        CHECK(a->x >= 0 && b->x + b->w <= p.picture_w && a->y >= -l.pad_top && t->y >= -l.pad_top);
-        CHECK(t->y + t->h <= NW_GUEST_HEIGHT);
+        CHECK(a->x >= 0 && b->x + b->w <= p.picture_w && a->y >= -l.pad_top && l.pad_top <= NW_PLATES_PAD_MAX);
     }
 }
 
@@ -160,9 +155,7 @@ static void source(void)
     ink(178, 26, NW_HUD_INK_SPRITE, WHITE);    /* TIME's T */
     ink(200, 18, NW_HUD_INK_SPRITE, WHITE);    /* on the clock's dropped row */
     ink(120, 34, NW_HUD_INK_SPRITE, WHITE);    /* P of P.n */
-    ink(112, 17, NW_HUD_INK_BACKGROUND, TEXT); /* TOTAL */
-    ink(97, 25, NW_HUD_INK_BACKGROUND, TEXT);  /* TOTAL's $ */
-    ink(160, 25, NW_HUD_INK_BACKGROUND, TEXT); /* TOTAL's trailing 0 */
+    ink(112, 17, NW_HUD_INK_BACKGROUND, TEXT); /* TOTAL: on no plate */
 }
 
 static uint32_t px(const NwPlate *p, int x, int y)
@@ -175,8 +168,8 @@ static void test_build(void)
     source();
     static NwPlate pl[NW_PLATES];
     nw_plates_build(&s_src, pl);
-    const NwPlate *purse = &pl[NW_PLATE_PURSE], *clock = &pl[NW_PLATE_CLOCK], *total = &pl[NW_PLATE_TOTAL];
-    CHECK(purse->w == 93 && clock->w == 87 && total->w == 93);
+    const NwPlate *purse = &pl[NW_PLATE_PURSE], *clock = &pl[NW_PLATE_CLOCK];
+    CHECK(purse->w == 93 && clock->w == 87);
     CHECK(px(purse, 0, 0) == 0 && px(purse, 0, 1) == 0);
     CHECK(px(purse, 1, 2) == FRAME && px(purse, 0, 2) == 0 && px(purse, 92, 2) == 0);
     CHECK(px(purse, 15, 8) == TEXT && px(purse, 15, 17) == TEXT);
@@ -191,9 +184,11 @@ static void test_build(void)
     for (int py = 0; py < NW_PLATE_H; py++) {
         CHECK(px(clock, 39, py) != WHITE);
     }
-    CHECK(px(total, 112 - 86, 9) == TEXT && px(total, 97 - 86, 17) == TEXT && px(total, 160 - 86, 17) == TEXT);
-    CHECK(px(total, 15, 8) == BACK && px(total, 39, 18) == BACK && px(total, 0, 16) == FRAME);
-    CHECK(px(total, 92, 16) == FRAME && px(total, 82, 16) == BACK);
+    for (int py = 0; py < NW_PLATE_H; py++) {
+        for (int x = 0; x < NW_PLATE_MAX_W; x++) {
+            CHECK(px(purse, x, py) != TEXT || (x == 15 && (py == 8 || py == 17)));
+        }
+    }
 }
 
 #define WIDE 480

@@ -15,7 +15,9 @@
  *               transition shows for its whole time when play resumes
  *   low time    while TIME is under 30 (hundreds 0, tens under 3, the game's
  *               own warning threshold): clock
- *   paused      while $E6 is set in a land: purse, clock and the total
+ *
+ * While paused the game shows its pause screen in the band, and the modes
+ * show that band with no plate (native_wide.h "HUD modes").
  */
 #pragma once
 #include <stdbool.h>

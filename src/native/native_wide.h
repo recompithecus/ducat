@@ -51,12 +51,16 @@
  *              band is filled as above, and on each frame whose band was
  *              filled the HUD's plates (native_wide_plates.h) are drawn over
  *              it, behind the band's gameplay pixels: Compact the purse and
- *              the clock (the total too while paused), Hidden those
- *              NwFrame.hud_reveal names (native_wide_reveal.h). The picture
+ *              the clock, Hidden those NwFrame.hud_reveal names
+ *              (native_wide_reveal.h). While paused ($E6) the game draws its
+ *              pause screen in the band, and the picture is Original's (the
+ *              docked band), with no plate. The picture
  *              then holds the layout's pad_top rows above its 240 lines
- *              (nw_compose_rows), black but for the plates. A frame whose
- *              band is not filled stays as the band fill leaves it: the
- *              guest frame with its own HUD
+ *              (nw_compose_rows), black but for the plates. A filled frame
+ *              is composed from NwFrame.argb_raw when given: the clean HUD
+ *              split line (HudSplit) marks a boundary the filled band no
+ *              longer has. A frame whose band is not filled is the guest
+ *              frame of NwFrame.argb with its own HUD, as Original shows it
  */
 #pragma once
 #include "native/native_render.h"
@@ -92,6 +96,8 @@ typedef struct {
     bool band_sprites_hidden;       /* list the band's object sprites but draw none (a comparison) */
     int hud_mode;                   /* NwHudMode; Compact and Hidden fill the band whatever band_fill says */
     unsigned hud_reveal;            /* Hidden: the plates shown (nw_reveal_plates) */
+    const uint32_t *argb_raw;       /* HUD modes: the guest's picture before the window's split clean-up (the
+                                       band and its split lines are filled from it); NULL: argb */
 } NwFrame;
 
 typedef struct {

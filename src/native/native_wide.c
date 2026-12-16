@@ -423,19 +423,15 @@ NwPlan nw_plan_padded(const NwPlan *plan, int pad_top)
     return p;
 }
 
-/* The plates a frame shows: Compact the purse and the clock (and the total
- * while paused), Hidden what the reveal model says; none while the HUD gate
- * is shut. */
+/* The plates a frame shows: Compact the purse and the clock, Hidden what the
+ * reveal model says; none while the HUD gate is shut. */
 static unsigned plates_shown(const NwFrame *f, const NwHudSource *src)
 {
     if (!src->open) {
         return 0;
     }
-    if (f->hud_mode == NW_HUD_MODE_HIDDEN) {
-        return f->hud_reveal;
-    }
-    return NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK) |
-           (src->paused ? NW_PLATE_BIT(NW_PLATE_TOTAL) : 0);
+    return f->hud_mode == NW_HUD_MODE_HIDDEN ? f->hud_reveal
+                                             : NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK);
 }
 
 void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
@@ -451,17 +447,30 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         picture[i] = BLACK;
     }
     uint32_t *pic = picture + (size_t)l.pad_top * width;
+    if (f->game.ram[DT_ADDR_PAUSE]) {
+        NwFrame o = *f;
+        o.band_fill = false;
+        o.band_ram = NULL;
+        o.hud_mode = NW_HUD_MODE_ORIGINAL;
+        compose(&o, plan, pic, r);
+        r->pad_top = l.pad_top;
+        return;
+    }
     NwFrame g = *f;
     g.band_fill = true;
+    g.argb = f->argb_raw ? f->argb_raw : f->argb;
     if (width <= MAX_PICTURE_W) {
         memset(s_front, 0, (size_t)width * NV_HEIGHT);
     }
     compose(&g, plan, pic, r);
     r->pad_top = l.pad_top;
     if (r->fill.map == NW_FILL_NONE) {
+        if (g.argb != f->argb) {
+            native_picture(f, plan, pic);
+        }
         return;
     }
-    NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, s_fill_top, s_fill_guest_x, width };
+    NwHudBand band = { f->video, g.argb, f->game.ram, f->hud_records, s_fill_top, s_fill_guest_x, width };
     nw_hud_source(&band, &s_source);
     r->plates = plates_shown(f, &s_source);
     if (r->plates) {

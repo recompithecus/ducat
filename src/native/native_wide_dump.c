@@ -34,7 +34,7 @@
  *                           after every frame) says. The pictures then hold
  *                           the layout's rows above the picture, and each log
  *                           line ends with the fill fields and
- *       plates=<p purse, c clock, t total, - none> platepx=<pixels drawn>
+ *       plates=<p purse, c clock, - none> platepx=<pixels drawn>
  *       pad=<rows above the picture>
  *   --wide-band-fill on     the HUD band shows the world instead of the HUD,
  *                           and the object sprites the builder deletes there
@@ -260,9 +260,8 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
         fill_fields(d->log, &r->fill);
     }
     if (d->hud_mode != NW_HUD_MODE_ORIGINAL) {
-        fprintf(d->log, " plates=%s%s%s%s platepx=%ld pad=%d", r->plates & NW_PLATE_BIT(NW_PLATE_PURSE) ? "p" : "",
-                r->plates & NW_PLATE_BIT(NW_PLATE_CLOCK) ? "c" : "",
-                r->plates & NW_PLATE_BIT(NW_PLATE_TOTAL) ? "t" : "", r->plates ? "" : "-", r->plate_pixels, r->pad_top);
+        fprintf(d->log, " plates=%s%s%s platepx=%ld pad=%d", r->plates & NW_PLATE_BIT(NW_PLATE_PURSE) ? "p" : "",
+                r->plates & NW_PLATE_BIT(NW_PLATE_CLOCK) ? "c" : "", r->plates ? "" : "-", r->plate_pixels, r->pad_top);
     }
     fputc('\n', d->log);
 }

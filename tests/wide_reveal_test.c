@@ -2,7 +2,8 @@
  * plate, from made-up RAM, no game and no ROM. Land start, HP lost and
  * regained, a dot added, a death and a 1-up, time under 30 and back, pause,
  * money (nothing), frames that are not play (the timer waits), a change
- * that restarts the timer, and a reset. */
+ * that restarts the timer, pause (no plate of its own: the modes show the
+ * game's pause band; the timers wait), and a reset. */
 #include "native/native_wide_plates.h"
 #include "native/native_wide_reveal.h"
 
@@ -22,7 +23,6 @@ static int failures;
 
 #define PURSE NW_PLATE_BIT(NW_PLATE_PURSE)
 #define CLOCK NW_PLATE_BIT(NW_PLATE_CLOCK)
-#define TOTAL NW_PLATE_BIT(NW_PLATE_TOTAL)
 
 static uint8_t s_ram[0x800];
 static NwReveal s_m;
@@ -135,10 +135,13 @@ static void test_time_and_pause(void)
     set_time(300);
     CHECK(step(1) == 0);
     s_ram[DT_ADDR_PAUSE] = 1;
-    CHECK(step(1) == (PURSE | CLOCK | TOTAL));
+    CHECK(step(1) == 0);
     dots(3, 1);
-    CHECK(step(500) == (PURSE | CLOCK | TOTAL));
+    CHECK(step(500) == PURSE);
     s_ram[DT_ADDR_PAUSE] = 0;
+    CHECK(step(NW_REVEAL_FRAMES - 1) == PURSE);
+    CHECK(step(1) == 0);
+    dots(3, 2);
     CHECK(step(1) == PURSE);
     s_ram[DT_ADDR_LAND] = 9;
     CHECK(step(1) == 0);

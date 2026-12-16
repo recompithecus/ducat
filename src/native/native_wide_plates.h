@@ -11,17 +11,17 @@
  *            its right edge straightened from the edge of line 16. clock:
  *            the TIME box without tile row 2 (lines 16-23), its left notch
  *            straightened the same way, and the lives P.n cut from the
- *            centre group and placed under TIME. total (pause only): the
- *            left box's frame around the TOTAL label and the $, total and
- *            trailing 0 row. Pixels outside a plate row's frame stay the
- *            world's, so the boxes keep their rounded corners
+ *            centre group and placed under TIME. Pixels outside a plate
+ *            row's frame stay the world's, so the boxes keep their rounded
+ *            corners. TOTAL has no plate: while paused the game shows its
+ *            pause screen in the band, and the modes show that band
+ *            (native_wide.h "HUD modes")
  *   layout   a pure function of the window's plan: a HUD field, the picture
  *            capped at 16:9 of the canvas's height and centred, holds the
  *            purse at its left and the clock at its right, one tile in; the
  *            row sits one tile from the canvas's top, or on the black rows
- *            above the picture when they hold it. The total sits between
- *            them, or on its own row (above on black, else below) when that
- *            row cannot hold it. Height decides the row, width the spread
+ *            above the picture when they hold it. Height decides the row,
+ *            width the spread
  *   front    gameplay sprites in the band (Scrooge, the redrawn object
  *            sprites) stay in front of the plates
  */
@@ -38,7 +38,7 @@ extern "C" {
 
 typedef enum {
     NW_HUD_MODE_ORIGINAL, /* the game's band, its groups docked (native_wide_hud.h) */
-    NW_HUD_MODE_COMPACT,  /* the band shows the world; purse and clock plates, the total while paused */
+    NW_HUD_MODE_COMPACT,  /* the band shows the world; purse and clock plates */
     NW_HUD_MODE_HIDDEN,   /* the band shows the world; plates only as native_wide_reveal.h shows them */
     NW_HUD_MODE_COUNT
 } NwHudMode;
@@ -50,15 +50,13 @@ typedef enum {
 #define NW_PLATE_FIELD_DEN     9
 #define NW_PLATE_PURSE_W       93 /* the left box, columns 9-101: six dots (48-95) fit once the notch is gone */
 #define NW_PLATE_CLOCK_W       87 /* the TIME box, columns 161-247 */
-#define NW_PLATE_TOTAL_W       93 /* the left box's frame */
 #define NW_PLATE_MAX_W         93
-/* Rows above the picture a composed picture may hold: two plate rows. */
-#define NW_PLATES_PAD_MAX (2 * (NW_PLATE_H + NW_PLATE_LETTERBOX_GAP))
+/* Rows above the picture a composed picture may hold: a plate and its gap. */
+#define NW_PLATES_PAD_MAX (NW_PLATE_H + NW_PLATE_LETTERBOX_GAP)
 
 typedef enum {
     NW_PLATE_PURSE,
     NW_PLATE_CLOCK,
-    NW_PLATE_TOTAL,
     NW_PLATES
 } NwPlateId;
 
@@ -87,7 +85,7 @@ typedef struct {
     uint8_t opaque[NW_PLATE_H * NW_PLATE_MAX_W];
 } NwPlate;
 
-/* Cut the three plates out of the HUD's own render. */
+/* Cut the plates out of the HUD's own render. */
 void nw_plates_build(const NwHudSource *src, NwPlate plates[NW_PLATES]);
 
 /* Draw the plates in `shown` into picture (width columns, l->pad_top rows

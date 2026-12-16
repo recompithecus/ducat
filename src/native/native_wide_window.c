@@ -71,7 +71,11 @@ static void compose(const uint32_t *guest, bool hud_records)
                   modes && s_before_valid ? &band : NULL,
                   false,
                   s_hud_mode,
-                  modes ? nw_reveal_plates(&s_reveal, native_cpu_ram()) : 0 };
+                  modes ? nw_reveal_plates(&s_reveal, native_cpu_ram()) : 0,
+                  NULL };
+    int raw_w = 0, raw_h = 0;
+    const uint32_t *raw = modes ? cyc_render_present(&raw_w, &raw_h) : NULL;
+    f.argb_raw = raw && raw_w == NW_GUEST_WIDTH && raw_h == NW_GUEST_HEIGHT ? raw : NULL;
     nw_compose(&f, &s_plan, s_picture, &s_result);
 }
 

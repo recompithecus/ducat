@@ -68,9 +68,6 @@ unsigned nw_reveal_plates(const NwReveal *m, const uint8_t *ram)
     if (!m->known || !in_land(ram)) {
         return 0;
     }
-    if (ram[DT_ADDR_PAUSE]) {
-        return NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK) | NW_PLATE_BIT(NW_PLATE_TOTAL);
-    }
     const uint8_t *t = &ram[DT_ADDR_TIME_DIGITS];
     bool low = t[0] == 0 && t[4] < LOW_TIME_TEN;
     return (m->purse > 0 ? NW_PLATE_BIT(NW_PLATE_PURSE) : 0) | (m->clock > 0 || low ? NW_PLATE_BIT(NW_PLATE_CLOCK) : 0);
