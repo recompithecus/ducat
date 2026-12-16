@@ -62,6 +62,7 @@
 #define T_PAGE       0 /* the record tables ($60-$69, LEVELS.md) */
 #define T_X          1
 #define T_TYPE       4
+#define LANDS        5 /* $F6 below it: a land */
 
 static const char *const FIELD_NAMES[FIELDS] = {
     "flags", "frame", "action", "atimer", "y",   "x",      "yfrac", "xfrac",  "pose", "690",    "6A0",
@@ -612,6 +613,9 @@ static int handed_live(const uint8_t *ram)
 
 static void audit_owners(long frame, const uint8_t *ram)
 {
+    if (ram[DT_ADDR_LAND] >= LANDS) {
+        return;
+    }
     for (int a = 1; a < SLOTS; a++) {
         int rec = ram[DT_ROW_RECORD + a];
         if (!(ram[DT_ROW_STATUS + a] & LIVE) || rec == RECORD_NONE) {
@@ -634,7 +638,7 @@ static void audit_owners(long frame, const uint8_t *ram)
 static void audit_spawner(long frame, const uint8_t *ram)
 {
     int right = ram[DT_ADDR_SPAWN_RIGHT], land = ram[DT_ADDR_LAND];
-    if (land == s.last_land && right > s.last_right && right - s.last_right <= 4) {
+    if (land < LANDS && land == s.last_land && right > s.last_right && right - s.last_right <= 4) {
         int free = count_free(ram);
         for (int y = s.last_right; y < right; y++) {
             if (consumed(ram, y) || slot_of(ram, y, 0) || resident(y)) {
