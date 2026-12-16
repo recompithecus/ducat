@@ -19,6 +19,9 @@
  *       <frame> release rec= why=
  *       <frame> duplicate rec= slot=   (a second spawn removed)
  *       <frame> passed rec=            (the spawner passed it: the game's again)
+ *       <frame> demote rec= slot= dx=  (the game removed it off its page: back
+ *                                       to the pool)
+ *       <frame> lost rec= slot= kind=  (removed on its page: beaten or taken)
  *       <frame> shadow rec= slot= mode=real|margin diff=<field:shadow/game,...>
  *       <frame> violation what=two-slots|pool-and-slot|steal rec= ...
  *       <frame> miss rec= kind= free= handed=   (the spawner passed a record
@@ -81,6 +84,7 @@ typedef struct {
     bool used;
     int record, slot;
     bool lost;
+    uint8_t last[FIELDS]; /* the slot at the end of the frame before */
 } Handed;
 
 typedef struct {
@@ -101,7 +105,7 @@ static struct {
     Shadow shadow;
     long spawns, borrowed, steps, handoffs_edge, handoffs_spawner, defers, releases, duplicates, passes;
     long coll_patched, coll_steps, guest_sprites, undrawn, failed_calls;
-    long violations, misses, misses_full, full_frames;
+    long violations, misses, misses_full, full_frames, demotes, kills;
     bool coll_detail;
     long coll_held;
     uint32_t fx[0x800], fx_builder[0x800];
@@ -445,7 +449,8 @@ static bool hand(long frame, Resident *r, int slot, const char *how, int dx)
     put_slot(slot, r->b);
     for (int i = 0; i < POOL; i++) {
         if (!s.handed[i].used) {
-            s.handed[i] = (Handed){ true, r->record, slot, false };
+            s.handed[i] = (Handed){ true, r->record, slot, false, { 0 } };
+            memcpy(s.handed[i].last, r->b, FIELDS);
             break;
         }
     }
@@ -520,8 +525,8 @@ static void step_pool(long frame, const NwResidentsEdge *e)
                 s.handoffs_edge += hand(frame, r, to, "edge", dx);
             } else {
                 s.defers++;
-                say(frame, "defer rec=%d dx=%d why=\"no free slot\" free=%d full=%d", r->record, dx,
-                    count_free(ram), s.full);
+                say(frame, "defer rec=%d dx=%d why=\"no free slot\" free=%d full=%d", r->record, dx, count_free(ram),
+                    s.full);
             }
         } else if (dx < -CULL || dx >= 256 + e->margin_right + CULL) {
             say(frame, "release rec=%d why=\"left the picture\" dx=%d", r->record, dx);
@@ -529,6 +534,30 @@ static void step_pool(long frame, const NwResidentsEdge *e)
             r->used = false;
         }
     }
+}
+
+/* A handed object the game removed off its page (the builder's cull, or a
+ * handler that frees an off-page slot) goes back to the pool with its bytes
+ * of the frame before; step_pool releases it when it is outside the picture.
+ * One removed on the page (beaten, taken) stays lost: a second spawn of its
+ * record is removed until the spawner passes the record. */
+static void demote(long frame, Handed *h)
+{
+    const uint8_t *ram = native_cpu_ram();
+    int dx = world_x(h->last) - camera(ram);
+    for (int i = 0; i < POOL; i++) {
+        if (!s.pool[i].used) {
+            s.pool[i] = (Resident){ true, h->record, { 0 }, frame };
+            memcpy(s.pool[i].b, h->last, FIELDS);
+            say(frame, "demote rec=%d slot=%d dx=%d why=\"removed off the page\"", h->record, h->slot, dx);
+            s.demotes++;
+            h->used = false;
+            return;
+        }
+    }
+    say(frame, "release rec=%d why=\"removed off the page, pool full\"", h->record);
+    s.releases++;
+    h->used = false;
 }
 
 static void watch_handed(long frame)
@@ -546,8 +575,16 @@ static void watch_handed(long frame)
             continue;
         }
         bool holds = (ram[DT_ROW_STATUS + h->slot] & LIVE) && ram[DT_ROW_RECORD + h->slot] == h->record;
-        if (!holds) {
+        if (holds) {
+            get_slot(ram, h->slot, h->last);
+        } else if (!h->lost && s.kind >= 0 && h->last[F_KIND] == s.kind && !(h->last[F_FLAGS] & ON_PAGE)) {
+            demote(frame, h);
+            continue;
+        } else if (!h->lost) {
             h->lost = true;
+            s.kills++;
+            say(frame, "lost rec=%d slot=%d kind=%02X why=\"removed on the page\"", h->record, h->slot,
+                h->last[F_KIND]);
         }
         int other = h->lost ? slot_of(ram, h->record, 0) : 0;
         if (other) {
@@ -775,8 +812,8 @@ void nw_residents_close(void)
            "failed=%ld\n",
            s.spawns, s.borrowed, s.steps, s.handoffs_edge, s.handoffs_spawner, s.defers, s.releases, s.duplicates,
            s.passes, s.coll_steps, s.coll_patched, s.coll_held, s.guest_sprites, s.undrawn, s.failed_calls);
-    printf("wide residents: audit violations=%ld misses=%ld misses_full=%ld full_frames=%ld\n", s.violations,
-           s.misses, s.misses_full, s.full_frames);
+    printf("wide residents: audit violations=%ld misses=%ld misses_full=%ld full_frames=%ld demotes=%ld lost=%ld\n",
+           s.violations, s.misses, s.misses_full, s.full_frames, s.demotes, s.kills);
     if (s.shadow_record >= 0) {
         printf("wide residents: shadow rec=%d frames=%ld real_equal=%ld margin_equal=%ld\n", s.shadow_record,
                s.shadow.frames, s.shadow.real_equal, s.shadow.margin_equal);

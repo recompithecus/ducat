@@ -20,8 +20,11 @@
  *   handoff   when its X is on the camera's page, or when the game's own
  *             spawner took the record, its bytes go into a real slot (the
  *             highest free one, or the one the spawner chose). From then on
- *             the game's code alone runs it. Until the spawner passes the
- *             record, a second spawn of it is removed (one identity)
+ *             the game's code alone runs it. If the game removes it off
+ *             its page (the builder's cull), it goes back to the pool with
+ *             its last bytes; if it is removed on its page (beaten, taken),
+ *             a second spawn of its record is removed until the spawner
+ *             passes the record (one identity)
  *   shadow    canary (--wide-residents-shadow RECORD): a copy of the record's
  *             live slot is stepped the same way next to the game and
  *             compared with it field by field, frame by frame
@@ -49,7 +52,7 @@ typedef struct {
     int kind;          /* object kind ($0710) the pool takes; -1: off */
     int shadow_record; /* land record to shadow (canary); -1: none */
     const char *log_path;
-    bool audit;                /* --wide-residents-audit on: the checks alone, no pool */
+    bool audit;                 /* --wide-residents-audit on: the checks alone, no pool */
     long full_first, full_last; /* --wide-residents-full A:B: the slot chooser sees no free slot; -1: none */
 } NwResidentsOptions;
 
