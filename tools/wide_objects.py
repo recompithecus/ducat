@@ -11,7 +11,7 @@ and Scrooge. With --window guest the window is the camera's 256 columns (the opt
 console's spawn window).
 
   place     each spawn (the first frame a slot holds an object) and despawn (the last), by the
-            extent of its sprites against the picture: outside, edge (crossing L or R), inside,
+            extent of its sprites against the picture: outside, edge (crossing or touching L or R), inside,
             narrow (no wide picture), unseen (no sprite drawn: hidden, blinked, no metasprite)
   pops      a record spawn or a despawn with its whole extent inside the picture, except a
             despawn the game made on purpose: the record consumed, the slot beaten (kind $0B) or
@@ -88,7 +88,7 @@ def place(ext, pic):
     left, right = pic
     if x1 <= left or x0 > right:
         return 'outside'
-    if x0 < left or x1 > right + 1:
+    if x0 <= left or x1 >= right + 1:
         return 'edge'
     return 'inside'
 
@@ -112,6 +112,7 @@ def report(args):
     live_by_land = defaultdict(Counter)
     dup_frames = 0
     dups = []
+    misaligned = 0
     visits = {}
     lost = []
     prev = prev_entry = None
@@ -123,6 +124,8 @@ def report(args):
         if entry is None:
             prev = None
             continue
+        if entry['cam'] != (ram[0xF3] << 8 | ram[0xF2]):
+            misaligned += 1
         in_land = ram[LAND] < 5
         win = window_of(entry, args.window)
         jump = prev_entry is not None and abs(entry['cam'] - prev_entry['cam']) > JUMP
@@ -200,7 +203,7 @@ def report(args):
     for key, v in visits.items():
         if not v['held'] and not v['consumed'] and v['due'] and v['frames'] > 2:
             lost.append((v['first'], None) + key + (v['kind'], v['x']))
-    print('window: %s' % args.window)
+    print('window: %s; log frames whose camera is not the RAM dump\'s: %d' % (args.window, misaligned))
     print('per kind: spawns (place/origin) | despawns (place)')
     for kind in sorted(set(spawns) | set(despawns)):
         sp = ' '.join('%s/%s=%d' % (w, o, c) for (w, o), c in sorted(spawns[kind].items()))

@@ -343,6 +343,11 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/tests/wide_plan_test.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
     target_include_directories(wide_plan_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Widescreen actors window in the game's code (pure C, made-up RAM, no ROM).
+    add_executable(wide_objects_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_objects_test.c"
+        "${CMAKE_SOURCE_DIR}/src/decomp/wide.c")
+    target_include_directories(wide_objects_test PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
     # Unit test of the Hor+ tile edit model (pure C, a made-up map, no ROM).
     add_executable(wide_edits_test
         "${CMAKE_SOURCE_DIR}/tests/wide_edits_test.c"
