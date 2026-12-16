@@ -206,6 +206,7 @@ static bool Record_NeedsSlot(uint8_t y)
 
 #define PARK_RECORD (DT_ROW_RECORD - DT_OBJ_BASE) / OBJ_SLOTS /* the field of $07F0 */
 #define PARK_NEAR   32                                       /* columns past the guest's an object comes back at */
+#define PARK_MARGIN 32 /* a visible object is parked for one this much nearer Scrooge */
 
 static uint16_t Parked_X(const uint8_t *b)
 {
@@ -222,30 +223,50 @@ static bool Parked(const WideSpawner *s, uint8_t y)
     return false;
 }
 
-/* The slot of a hidden record object outside the guest's columns, the
- * farthest from Scrooge, parked; false when there is none or the list is
- * full. */
-static bool Park_One(WideSpawner *s)
+/* Kinds that write other slots (their children, a linked part): their slot
+ * is never parked, so no link points at a freed slot. */
+static bool Kind_Linked(uint8_t kind)
+{
+    return kind == 0x07 || kind == 0x12 || kind == 0x1C || kind == 0x26;
+}
+
+static uint16_t Distance(uint16_t a, uint16_t b)
+{
+    return (uint16_t)(a > b ? a - b : b - a);
+}
+
+/* A slot for an object at world X `want`: the record object outside the
+ * guest's columns that is least needed, parked. A hidden one (it draws
+ * nothing) goes first, the farthest from Scrooge; a visible one only when
+ * it is farther from Scrooge than `want` by PARK_MARGIN, so the slots go to
+ * the objects nearest him. False when none qualifies or the list is full. */
+static bool Park_One(WideSpawner *s, uint16_t want)
 {
     if (s->parks == WIDE_PARK_MAX) {
         return false;
     }
     uint16_t camera = (uint16_t)(gCameraPage << 8 | gCameraX), scrooge = Obj_GetWorldX(PLAYER_SLOT);
-    int best = 0, best_d = -1;
+    int best = 0;
+    long best_score = -1;
     for (int x = 1; x < OBJ_SLOTS; x++) {
         uint8_t st = gObjects->state[x];
-        if (!(st & OBJ_STATUS_LIVE) || !(st & OBJ_STATUS_HIDDEN) || !(st & OBJ_STATUS_WORLD) ||
-            gObjects->record[x] == 0xFF || (x | 0x80) == gSpawnTimer) {
+        if (!(st & OBJ_STATUS_LIVE) || !(st & OBJ_STATUS_WORLD) || gObjects->record[x] == 0xFF ||
+            (x | 0x80) == gSpawnTimer || Kind_Linked(gObjects->kind[x])) {
             continue;
         }
         uint16_t wx = Obj_GetWorldX(x);
         if (wx + PARK_NEAR >= camera && wx <= camera + 0xFF + PARK_NEAR) {
             continue;
         }
-        int d = wx > scrooge ? wx - scrooge : scrooge - wx;
-        if (d > best_d) {
+        uint16_t d = Distance(wx, scrooge);
+        bool hidden = st & OBJ_STATUS_HIDDEN;
+        if (!hidden && d < Distance(want, scrooge) + PARK_MARGIN) {
+            continue;
+        }
+        long score = d + (hidden ? 0x10000L : 0);
+        if (score > best_score) {
             best = x;
-            best_d = d;
+            best_score = score;
         }
     }
     if (!best) {
@@ -288,7 +309,7 @@ static void Wide_Unpark(WideSpawner *s, uint16_t left, uint16_t right)
             continue;
         }
         bool near = x + PARK_NEAR >= camera && x <= camera + 0xFF + PARK_NEAR;
-        if (near && !Slot_Free() && !Park_One(s)) {
+        if (near && !Slot_Free() && !Park_One(s, x)) {
             Wide_Stats()->park_none++;
         }
         uint8_t slot;
@@ -339,7 +360,7 @@ static void Wide_SpawnRecord(WideSpawner *s, uint8_t y, uint8_t *xp)
         Wait_Add(s, y);
         return;
     }
-    if (Record_NeedsSlot(y) && !Slot_Free() && !Park_One(s)) {
+    if (Record_NeedsSlot(y) && !Slot_Free() && !Park_One(s, Record_X(y))) {
         Wide_Stats()->full++;
         Wait_Add(s, y);
         return;
@@ -361,7 +382,7 @@ static void Wide_Waiting(WideSpawner *s, uint16_t left, uint16_t right, uint8_t 
         if (Parked(s, y)) {
             continue;
         }
-        if ((Record_Native(y) && !In_Guest(x)) || (Record_NeedsSlot(y) && !Slot_Free() && !Park_One(s))) {
+        if ((Record_Native(y) && !In_Guest(x)) || (Record_NeedsSlot(y) && !Slot_Free() && !Park_One(s, x))) {
             s->wait[kept++] = y;
             continue;
         }

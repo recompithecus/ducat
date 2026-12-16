@@ -16,10 +16,11 @@ console's spawn window).
   pops      a record spawn or a despawn with its whole extent inside the picture, except a
             despawn the game made on purpose: the record consumed, the slot beaten (kind $0B) or
             after its kind changed (kind 0), Scrooge within 48 pixels (a contact), an object that
-            fell out of the bottom, or one parked (it draws nothing). Spawns in the first 2 frames of a land or
+            fell out of the bottom. A visible object parked for a slot is a pop ('parked'). Spawns in the first 2 frames of a land or
             row, after a frame without a wide picture, after a camera jump (a respawn, a warp) or after a
-            frame with no live slot (the game cleared them: a respawn) are
-            'start' and not pops, as are despawns in such a frame (the game clears the slots)
+            frame with no live record object (the game cleared them: a respawn) are
+            'start' and not pops, as are despawns in such a frame or in a frame that leaves no live
+            record object (the game clears the slots)
   owners    frames with one record in two live slots, or in a slot and the park list
   lost      a visit of a record (frames its X stays inside the window, in a land, no boss fight)
             in which no slot held it and it was not consumed: a spawn the window should have made
@@ -122,7 +123,9 @@ def report(args):
         in_land = ram[LAND] < 5
         win = window_of(entry, args.window)
         jump = prev_entry is not None and abs(entry['cam'] - prev_entry['cam']) > JUMP
-        cleared = prev is not None and not any(prev[STATUS + n] & LIVE for n in range(1, 16))
+        cleared = prev is not None and not any(prev[STATUS + n] & LIVE and prev[RECORD + n] != 0xFF
+                                               for n in range(1, 16))
+        cleared_now = not any(ram[STATUS + n] & LIVE and ram[RECORD + n] != 0xFF for n in range(1, 16))
         if (prev is None or prev[LAND] != ram[LAND] or prev[ROW] != ram[ROW] or prev_entry['pic'] is None or jump
                 or cleared):
             since_start = 0
@@ -154,9 +157,9 @@ def report(args):
                              'fell' if prev[Y + n] >= FELL_Y else 'parked' if rec in entry['parked'] else
                              'effect' if kind == 0 else 'other')
                     despawns[kind][where] += 1
-                    if where == 'inside' and cause == 'other' and since_start > 0:
-                        pops.append((f, 'despawn', n, kind, rec, world_x(prev, n), ext, window_of(prev_entry,
-                                                                                             args.window)))
+                    if where == 'inside' and cause in ('other', 'parked') and since_start > 0 and not cleared_now:
+                        pops.append((f, 'despawn/' + cause, n, kind, rec, world_x(prev, n), ext,
+                                     window_of(prev_entry, args.window)))
                     if events:
                         events.write('%d despawn slot=%d kind=%02X record=%d x=%d ext=%s win=%s %s %s\n' % (
                             f, n, kind, rec, world_x(prev, n), ext, window_of(prev_entry, args.window), where, cause))

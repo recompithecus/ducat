@@ -33,12 +33,16 @@
  *            L..R
  *   parking  the game has 15 object slots and a picture twice as wide
  *            needs more. A record that finds no free slot takes the slot
- *            of a hidden object (status bit 4: it draws nothing) outside
- *            the guest's columns, the farthest from Scrooge: its 32 slot
- *            bytes are parked, unchanged, until a slot is free and it is
- *            near the guest's columns or two slots are free; it leaves
- *            the list when the window leaves it ($40 past L..R), as the
- *            builder would cull it. A parked record is not spawned again
+ *            of a record object outside the guest's columns: a hidden one
+ *            (status bit 4: it draws nothing) first, the farthest from
+ *            Scrooge, else a visible one farther from him than the record
+ *            by 32 pixels, so the slots go to the objects nearest him.
+ *            Kinds that write other slots ($07, $12, $1C, $26) are never
+ *            parked. Its 32 slot bytes are kept, unchanged, until a slot is
+ *            free and it is near the guest's columns or two slots are free;
+ *            it leaves the list when the window leaves it ($40 past L..R),
+ *            as the builder would cull it. A parked record is not spawned
+ *            again. A parked visible object is not drawn
  */
 #pragma once
 #include <stdbool.h>
