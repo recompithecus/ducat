@@ -6,6 +6,8 @@
 #include "decomp/level/level_internal.h"
 #include "decomp/wide.h"
 
+#include <string.h>
+
 /* ---- the object spawner (bank 6) ----
  *
  * A land's objects are records in five tables ($60-$69: page, world X, the
@@ -202,6 +204,111 @@ static bool Record_NeedsSlot(uint8_t y)
     return true;
 }
 
+#define PARK_RECORD (DT_ROW_RECORD - DT_OBJ_BASE) / OBJ_SLOTS /* the field of $07F0 */
+#define PARK_NEAR   32                                       /* columns past the guest's an object comes back at */
+
+static uint16_t Parked_X(const uint8_t *b)
+{
+    return (uint16_t)(b[(DT_ROW_POS_PAGE - DT_OBJ_BASE) / OBJ_SLOTS] << 8 | b[(DT_ROW_POS_X - DT_OBJ_BASE) / OBJ_SLOTS]);
+}
+
+static bool Parked(const WideSpawner *s, uint8_t y)
+{
+    for (int i = 0; i < s->parks; i++) {
+        if (s->park[i][PARK_RECORD] == y) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The slot of a hidden record object outside the guest's columns, the
+ * farthest from Scrooge, parked; false when there is none or the list is
+ * full. */
+static bool Park_One(WideSpawner *s)
+{
+    if (s->parks == WIDE_PARK_MAX) {
+        return false;
+    }
+    uint16_t camera = (uint16_t)(gCameraPage << 8 | gCameraX), scrooge = Obj_GetWorldX(PLAYER_SLOT);
+    int best = 0, best_d = -1;
+    for (int x = 1; x < OBJ_SLOTS; x++) {
+        uint8_t st = gObjects->state[x];
+        if (!(st & OBJ_STATUS_LIVE) || !(st & OBJ_STATUS_HIDDEN) || !(st & OBJ_STATUS_WORLD) ||
+            gObjects->record[x] == 0xFF || (x | 0x80) == gSpawnTimer) {
+            continue;
+        }
+        uint16_t wx = Obj_GetWorldX(x);
+        if (wx + PARK_NEAR >= camera && wx <= camera + 0xFF + PARK_NEAR) {
+            continue;
+        }
+        int d = wx > scrooge ? wx - scrooge : scrooge - wx;
+        if (d > best_d) {
+            best = x;
+            best_d = d;
+        }
+    }
+    if (!best) {
+        return false;
+    }
+    for (int f = 0; f < WIDE_FIELDS; f++) {
+        s->park[s->parks][f] = gRam[DT_OBJ_BASE + f * OBJ_SLOTS + best];
+    }
+    s->parks++;
+    gObjects->flags[best] = 0;
+    gObjects->state[best] = 0;
+    gObjects->record[best] = 0xFF;
+    Wide_Stats()->parks++;
+    return true;
+}
+
+static int Free_Slots(void)
+{
+    int n = 0;
+    for (int x = 1; x < OBJ_SLOTS; x++) {
+        n += !(gObjects->state[x] & OBJ_STATUS_LIVE);
+    }
+    return n;
+}
+
+/* Parked objects back into free slots when near the guest's columns (taking
+ * another hidden object's slot then) or when two slots are free; dropped
+ * when the window left them. */
+static void Wide_Unpark(WideSpawner *s, uint16_t left, uint16_t right)
+{
+    uint16_t camera = (uint16_t)(gCameraPage << 8 | gCameraX);
+    bool gone[WIDE_PARK_MAX] = { false };
+    int count = s->parks;
+    for (int i = 0; i < count; i++) {
+        const uint8_t *b = s->park[i];
+        uint16_t x = Parked_X(b);
+        if (x + 0x40 < left || x > right + 0x40) {
+            Wide_Stats()->park_drops++;
+            gone[i] = true;
+            continue;
+        }
+        bool near = x + PARK_NEAR >= camera && x <= camera + 0xFF + PARK_NEAR;
+        if (near && !Slot_Free() && !Park_One(s)) {
+            Wide_Stats()->park_none++;
+        }
+        uint8_t slot;
+        if ((near || Free_Slots() >= 2) && Obj_FindFreeSlot(&slot)) {
+            for (int f = 0; f < WIDE_FIELDS; f++) {
+                gRam[DT_OBJ_BASE + f * OBJ_SLOTS + slot] = b[f];
+            }
+            Wide_Stats()->unparks++;
+            gone[i] = true;
+        }
+    }
+    int kept = 0;
+    for (int i = 0; i < s->parks; i++) {
+        if (i >= count || !gone[i]) {
+            memmove(s->park[kept++], s->park[i], WIDE_FIELDS);
+        }
+    }
+    s->parks = (uint8_t)kept;
+}
+
 static void Wait_Add(WideSpawner *s, uint8_t y)
 {
     for (int i = 0; i < s->waits; i++) {
@@ -225,11 +332,14 @@ static bool In_Guest(uint16_t x)
  * columns (a native kind) or a free slot. */
 static void Wide_SpawnRecord(WideSpawner *s, uint8_t y, uint8_t *xp)
 {
+    if (Parked(s, y)) {
+        return;
+    }
     if (Record_Native(y) && !In_Guest(Record_X(y))) {
         Wait_Add(s, y);
         return;
     }
-    if (Record_NeedsSlot(y) && !Slot_Free()) {
+    if (Record_NeedsSlot(y) && !Slot_Free() && !Park_One(s)) {
         Wide_Stats()->full++;
         Wait_Add(s, y);
         return;
@@ -248,7 +358,10 @@ static void Wide_Waiting(WideSpawner *s, uint16_t left, uint16_t right, uint8_t 
             Wide_Stats()->wait_drops++;
             continue;
         }
-        if ((Record_Native(y) && !In_Guest(x)) || (Record_NeedsSlot(y) && !Slot_Free())) {
+        if (Parked(s, y)) {
+            continue;
+        }
+        if ((Record_Native(y) && !In_Guest(x)) || (Record_NeedsSlot(y) && !Slot_Free() && !Park_One(s))) {
             s->wait[kept++] = y;
             continue;
         }
@@ -279,6 +392,7 @@ static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
         s->left = camera;
         s->right = (uint16_t)(camera + 0xFF);
         s->waits = 0;
+        s->parks = 0;
     }
     gScratch0 = (uint8_t)left;
     gScratch1 = (uint8_t)(left >> 8);
@@ -306,6 +420,7 @@ static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
             gSpawnLeft++;
         }
     }
+    Wide_Unpark(s, left, right);
     Wide_Waiting(s, left, right, xp);
     *yp = gSpawnSide & 1 ? gSpawnLeft : gSpawnRight;
     s->left = left;
@@ -318,6 +433,7 @@ static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
     s->valid = active;
     if (!active) {
         s->waits = 0;
+        s->parks = 0;
     }
 }
 

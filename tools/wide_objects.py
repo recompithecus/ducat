@@ -14,10 +14,13 @@ console's spawn window).
             extent of its sprites against the picture: outside, edge (crossing L or R), inside,
             narrow (no wide picture), unseen (no sprite drawn: hidden, blinked, no metasprite)
   pops      a record spawn or a despawn with its whole extent inside the picture, except a
-            despawn the game made on purpose: the record consumed, or the slot beaten (kind $0B),
-            or Scrooge within 48 pixels (a contact). Spawns in the first 2 frames of a land or
-            row, or after a frame without a wide picture, are 'start' and not pops
-  owners    frames with one record in two live slots
+            despawn the game made on purpose: the record consumed, the slot beaten (kind $0B) or
+            after its kind changed (kind 0), Scrooge within 48 pixels (a contact), an object that
+            fell out of the bottom, or one parked (it draws nothing). Spawns in the first 2 frames of a land or
+            row, after a frame without a wide picture, after a camera jump (a respawn, a warp) or after a
+            frame with no live slot (the game cleared them: a respawn) are
+            'start' and not pops, as are despawns in such a frame (the game clears the slots)
+  owners    frames with one record in two live slots, or in a slot and the park list
   lost      a visit of a record (frames its X stays inside the window, in a land, no boss fight)
             in which no slot held it and it was not consumed: a spawn the window should have made
   slots     live slots 1-15 per frame, by land; the spawner's waits for a free slot (full=)
@@ -36,8 +39,12 @@ LAND, ROW, BOSS = 0xF6, 0xF1, 0xFB
 STATUS, KIND, RECORD, WX, WPAGE = 0x0700, 0x0710, 0x07F0, 0x0720, 0x0730
 LIVE, WORLD = 0x80, 0x20
 DEFEATED = 0x0B
+Y = 0x0640
+FELL_Y = 0xC8  # an object this low left the screen at the bottom (Obj_Fall despawns it)
+NATIVE_KINDS = (0x08, 0x0A)  # hidden records of these spawn in the guest's columns (decomp/wide.h)
 NEAR = 48
 START = 2
+JUMP = 8  # pixels the camera moves in one frame at most while scrolling; more is a respawn or a warp
 
 
 def parse_log(path):
@@ -60,7 +67,9 @@ def parse_log(path):
             s, kind, rec, wx, st, fl, x0, x1 = first.split(':')[:8]
             slots[int(s)] = (int(kind, 16), int(rec), int(wx), None if x0 == '-' else (int(x0), int(x1)))
         pic = None if kv.get('pic', '-') == '-' else tuple(int(v) for v in kv['pic'].split('-'))
+        parked = set() if kv.get('parked', '-') == '-' else {int(v) for v in kv['parked'].split(',')}
         out[f] = {'cam': int(kv['cam']), 'pic': pic, 'active': kv.get('active') == '1', 'slots': slots,
+                  'parked': parked,
                   'full': int(kv.get('full', 0)), 'land': int(kv['land']), 'row': int(kv['row']),
                   'boss': kv.get('boss') == '1'}
     return out
@@ -98,6 +107,7 @@ def report(args):
     pops = []
     live_by_land = defaultdict(Counter)
     dup_frames = 0
+    dups = []
     visits = {}
     lost = []
     prev = prev_entry = None
@@ -111,7 +121,10 @@ def report(args):
             continue
         in_land = ram[LAND] < 5
         win = window_of(entry, args.window)
-        if prev is None or prev[LAND] != ram[LAND] or prev[ROW] != ram[ROW] or prev_entry['pic'] is None:
+        jump = prev_entry is not None and abs(entry['cam'] - prev_entry['cam']) > JUMP
+        cleared = prev is not None and not any(prev[STATUS + n] & LIVE for n in range(1, 16))
+        if (prev is None or prev[LAND] != ram[LAND] or prev[ROW] != ram[ROW] or prev_entry['pic'] is None or jump
+                or cleared):
             since_start = 0
         else:
             since_start += 1
@@ -122,8 +135,10 @@ def report(args):
         if in_land:
             live_by_land[ram[LAND]][len(live)] += 1
         recs = [ram[RECORD + n] for n in live if ram[RECORD + n] != 0xFF]
-        if len(recs) != len(set(recs)):
+        if in_land and (len(recs) != len(set(recs)) or set(recs) & entry['parked']):
             dup_frames += 1
+            if len(dups) < 10:
+                dups.append((f, sorted((ram[RECORD + n], n, ram[KIND + n]) for n in live if ram[RECORD + n] != 0xFF)))
         if prev is not None and in_land:
             for n in range(1, 16):
                 was, now = prev[STATUS + n] & LIVE, ram[STATUS + n] & LIVE
@@ -135,9 +150,11 @@ def report(args):
                     rec = prev[RECORD + n]
                     near = abs(world_x(prev, n) - world_x(prev, 0)) < NEAR
                     cause = ('consumed' if rec != 0xFF and consumed(ram, rec) else
-                             'beaten' if kind == DEFEATED else 'near' if near else 'other')
+                             'beaten' if kind == DEFEATED else 'near' if near else
+                             'fell' if prev[Y + n] >= FELL_Y else 'parked' if rec in entry['parked'] else
+                             'effect' if kind == 0 else 'other')
                     despawns[kind][where] += 1
-                    if where == 'inside' and cause == 'other':
+                    if where == 'inside' and cause == 'other' and since_start > 0:
                         pops.append((f, 'despawn', n, kind, rec, world_x(prev, n), ext, window_of(prev_entry,
                                                                                              args.window)))
                     if events:
@@ -156,11 +173,12 @@ def report(args):
                         events.write('%d spawn slot=%d kind=%02X record=%d x=%d ext=%s win=%s %s %s\n' % (
                             f, n, kind, rec, world_x(ram, n), ext, win, where, origin))
         # lost: visits of records inside the window
-        held = {ram[RECORD + n] for n in live}
+        held = {ram[RECORD + n] for n in live} | entry['parked']
         current = set()
         if in_land and win is not None and not (ram[BOSS] & 0x80) and (args.window == 'guest' or entry['active']):
             for y, x, hidden, kind, sprites in row_records(ram, rom):
-                if win[0] <= x <= win[1]:
+                w = (entry['cam'], entry['cam'] + 255) if hidden and kind in NATIVE_KINDS else win
+                if w[0] <= x <= w[1]:
                     key = (ram[LAND], ram[ROW], y)
                     current.add(key)
                     v = visits.setdefault(key, {'first': f, 'held': False, 'consumed': False, 'kind': kind, 'x': x,
@@ -186,6 +204,8 @@ def report(args):
     for p in pops:
         print('  frame %d %s slot=%d kind=%02X record=%d x=%d ext=%s win=%s' % p)
     print('frames with a record in two live slots: %d' % dup_frames)
+    for f, rs in dups:
+        print('  frame %d (record, slot, kind): %s' % (f, rs))
     print('lost visits (no slot held the record while it was in the window): %d' % len(lost))
     for item in lost:
         print('  frames %s-%s land=%d row=%d record=%d kind=%02X x=%d' % item)

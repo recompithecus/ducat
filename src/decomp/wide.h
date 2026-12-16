@@ -31,6 +31,14 @@
  *            a record that finds no free slot waits until one frees. Both
  *            wait in a list of WIDE_WAIT_MAX, in force while they are in
  *            L..R
+ *   parking  the game has 15 object slots and a picture twice as wide
+ *            needs more. A record that finds no free slot takes the slot
+ *            of a hidden object (status bit 4: it draws nothing) outside
+ *            the guest's columns, the farthest from Scrooge: its 32 slot
+ *            bytes are parked, unchanged, until a slot is free and it is
+ *            near the guest's columns or two slots are free; it leaves
+ *            the list when the window leaves it ($40 past L..R), as the
+ *            builder would cull it. A parked record is not spawned again
  */
 #pragma once
 #include <stdbool.h>
@@ -51,9 +59,12 @@ typedef struct {
 } WideEdges;
 
 #define WIDE_WAIT_MAX 16
+#define WIDE_PARK_MAX 8
+#define WIDE_FIELDS   32 /* bytes of one object slot ($0600-$07FF, stride 16) */
 
 typedef struct {
     uint32_t spawns, waits, wait_spawns, wait_drops, full, kept, culled, saturated, probes_level;
+    uint32_t parks, unparks, park_drops, park_none;
 } WideStats;
 
 void Wide_Enable(bool on);
@@ -66,6 +77,8 @@ bool Wide_Active(void);
 /* Edges of a wide picture are known for the land and row in gRam (on or not:
  * the log measures the picture with the option off too). */
 bool Wide_HasEdges(void);
+/* Edges of a wide picture are held (any land and row). */
+bool Wide_EdgesHeld(void);
 /* L and R as world columns, at the camera now. */
 void Wide_Window(uint16_t *left, uint16_t *right);
 /* |a - b|: saturated at 255 while active, the low byte otherwise. */
@@ -88,6 +101,8 @@ typedef struct {
     uint8_t index_left, index_right, first, land, row, valid;
     uint8_t wait[WIDE_WAIT_MAX]; /* records waiting for a slot or the guest's columns */
     uint8_t waits;
+    uint8_t park[WIDE_PARK_MAX][WIDE_FIELDS]; /* parked slots' bytes, by field */
+    uint8_t parks;
 } WideSpawner;
 WideSpawner *Wide_Spawner(void);
 /* Whether a record of this kind spawns only in the guest's columns. */

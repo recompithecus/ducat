@@ -54,6 +54,11 @@ void Wide_SetEdges(const WideEdges *e)
     }
 }
 
+bool Wide_EdgesHeld(void)
+{
+    return s_edges.wide;
+}
+
 bool Wide_HasEdges(void)
 {
     return s_edges.wide && gRam && gLand < LAND_COUNT && gLand == s_edges.land && gMapRow == s_edges.row &&

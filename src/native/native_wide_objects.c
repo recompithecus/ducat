@@ -17,7 +17,7 @@
 #define CACHE_PAGES 8
 #define WORLD_SLOTS 16
 
-static bool s_on;
+static bool s_on, s_sites;
 static FILE *s_log;
 static long s_frames;
 
@@ -94,7 +94,20 @@ void nw_objects_enable(bool on)
     cache_forget();
     Wide_SetCollision(on ? collision : NULL);
     Wide_Enable(on);
-    Decomp_SetWideSites(on);
+    s_sites = false;
+    Decomp_SetWideSites(false);
+}
+
+/* The decompiled code at the window's sites while the window holds edges of
+ * a wide picture (from a land's first wide frame to the next land or row
+ * that is not wide): before, the original runs as without the option. */
+static void update_sites(void)
+{
+    bool want = s_on && Wide_EdgesHeld();
+    if (want != s_sites) {
+        s_sites = want;
+        Decomp_SetWideSites(want);
+    }
 }
 
 bool nw_objects_on(void)
@@ -106,6 +119,7 @@ void nw_objects_forget(void)
 {
     Wide_Forget();
     cache_forget();
+    update_sites();
 }
 
 void nw_objects_set_edge(const NwResidentsEdge *edge)
@@ -116,6 +130,7 @@ void nw_objects_set_edge(const NwResidentsEdge *edge)
                     ram[DT_ADDR_MAP_ROW] };
     Wide_SetEdges(&e);
     cache_forget();
+    update_sites();
 }
 
 int nw_objects_crossing(const uint8_t *ram, NwActorSprite *out, int cap)
@@ -178,8 +193,18 @@ void nw_objects_log_frame(long frame)
     } else {
         fputc('-', s_log);
     }
-    fprintf(s_log, " spawns=%u waits=%u wspawns=%u wdrops=%u full=%u culled=%u sat=%u probes=%u slots=", st->spawns,
-            st->waits, st->wait_spawns, st->wait_drops, st->full, st->culled, st->saturated, st->probes_level);
+    fprintf(s_log, " spawns=%u waits=%u wspawns=%u wdrops=%u full=%u culled=%u sat=%u probes=%u parks=%u unparks=%u",
+            st->spawns, st->waits, st->wait_spawns, st->wait_drops, st->full, st->culled, st->saturated,
+            st->probes_level, st->parks, st->unparks);
+    const WideSpawner *sp = Wide_Spawner();
+    fputs(" parked=", s_log);
+    for (int i = 0; i < sp->parks; i++) {
+        fprintf(s_log, "%s%d", i ? "," : "", sp->park[i][(DT_ROW_RECORD - DT_OBJ_BASE) / 16]);
+    }
+    if (!sp->parks) {
+        fputc('-', s_log);
+    }
+    fputs(" slots=", s_log);
     for (int s = 1; s < WORLD_SLOTS; s++) {
         uint8_t status = ram[DT_ROW_STATUS + s];
         if (!(status & 0x80)) {
@@ -209,9 +234,9 @@ void nw_objects_report(FILE *f, const char *prefix)
 {
     const WideStats *st = Wide_Stats();
     fprintf(f, "%sobjects frames=%ld spawns=%u waits=%u wait_spawns=%u wait_drops=%u full=%u kept=%u culled=%u "
-               "saturated=%u probes_level=%u\n",
+               "saturated=%u probes_level=%u parks=%u unparks=%u park_drops=%u park_none=%u\n",
             prefix, s_frames, st->spawns, st->waits, st->wait_spawns, st->wait_drops, st->full, st->kept, st->culled,
-            st->saturated, st->probes_level);
+            st->saturated, st->probes_level, st->parks, st->unparks, st->park_drops, st->park_none);
 }
 
 size_t nw_objects_save_section(uint8_t *out, size_t cap)
@@ -243,4 +268,5 @@ void nw_objects_load_section(const uint8_t *in, size_t size)
         Wide_Forget();
     }
     cache_forget();
+    update_sites();
 }
