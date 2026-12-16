@@ -27,6 +27,8 @@
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
  *       actors=<sprite pixels in the margins> check=<in OAM>/<guest sprites>
+ *       and, with the resident pool (native_wide_residents.h),
+ *       residents=<sprites listed> over=<their pixels in the guest's columns>
  *
  * It reads the machine and writes files only: the run's RAM, cycles and
  * hashes are the same with and without it. With a window size the tile edit
@@ -54,6 +56,8 @@
 static NvVideo s_video;
 static uint8_t s_prev_ram[0x800];
 static long s_prev_frame = -2;
+static NwActorSprite s_residents[NW_ACTOR_SPRITES_MAX];
+static int s_resident_count;
 
 static bool parse_size(const char *s, int *w, int *h)
 {
@@ -172,6 +176,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (d->actors) {
         fprintf(d->log, " actors=%ld check=%d/%d", r->actor_pixels, r->actor_matched, r->actor_checked);
     }
+    if (d->actors && s_resident_count) {
+        fprintf(d->log, " residents=%d over=%ld", s_resident_count, r->resident_pixels);
+    }
     if (r->wide) {
         fprintf(d->log, " bounds=%d-%d", r->bound_left, r->bound_right);
     }
@@ -190,9 +197,15 @@ bool nw_dump_frame(NwDump *d, long frame)
     const uint8_t *prg = native_prg(&prg_size);
     NwGame before = { s_prev_ram, prg, prg_size };
     bool actors = d->actors && s_prev_frame == frame - 1;
-    NwFrame f = { &s_video,         cyc_frame_argb(),        { native_cpu_ram(), prg, prg_size },
-                  nw_watch_edits(), actors ? &before : NULL, false,
-                  d->hud_guest };
+    NwFrame f = { &s_video,
+                  cyc_frame_argb(),
+                  { native_cpu_ram(), prg, prg_size },
+                  nw_watch_edits(),
+                  actors ? &before : NULL,
+                  false,
+                  d->hud_guest,
+                  s_residents,
+                  actors ? s_resident_count : 0 };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
@@ -217,12 +230,14 @@ bool nw_dump_frame(NwDump *d, long frame)
     }
     memcpy(s_prev_ram, native_cpu_ram(), sizeof s_prev_ram);
     s_prev_frame = frame;
+    s_resident_count = 0;
     return ok;
 }
 
-void nw_dump_set_before(const uint8_t ram[0x800])
+void nw_dump_set_residents(const NwActorSprite *list, int n)
 {
-    memcpy(s_prev_ram, ram, sizeof s_prev_ram);
+    s_resident_count = n < NW_ACTOR_SPRITES_MAX ? n : NW_ACTOR_SPRITES_MAX;
+    memcpy(s_residents, list, (size_t)s_resident_count * sizeof *list);
 }
 
 void nw_dump_close(NwDump *d)

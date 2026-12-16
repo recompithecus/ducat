@@ -171,6 +171,24 @@ static void test_draw(void)
     CHECK(nw_actors_draw(list, 3, &c, s_index, s_opaque) == 0);
 }
 
+static uint8_t s_guest_bg[NV_WIDTH * NV_HEIGHT];
+
+static void test_draw_over_guest(void)
+{
+    memset(s_index, 0, sizeof s_index);
+    memset(s_guest_bg, 1, sizeof s_guest_bg);
+    s_guest_bg[100 * NV_WIDTH + 10] = 0;
+    s_guest_bg[101 * NV_WIDTH + 11] = 2;
+    NwActorCanvas c = { &s_video, 0, NV_MASK_SPRITES | NV_MASK_BG, 1000, 20, 0, 300, 40, 300, s_guest_bg };
+    NwActorSprite list[2] = {
+        { 1030, 99, TILE, 0x01 | 0x20, 1, false, false },
+        { 1015, 119, TILE, 0x01, 1, false, false },
+    };
+    CHECK(nw_actors_draw(list, 2, &c, s_index, NULL) == 62 + 24);
+    CHECK(s_index[100 * 300 + 30] == 0 && s_index[101 * 300 + 31] == 0 && s_index[100 * 300 + 31] == 0x16);
+    CHECK(s_index[120 * 300 + 19] == 0 && s_index[120 * 300 + 20] == 0x16 && s_index[120 * 300 + 22] == 0x16);
+}
+
 static void test_check(void)
 {
     uint8_t oam[256];
@@ -191,6 +209,7 @@ int main(void)
     test_signed_x();
     test_builder_rules();
     test_draw();
+    test_draw_over_guest();
     test_check();
     if (failures) {
         printf("wide_actors_test: %d failure(s)\n", failures);

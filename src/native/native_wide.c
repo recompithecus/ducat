@@ -20,6 +20,12 @@ static uint8_t s_page_opaque[NV_WIDTH * NV_HEIGHT];
 static uint8_t s_strip_opaque[MAX_PICTURE_W * NV_HEIGHT];
 static NwActorSprite s_actors[NW_ACTOR_SPRITES_MAX];
 static uint16_t s_guest_bg[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_guest_opaque[NV_WIDTH * NV_HEIGHT];
+static uint16_t s_guest_index[NV_WIDTH * NV_HEIGHT];
+static NvSource s_guest_source[NV_WIDTH * NV_HEIGHT];
+static uint32_t s_guest_argb[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_guest_under[NV_WIDTH * NV_HEIGHT];
+static uint16_t s_over[MAX_PICTURE_W * NV_HEIGHT];
 static uint16_t s_strip[MAX_PICTURE_W * NV_HEIGHT];
 static uint32_t s_strip_argb[MAX_PICTURE_W * NV_HEIGHT];
 static uint8_t s_nametable[0x400];
@@ -112,7 +118,7 @@ static void seam(const NwFrame *f, const NwResult *r, int width, NwResult *out)
 {
     static const NvSprite none[1];
     NvRenderOptions bg_only = { 0, none, 0 };
-    nv_render(f->video, &bg_only, s_guest_bg, NULL);
+    nv_render(f->video, &bg_only, s_guest_bg, s_guest_opaque);
     out->seam_checked = out->seam_differ = 0;
     for (int y = r->playfield_top + 1; y < NV_HEIGHT; y++) {
         for (int x = 0; x < NV_WIDTH; x++) {
@@ -126,11 +132,47 @@ static void seam(const NwFrame *f, const NwResult *r, int width, NwResult *out)
  * (native_wide_actors.h). */
 static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResult *r)
 {
-    int n = nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX);
-    NwActorCanvas c = { f->video,        pf->ctrl,         pf->mask, r->span.world_x, r->span.guest_x, r->span.room_x0,
-                        r->span.room_x1, r->playfield_top, width };
-    r->actor_pixels = nw_actors_draw(s_actors, n, &c, s_strip, s_strip_opaque);
+    int n = nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX), all = n;
+    for (int i = 0; i < f->resident_count && all < NW_ACTOR_SPRITES_MAX; i++) {
+        s_actors[all++] = f->residents[i];
+    }
+    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
+                        r->span.room_x0, r->span.room_x1, r->playfield_top, width,           NULL };
+    r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_strip, s_strip_opaque);
     r->actor_matched = nw_actors_check(s_actors, n, r->view_x, f->video->oam, &r->actor_checked);
+}
+
+/* Where the guest frame shows its background (nv_render_source: no sprite
+ * pixel, and the guest's pixel is the native render's): 1 transparent, 2
+ * opaque; 0 elsewhere. */
+static void guest_under(const NwFrame *f)
+{
+    nv_render_source(f->video, NULL, s_guest_index, s_guest_source);
+    nv_to_argb(s_guest_index, s_guest_argb, NV_WIDTH * NV_HEIGHT);
+    for (int i = 0; i < NV_WIDTH * NV_HEIGHT; i++) {
+        NvSource src = s_guest_source[i];
+        bool sprite = src != NV_SOURCE_NONE && NV_SOURCE_PALETTE(src) >= 4;
+        bool shown = f->argb[i] == s_guest_argb[i];
+        s_guest_under[i] = (uint8_t)(sprite || !shown ? 0 : 1 + s_guest_opaque[i]);
+    }
+}
+
+/* The residents over the guest's background, into the guest's columns of
+ * the picture (after the guest frame is placed). */
+static void draw_residents_over_guest(const NwFrame *f, const NvSegment *pf, int width, NwResult *r, uint32_t *picture)
+{
+    guest_under(f);
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        s_over[i] = 0xFFFF;
+    }
+    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
+                        r->span.room_x0, r->span.room_x1, r->playfield_top, width,           s_guest_under };
+    r->resident_pixels = nw_actors_draw(f->residents, f->resident_count, &c, s_over, NULL);
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        if (s_over[i] != 0xFFFF) {
+            nv_to_argb(&s_over[i], &picture[i], 1);
+        }
+    }
 }
 
 static void fill_hud_band(const NwFrame *f, const NwPlan *plan, int guest_x, int top, uint32_t *picture)
@@ -233,6 +275,9 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, r->playfield_top, r->span.guest_x, width };
         NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
         nw_hud_band(&band, &hud, picture, &r->hud);
+    }
+    if (f->actors && f->resident_count) {
+        draw_residents_over_guest(f, pf, width, r, picture);
     }
     r->wide = true;
 }

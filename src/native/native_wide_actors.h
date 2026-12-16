@@ -16,7 +16,11 @@
  *   draw     the list into the margin columns of the picture, front first,
  *            behind-background sprites under opaque background, with the
  *            frame's pattern tables, sprite size, palette and mask. The
- *            guest's own columns stay the guest's
+ *            guest's own columns stay the guest's, except for a canvas
+ *            with guest_bg: it draws into the guest's columns alone, and
+ *            only on pixels that show the guest's background (the
+ *            resident pool's objects, which the guest's OAM does not
+ *            hold: native_wide.h)
  *   check    the list's sprites that the builder put in the guest's
  *            columns, matched against the shown frame's OAM: evidence that
  *            the list and its world X are the ones the guest drew
@@ -60,11 +64,17 @@ typedef struct {
     int room_x0, room_x1; /* picture columns that show the room */
     int top;              /* first playfield line */
     int width;            /* picture columns */
+    /* NULL: draw in the margins. Otherwise 256x240, per guest pixel: 0 the
+     * guest shows a sprite there (not drawn over), 1 it shows transparent
+     * background, 2 opaque background; the canvas then draws in the
+     * guest's columns alone. */
+    const uint8_t *guest_bg;
 } NwActorCanvas;
 
 /* Draw the list into index (width x 240 colour indices, color | emphasis << 6)
- * outside the guest's columns; bg_opaque (same size) marks opaque background.
- * Returns the sprite pixels drawn. */
+ * outside the guest's columns (or inside them, c->guest_bg); bg_opaque (same
+ * size) marks the margins' opaque background. Returns the sprite pixels
+ * drawn. */
 long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, uint16_t *index,
                     const uint8_t *bg_opaque);
 

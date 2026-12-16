@@ -36,11 +36,20 @@
  *   full      harness (--wide-residents-full A:B): in frames A to B the pool's
  *             slot chooser sees no free slot, so a resident on the page
  *             defers; the machine is not written
+ *   picture   after each frame, the builder's sprites ($80BE's lists,
+ *             native_wide_actors.h) of each resident's own bytes, made in an
+ *             image of the RAM where it is the only live object: a deferred
+ *             resident is drawn without a slot. An object handed off at the
+ *             edge in this frame is listed too: the OAM of the next picture
+ *             was built before the handoff. The next picture draws them in
+ *             the margins and over the guest's background (native_wide.h)
  *
  * The handoff writes object slots: it changes the run (RAM hash) from the
  * first handoff on. Without --wide-residents nothing here runs.
  */
 #pragma once
+#include "native/native_wide_actors.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -67,9 +76,9 @@ bool nw_residents_arg(NwResidentsOptions *o, int argc, char **argv, int *i);
 bool nw_residents_open(const NwResidentsOptions *o);
 bool nw_residents_on(void);
 /* After frame `frame` ran and was composed: step, hand off, trigger. Fills
- * draw_ram with the machine's RAM plus the residents in free slots (what the
- * margins draw from for the next frame). */
-void nw_residents_frame(long frame, const NwResidentsEdge *edge, uint8_t draw_ram[0x800]);
+ * shown (up to cap, front first) with the sprites the next picture draws for
+ * the residents and returns their count. */
+int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap);
 void nw_residents_close(void);
 
 #ifdef __cplusplus

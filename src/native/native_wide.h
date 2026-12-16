@@ -26,6 +26,13 @@
  *              columns. With NwFrame.actors (the spike's offline render) the
  *              live objects the game keeps are drawn in the margins at their
  *              world X (native_wide_actors.h)
+ *   residents  with NwFrame.residents (the resident pool spike,
+ *              native_wide_residents.h) the sprites of objects the machine's
+ *              OAM does not show are drawn too: behind the live objects in
+ *              the margins, and in the guest's columns on the pixels where
+ *              the guest shows its background (behind-background sprites:
+ *              where that background is transparent). The guest's own
+ *              sprites and the machine frame are never changed
  */
 #pragma once
 #include "native/native_render.h"
@@ -51,6 +58,8 @@ typedef struct {
     const NwGame *actors; /* the RAM the shown OAM was built from (the frame before); NULL: no actors */
     bool hud_records;     /* argb draws the HUD's sprite records whatever Scrooge's Y (the sprite compositor) */
     bool hud_guest;       /* the HUD stays with the guest frame (--wide-hud off) */
+    const NwActorSprite *residents; /* sprites the shown OAM does not hold, front first; NULL: none */
+    int resident_count;
 } NwFrame;
 
 typedef struct {
@@ -67,6 +76,7 @@ typedef struct {
     int edits_drawn;                  /* edited 16x16 quadrants drawn from the model */
     long actor_pixels;                /* sprite pixels drawn in the margins */
     int actor_checked, actor_matched; /* the guest's sprites in the list, and those its OAM holds */
+    long resident_pixels;             /* residents' pixels drawn in the guest's columns */
     NwHudResult hud;                  /* where the HUD went */
 } NwResult;
 

@@ -97,10 +97,19 @@ static uint16_t pattern(const NwActorCanvas *c, const NwActorSprite *s, int row,
     return (uint16_t)(((c->ctrl & NV_CTRL_SPRITE_1000) ? 0x1000 : 0) + s->tile * 16 + r);
 }
 
-static bool margin_column(const NwActorCanvas *c, int px)
+/* What lies under picture pixel (px, y) where the canvas draws: -1 nothing
+ * is drawn there, 0 transparent background, 1 opaque background. */
+static int under(const NwActorCanvas *c, const uint8_t *bg_opaque, int px, int y)
 {
-    bool in_guest = px >= c->guest_x && px < c->guest_x + NV_WIDTH;
-    return !in_guest && px >= c->room_x0 && px < c->room_x1 && px >= 0 && px < c->width;
+    if (px < 0 || px >= c->width || px < c->room_x0 || px >= c->room_x1) {
+        return -1;
+    }
+    int gx = px - c->guest_x;
+    bool in_guest = gx >= 0 && gx < NV_WIDTH;
+    if (!c->guest_bg) {
+        return in_guest ? -1 : bg_opaque[(size_t)y * c->width + px];
+    }
+    return in_guest ? c->guest_bg[y * NV_WIDTH + gx] - 1 : -1;
 }
 
 long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, uint16_t *index, const uint8_t *bg_opaque)
@@ -124,8 +133,8 @@ long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, ui
             uint16_t p = pattern(c, s, row, h);
             uint8_t lo = c->video->chr[p & 0x1FFF], hi = c->video->chr[(p + 8) & 0x1FFF];
             for (int col = 0; col < 8; col++) {
-                int px = s->x - c->world_x + col;
-                if (!margin_column(c, px)) {
+                int px = s->x - c->world_x + col, bg = under(c, bg_opaque, px, y);
+                if (bg < 0) {
                     continue;
                 }
                 int bit = (s->attr & ATTR_FLIP_H) ? col : 7 - col;
@@ -135,7 +144,7 @@ long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, ui
                     continue;
                 }
                 taken[at] = 1;
-                if ((s->attr & ATTR_BEHIND) && bg_opaque[at]) {
+                if ((s->attr & ATTR_BEHIND) && bg) {
                     continue;
                 }
                 index[at] = (uint16_t)((c->video->palette[16 + (s->attr & 3) * 4 + v] & grey) | emphasis);

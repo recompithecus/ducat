@@ -3,7 +3,8 @@
  * Hor+ picture's right edge (native/native_wide_residents.h). The residents
  * run the game's own routines in isolated calls (native_runtime.h); the pool
  * writes the machine only at a handoff and when it removes a second spawn of
- * a record it handed off. Owns no setting.
+ * a record it handed off; the picture gets its residents' sprites from their
+ * own bytes, never through a slot. Owns no setting.
  *
  *   --wide-residents KIND           hex object kind the pool takes (02: walker)
  *   --wide-residents-shadow RECORD  canary: shadow the record's live slot
@@ -22,6 +23,8 @@
  *       <frame> demote rec= slot= dx=  (the game removed it off its page: back
  *                                       to the pool)
  *       <frame> lost rec= slot= kind=  (removed on its page: beaten or taken)
+ *       <frame> show rec= why=pool|deferred|handed dx= sprites=
+ *               (what the next picture draws of it: native_wide.h)
  *       <frame> shadow rec= slot= mode=real|margin diff=<field:shadow/game,...>
  *       <frame> violation what=two-slots|pool-and-slot|steal rec= ...
  *       <frame> miss rec= kind= free= handed=   (the spawner passed a record
@@ -78,6 +81,7 @@ typedef struct {
     int record;
     uint8_t b[FIELDS];
     long born;
+    bool deferred; /* on the page this frame, no free slot */
 } Resident;
 
 typedef struct {
@@ -85,6 +89,8 @@ typedef struct {
     int record, slot;
     bool lost;
     uint8_t last[FIELDS]; /* the slot at the end of the frame before */
+    long at;              /* frame of the handoff */
+    bool edge;            /* an edge handoff (the game did not spawn it) */
 } Handed;
 
 typedef struct {
@@ -104,7 +110,8 @@ static struct {
     Handed handed[POOL];
     Shadow shadow;
     long spawns, borrowed, steps, handoffs_edge, handoffs_spawner, defers, releases, duplicates, passes;
-    long coll_patched, coll_steps, guest_sprites, undrawn, failed_calls;
+    long coll_patched, coll_steps, guest_sprites, failed_calls;
+    long shown, shown_deferred, shown_handed, shown_empty;
     long violations, misses, misses_full, full_frames, demotes, kills;
     bool coll_detail;
     long coll_held;
@@ -449,7 +456,7 @@ static bool hand(long frame, Resident *r, int slot, const char *how, int dx)
     put_slot(slot, r->b);
     for (int i = 0; i < POOL; i++) {
         if (!s.handed[i].used) {
-            s.handed[i] = (Handed){ true, r->record, slot, false, { 0 } };
+            s.handed[i] = (Handed){ true, r->record, slot, false, { 0 }, frame, !strcmp(how, "edge") };
             memcpy(s.handed[i].last, r->b, FIELDS);
             break;
         }
@@ -459,10 +466,11 @@ static bool hand(long frame, Resident *r, int slot, const char *how, int dx)
     return true;
 }
 
-static int guest_sprites(const uint8_t b[FIELDS], int cam)
+/* The builder's sprites of slot bytes b at their world X: an image of the
+ * machine's RAM with b as its only live object, so no free slot is needed. */
+static int sprites_of(const uint8_t b[FIELDS], NwActorSprite *out, int cap)
 {
     static uint8_t img[0x800];
-    static NwActorSprite list[SPRITES_CAP];
     NwGame g = game();
     memcpy(img, g.ram, sizeof img);
     for (int i = 0; i < SLOTS; i++) {
@@ -472,7 +480,13 @@ static int guest_sprites(const uint8_t b[FIELDS], int cam)
         img[0x600 + 16 * i + 1] = b[i];
     }
     g.ram = img;
-    int n = nw_actors_build(&g, list, SPRITES_CAP), in = 0;
+    return nw_actors_build(&g, out, cap);
+}
+
+static int guest_sprites(const uint8_t b[FIELDS], int cam)
+{
+    static NwActorSprite list[SPRITES_CAP];
+    int n = sprites_of(b, list, SPRITES_CAP), in = 0;
     for (int k = 0; k < n; k++) {
         in += list[k].x + 8 > cam && list[k].x < cam + 256;
     }
@@ -489,6 +503,7 @@ static void step_pool(long frame, const NwResidentsEdge *e)
             continue;
         }
         int coll = 0, fx = 0, slot = free_slot(ram);
+        r->deferred = false;
         if (!e->wide) {
             say(frame, "release rec=%d why=\"not wide\"", r->record);
             s.releases++;
@@ -525,6 +540,7 @@ static void step_pool(long frame, const NwResidentsEdge *e)
                 s.handoffs_edge += hand(frame, r, to, "edge", dx);
             } else {
                 s.defers++;
+                r->deferred = true;
                 say(frame, "defer rec=%d dx=%d why=\"no free slot\" free=%d full=%d", r->record, dx, count_free(ram),
                     s.full);
             }
@@ -547,7 +563,7 @@ static void demote(long frame, Handed *h)
     int dx = world_x(h->last) - camera(ram);
     for (int i = 0; i < POOL; i++) {
         if (!s.pool[i].used) {
-            s.pool[i] = (Resident){ true, h->record, { 0 }, frame };
+            s.pool[i] = (Resident){ true, h->record, { 0 }, frame, false };
             memcpy(s.pool[i].b, h->last, FIELDS);
             say(frame, "demote rec=%d slot=%d dx=%d why=\"removed off the page\"", h->record, h->slot, dx);
             s.demotes++;
@@ -747,30 +763,47 @@ static void step_shadow(long frame)
     compare(frame, "margin", sh->margin, game_b, true, &sh->margin_equal);
 }
 
-/* ---- the frame ---- */
+/* ---- the picture ---- */
 
-static void draw_image(uint8_t draw_ram[0x800])
+static int show(long frame, const char *why, int record, const uint8_t b[FIELDS], NwActorSprite *out, int cap)
 {
-    memcpy(draw_ram, native_cpu_ram(), 0x800);
-    for (int i = 0; i < POOL; i++) {
-        if (!s.pool[i].used) {
-            continue;
-        }
-        int slot = free_slot(draw_ram);
-        if (!slot) {
-            s.undrawn++;
-            continue;
-        }
-        for (int k = 0; k < FIELDS; k++) {
-            draw_ram[0x600 + 16 * k + slot] = s.pool[i].b[k];
-        }
-    }
+    int n = sprites_of(b, out, cap);
+    say(frame, "show rec=%d why=%s dx=%d sprites=%d", record, why, world_x(b) - camera(native_cpu_ram()), n);
+    s.shown++;
+    s.shown_empty += n == 0;
+    return n;
 }
 
-void nw_residents_frame(long frame, const NwResidentsEdge *edge, uint8_t draw_ram[0x800])
+/* The pool's residents, and each object handed off at the edge this frame
+ * (the OAM the next picture shows was built before the handoff). */
+static int shown_sprites(long frame, NwActorSprite *out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i < POOL; i++) {
+        const Resident *r = &s.pool[i];
+        if (r->used) {
+            int k = show(frame, r->deferred ? "deferred" : "pool", r->record, r->b, out + n, cap - n);
+            s.shown_deferred += r->deferred && k > 0;
+            n += k;
+        }
+    }
+    for (int i = 0; i < POOL; i++) {
+        const Handed *h = &s.handed[i];
+        if (h->used && h->edge && h->at == frame) {
+            int k = show(frame, "handed", h->record, h->last, out + n, cap - n);
+            s.shown_handed += k > 0;
+            n += k;
+        }
+    }
+    return n;
+}
+
+/* ---- the frame ---- */
+
+int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap)
 {
     if (!s.on) {
-        return;
+        return 0;
     }
     s.full = frame >= s.full_first && frame <= s.full_last;
     s.full_frames += s.full;
@@ -780,7 +813,7 @@ void nw_residents_frame(long frame, const NwResidentsEdge *edge, uint8_t draw_ra
     step_pool(frame, edge);
     trigger(frame, edge);
     audit_owners(frame, native_cpu_ram());
-    draw_image(draw_ram);
+    return shown_sprites(frame, shown, cap);
 }
 
 static void top(const char *what, const uint32_t *counts)
@@ -808,10 +841,11 @@ void nw_residents_close(void)
         return;
     }
     printf("wide residents: spawns=%ld borrowed=%ld steps=%ld handoffs=%ld+%ld defers=%ld releases=%ld "
-           "duplicates=%ld passes=%ld coll_steps=%ld coll_cells=%ld coll_held=%ld guest_sprites=%ld undrawn=%ld "
-           "failed=%ld\n",
+           "duplicates=%ld passes=%ld coll_steps=%ld coll_cells=%ld coll_held=%ld guest_sprites=%ld failed=%ld\n",
            s.spawns, s.borrowed, s.steps, s.handoffs_edge, s.handoffs_spawner, s.defers, s.releases, s.duplicates,
-           s.passes, s.coll_steps, s.coll_patched, s.coll_held, s.guest_sprites, s.undrawn, s.failed_calls);
+           s.passes, s.coll_steps, s.coll_patched, s.coll_held, s.guest_sprites, s.failed_calls);
+    printf("wide residents: shown=%ld shown_deferred=%ld shown_handed=%ld shown_empty=%ld\n", s.shown, s.shown_deferred,
+           s.shown_handed, s.shown_empty);
     printf("wide residents: audit violations=%ld misses=%ld misses_full=%ld full_frames=%ld demotes=%ld lost=%ld\n",
            s.violations, s.misses, s.misses_full, s.full_frames, s.demotes, s.kills);
     if (s.shadow_record >= 0) {

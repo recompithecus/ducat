@@ -364,9 +364,8 @@ int main(int argc, char **argv)
             return 2;
         }
         if (nw_residents_on()) {
-            static uint8_t draw[0x800];
-            nw_residents_frame(frame, &wide.edge, draw);
-            nw_dump_set_before(draw);
+            static NwActorSprite shown[NW_ACTOR_SPRITES_MAX];
+            nw_dump_set_residents(shown, nw_residents_frame(frame, &wide.edge, shown, NW_ACTOR_SPRITES_MAX));
         }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {

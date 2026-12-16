@@ -38,9 +38,9 @@ bool nw_dump_open(NwDump *dump);
 /* After the frame ran: compose and write what was asked for. */
 bool nw_dump_frame(NwDump *dump, long frame);
 void nw_dump_close(NwDump *dump);
-/* The RAM the next frame's margins draw the actors from, in place of the
- * machine's after this frame (the resident pool's image). */
-void nw_dump_set_before(const uint8_t ram[0x800]);
+/* The resident pool's sprites the next frame's picture draws with the
+ * actors (native_wide.h, NwFrame.residents). */
+void nw_dump_set_residents(const NwActorSprite *list, int n);
 
 #ifdef __cplusplus
 }
