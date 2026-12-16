@@ -120,13 +120,35 @@ static struct {
         .last_land = -1,
         .last_row = -1 };
 
-/* "02" or "02,05,0E": hex kinds below NW_RESIDENT_KINDS. */
+/* The kinds the survey proved (docs/WIDESCREEN.md "Resident kinds"): the
+ * walker, the hidden item, the ledge walker, the door and the talker. Every
+ * other kind stays native: a handler that writes outside its slot, makes
+ * child slots, reads other slots or Scrooge's distance, steps unlike the
+ * game, or was never seen live on the five full routes. */
+static const uint8_t PROVEN[] = { 0x02, 0x14, 0x1E, 0x2F, 0x35 };
+
+static bool proven(long kind)
+{
+    for (size_t i = 0; i < sizeof PROVEN; i++) {
+        if (PROVEN[i] == kind) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* "02" or "02,14,35": hex kinds, each one of PROVEN. */
 static bool parse_kinds(NwResidentsOptions *o, const char *v)
 {
     char *end;
     for (;;) {
         long kind = strtol(v, &end, 16);
         if (end == v || kind < 0 || kind >= NW_RESIDENT_KINDS) {
+            return false;
+        }
+        if (!proven(kind)) {
+            fprintf(stderr, "--wide-residents: kind %02lX stays native (docs/WIDESCREEN.md \"Resident kinds\")\n",
+                    kind);
             return false;
         }
         o->kinds[kind] = true;
