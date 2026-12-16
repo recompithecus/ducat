@@ -880,6 +880,15 @@ option sets, and the HUD mode changes no RAM with actors on. In the window, Wide
 Original without actors equal fb59284, actors on with each HUD mode is deterministic, F8/F9 carries
 `DTNWIDE1` and `DTNWOBJ1`, and no sprite is drawn by both the band fill and the margins.
 
+## Band sprites in the margins (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: band sprites in the margins". Measured
+first on cb4e116: with Widescreen actors and Compact, objects in the margins lost their sprites above
+line 48 on 1,679 pictures of `full_transylvania` at 1920x1080 and on 23 and 18 pictures of
+`full_himalayas` at 1920x1080 and 2688x1216 (up to 954,609 pixels on one route). The fix draws them; RAM hashes and objects logs are unchanged on the five full routes at
+1920x1080 and 2688x1216, Original's pictures are identical offline and in the window, Widescreen off
+is identical in the window, and no pixel is drawn twice.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

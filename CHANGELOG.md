@@ -72,6 +72,10 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   lives after a death and both boxes when a land starts, counted in frames of play. Pause shows the
   game's own pause screen as Original does; boss fights, deaths and transitions keep the NES picture
   with its HUD in both. `ducktales_native --wide-hud compact|hidden` renders them offline.
+- Compact and Hidden HUD with Widescreen actors draw the whole of an object in the margins: the
+  sprites the game leaves out of its HUD band (above line 48) are drawn for objects in the margins,
+  off the camera's page and parked, so such an object no longer loses its top half there or at the
+  guest's edge (docs/WIDESCREEN.md "HUD modes"). Original is unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

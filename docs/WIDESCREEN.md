@@ -1448,9 +1448,27 @@ and the clock cover at most 7.5 % of the picture on the ladder (640x480), 0 % in
 
 **In front.** The band's gameplay pixels stay in front of the plates: the guest's pixels the fill
 keeps (Scrooge, objects whose `$0600` bit 4 lets them into the band) and the band sprites it
-redraws. **Split sprite.** Sprite 0, the split sprite, reaches under the split onto line 47: the
+redraws, in the guest's columns and in the margins. **Split sprite.** Sprite 0, the split sprite, reaches under the split onto line 47: the
 fill now takes its pixels there for the HUD's and draws the world (before, an 8-pixel dark dash
 stayed at its place in the band; this changes `--wide-band-fill` too).
+
+**Band sprites in the margins** (with Widescreen actors). The band fill redraws the band sprites of
+the objects on the camera's page in the guest's columns. With actors the margins show objects too,
+so a filled band also draws, from the same RAM and with the same rules (only on pixels that show
+background, behind-background sprites under opaque background, never over a sprite another pass drew
+there, in front of the plates on the band's lines):
+
+- in the margins, the sprites the builder deletes in the band of every live object, on the page or
+  off it, and of every parked object (`nw_objects_parked_band`), in the builder's order with the
+  object's other sprites (`nw_actors_build_all`, a `cut` mark per sprite), and every margin sprite
+  on the band's lines (above the playfield's first line);
+- in the guest's columns, over the band's background (the fill's own map, which now marks the
+  pixels its band sprites took), the deleted sprites of the objects off the camera's page and of the
+  parked objects, and the crossing sprites on the band's lines.
+
+So an object in the margins shows whole above line 48, and an object that leaves the guest's columns
+high up is no longer cut at the guest's edge. Original draws none of this (its band is the HUD), and
+`--wide-band-sprites off` turns it off with the band fill's own sprites.
 
 **Hidden's reveals** (`native_wide_reveal.h`, stepped once after every machine frame from the RAM,
 so they follow the run's frames, not the wall clock or which frames the window showed):
@@ -1568,9 +1586,48 @@ camera's page over the guest's columns, and the band fill's sprites. Not Windows
 
 Observed, not changed: with actors on, `full_african_mines` stops matching the game at frame 7000
 (the land after Transylvania never starts; 403c1ac does the same), so the Mines get no actors
-coverage from that route. The band fill lists only objects on the camera's page, and the margin
-passes leave out every sprite the game deletes above line 48; so in Compact and Hidden an object in
-the margins does not show above line 48 (inferred from the code; not measured).
+coverage from that route. The band fill listed only objects on the camera's page, and the margin
+passes left out every sprite the game deletes above line 48, so in Compact and Hidden an object in
+the margins did not show above line 48. Measured and fixed in "Results: band sprites in the
+margins".
+
+## Results: band sprites in the margins (2026-12-16, unzen, ROMLESS builds on Linux)
+
+Base cb4e116, fix 710868a ("Band sprites in the margins" under "HUD modes"). unzen had no owner
+session (no `korri-game-*` unit, no Jellyfin transcode) at any start; aka had CPU pressure some
+avg10 20-29 from other users' builds, so the runs went to unzen. GCC Release; offline renders in
+low-weight units, the window player in Xvfb (software rendering) with the frame harness's test
+hooks. A probe in the base build (outside the repository) draws into a scratch buffer, without
+changing the picture, the band sprites no pass drew: (4) every live object's deleted sprites in the
+margins, (5) margin sprites on the band's lines, (6) in the guest's columns the off-page objects'
+deleted sprites and the crossing sprites on the band's lines. The fix's draw counter marks the
+pixels of deleted sprites per pass. Not Windows evidence. Proof:
+`proof/2026-12-16-margin-band-sprites/` in the main checkout (ignored).
+
+Measured on the base (Widescreen actors on, Compact, `--lag faithful`, one window per run):
+
+| Run | Pictures with margin band sprites left out | Pixels left out: margins (4) / band lines (5) / guest's columns (6) | Object | Fix draws (deleted-sprite pixels: margins / guest's columns) |
+|---|---|---|---|---|
+| `full_transylvania` 1920x1080 | 1,679 (frames 4627-6999, 7 spans) | 554,744 / 0 / 2,910 | slot 15, kind `$11` | 554,744 / 2,910 |
+| `full_african_mines` 1920x1080 | 2,882 (frames 4627-8262) | 954,609 / 0 / 29,268 | slot 15, kind `$11` | 954,609 / 29,268 |
+| `full_himalayas` 1920x1080 | 23 (frames 1578-1600) | 5,414 / 0 / 0 | slot 15, kind `$1B` | 5,414 / 0 |
+| `full_himalayas` 2688x1216 | 18 (frames 1771-1788) | 3,910 / 0 / 0 | slot 12, kind `$1B` | 3,910 / 0 |
+| Himalayas 1300 + 600 frames, 2688x1216 | 10 | 827 / 0 / 112 | the goat leaving the guest's left edge | 827 / 112 |
+| `full_amazon`, `full_moon` (both shapes), `full_transylvania` and `full_african_mines` 2688x1216, Transylvania 2690 (both), Himalayas 1300 at 1920x1080 | 0 | 0 | | 0 |
+
+`full_african_mines` repeats Transylvania with actors on (it stops matching the game at frame 7000,
+above), so its count includes Transylvania's. No margin sprite fell on the band's lines (5) and no
+parked object had band sprites on these runs: the fix's new pixels equal the probe's exactly.
+
+| Check (fix against base) | Result |
+|---|---|
+| Unit tests | the eight wide tests ok; `wide_actors_test` adds the whole list (`nw_actors_build_all`) |
+| clang-format 23.1.5 | the 13 changed C files: no change |
+| RAM hash, objects log | five full routes x two shapes: base Compact = fix Compact = fix Hidden = fix without the counter = base and fix Original, 10 of 10; band states x two shapes, 4 of 4 |
+| Original, offline | the picture's md5 on every frame equal, five routes x two shapes and the band states, 14 of 14 |
+| Compact pictures that change | only where the probe counted: 10 of 599 from Himalayas 1300 at 2688x1216, 0 of 599 in the three other band runs |
+| Double draw | no pixel drawn by two passes for the same sprite, and no pass draws over a pixel another pass drew, in every fix run (offline and window); 94 sprites of `full_transylvania` 1920x1080 are now split at the guest's edge between the margins and the band fill (0 pixels in common) |
+| Window, 7 cases (Himalayas 1300 at both shapes, Transylvania 2690, Amazon 1600 and Himalayas 2500 at 2688x1216, Transylvania 2500 and the Moon 4000 at 1920x1080), 240 frames each from a state with the route's input | Widescreen off (actors on and Compact in the file), Original with actors and Original without actors: fix = base in pixels and RAM on every frame, 21 of 21; Compact and Hidden: RAM and objects log = base's and = Original's, 7 of 7; Compact pixels differ only on frames 360-369 of Himalayas 1300 at 2688x1216 (50 to 5,625 pixels, the goat) |
 
 ## Not built (follow-ups)
 
