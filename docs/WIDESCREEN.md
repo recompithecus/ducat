@@ -488,8 +488,15 @@ frame, for the first `--wide-window`:
   animation advances. The copy's `$0580` gets the level data's collision (`nw_world_collision`)
   for the resident's page and the neighbour its probes reach, except for each 32x32 block the game
   holds there (the tile edit model's slot bound to that page's screen): those keep the game's bytes
-  and its edits. The copy is then dropped. The resident is drawn in the margins with the live
-  objects.
+  and its edits. The copy is then dropped.
+- **Picture.** After each frame the pool lists the builder's sprites of each resident's own 32
+  bytes, made in an image of the RAM where the resident is the only live object, so a resident
+  needs no free slot to be drawn. An object handed off at the edge in that frame is listed too: the
+  OAM the next picture shows was built before the handoff. The next picture draws the list behind
+  the live objects in the margins, and in the guest's columns on each pixel where the guest frame
+  shows its background (no sprite pixel there by the native renderer's source map, and the guest's
+  pixel equal to that render); a behind-background sprite only where that background is
+  transparent. The guest's own sprites, the machine frame and every hash stay as they are.
 - **Handoff.** When the spawner takes the record (the game's own spawn window reached it) the
   resident's bytes replace that slot's, or, when its X comes onto the camera's page first, it goes
   to the highest free slot (a deferral without one). From then on the game's code alone runs it.
@@ -504,8 +511,8 @@ frame, for the first `--wide-window`:
   neither free nor the record's (a steal), and each record the spawner passed with no slot holding
   it (a miss), with the free slots at that frame.
 - **Slot-full harness** (`--wide-residents-full A:B`): in frames A to B the pool's slot chooser sees
-  no free slot, so the deferral, the borrowed isolation slot and the undrawn resident run as with 15
-  live slots. The machine is not written.
+  no free slot, so the deferral and the borrowed isolation slot run as with 15 live slots. The
+  machine is not written.
 - **Shadow** (canary, `--wide-residents-shadow RECORD`): a copy of the record's live slot is
   stepped the same way next to the game, with the real camera and with the margin settings, and
   compared with the game's slot field by field after every frame. It writes nothing.
@@ -604,6 +611,38 @@ A removal off the page now demotes the object to the pool; a removal on the page
 Not shown: a real 15-slot pressure (the deferral used the harness window; the routes peak at 8 and
 12 live slots), a deferral while the spawner reaches the record, a beaten handed walker before the
 spawner passes it (the demotion versus the duplicate rule), the left edge, and the window.
+
+## Results: resident picture (2026-12-16, aka, ROMLESS headless build)
+
+The picture draws the residents from their own bytes and over the guest's background. Base:
+cb9d71d. aka had headroom and no owner session (CPU pressure 0.00 at the build and at each run's
+start). Proof: `proof/2026-12-16-hor-plus-resident-visible/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Without `--wide-residents` (default) | RAM hash, `--wide-log` and the 51 canvases (frames 1820-1870, 2688x1216) identical to cb9d71d on `cut1705`; RAM hash and `--wide-log` identical on `full_amazon` (9,600 frames) |
+| `--wide-residents-audit on` alone | RAM hash and `--wide-log` identical to cb9d71d on `cut1705`, RAM hash on `full_amazon` |
+| Machine with the pool | RAM hash and RAM dump identical to cb9d71d with `--wide-residents 02` on `cut1705` (both shapes), with the slot-full harness, and on `full_amazon` with and without its harness window; resident event log identical but for the new `show` lines; the guests' own pictures (`-native.png`, 12 frames) identical |
+| Owners | record 148 in the pool 511 frames and in one slot 256 frames (1633-2399), never two owners (RAM dump); audit 0 violations, 0 misses, 0 steals; every handoff slot free the frame before |
+| Edge handoff at 2688x1216 | walker pixels in the picture per frame, 1834-1838: cb9d71d 296, 277, 254, 225, 451 (guest columns 0 until 1838); now 439, 450, 452, 447, 451. Pixels drawn in the guest's columns from 1827 (5) to 1837 (222); from 1838 the guest's own OAM draws it (251) |
+| Edge handoff at 1920x1080 | the same 19 frames later: 1853-1857 cb9d71d 296, 277, 254, 225, 451; now 439, 450, 452, 447, 451 |
+| Guest pixels changed | only on frames with a listed resident, and at most the resident pixels drawn there (`over=`): 222 of 282 at frame 1837; 0 elsewhere |
+| Slot-full harness (1830-1860) | cb9d71d draws nothing of the walker in frames 1831-1861; now it is drawn on every frame (384-466 pixels), 18 of them deferred on the guest's page |
+| Determinism | two runs: RAM hash, RAM dump, `--wide-log`, resident log and canvases identical |
+
+What it shows and does not show:
+
+- **Continuity.** The walker is drawn whole on every frame from its activation through the edge
+  handoff, and through a deferral with no free slot. A deferred walker is drawn but not in the
+  game: it touches nothing and Scrooge cannot touch it.
+- **Exit cut (not changed).** After a handoff the walker is a game object, and when its X walks off
+  the guest's page the game's builder stops drawing it while its sprites still reach into the
+  guest's columns (frames 1855-1861 at 2688x1216: 0 guest pixels, 256 at 1855 in the harness run
+  where it is still a resident). Removing that cut means drawing a live slot the guest's OAM left
+  out: not done here.
+- **Not shown.** A resident over a guest sprite (none overlapped in these frames; the unit test
+  covers the rule), behind-background residents on a real route, the left edge, and the window
+  (the window draws no actors).
 
 ## Not built (follow-ups)
 

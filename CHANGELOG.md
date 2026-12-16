@@ -35,6 +35,9 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   A walker that reaches the guest's page first goes to a free slot, or waits without one; the game
   removing it off the page hands it back to the pool. `--wide-residents-audit on` checks slot
   owners, steals and missed spawns; `--wide-residents-full A:B` is a slot-full harness.
+  The picture draws each resident from its own bytes, so a walker waiting for a slot stays
+  visible, and over the guest's background where it reaches into the guest's columns before the
+  game draws it; the guest's own sprites and the machine are unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

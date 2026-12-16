@@ -760,6 +760,18 @@ the first experiment. Unit tests `wide_world_test`, `wide_actors_test`, `wide_ed
 `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native` only, option off by
 default.
 
+## Widescreen resident picture (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident picture". Without the option
+the RAM hash, `--wide-log` and the canvases equal cb9d71d's on `cut1705` (2,400 frames), and the RAM
+hash and `--wide-log` on `full_amazon` (9,600). With `--wide-residents 02` the RAM hash and RAM dump
+equal cb9d71d's on both routes, with and without the slot-full harness: the change is in the picture
+alone. The walker is drawn on every frame through the edge handoff (1834-1838: 439-452 pixels, 225-296
+before) and through 18 deferred frames with no free slot (none drawn before). 0 audit violations and
+0 misses; one owner of record 148 on every frame (RAM dump). Unit tests `wide_world_test`,
+`wide_actors_test` (with the guest-background rule), `wide_edits_test`, `wide_plan_test`,
+`wide_hud_test`: ok. No route check ran: `ducktales_native` only, option off by default.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
