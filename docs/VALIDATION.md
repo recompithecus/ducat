@@ -829,6 +829,14 @@ the candidate equals ebc84de on every field and frame of 13 of 13 routes, with `
 too, and `--decomp check` passes 13 of 13 (`FrameLoop_AfterSpawn` compared on 55,931 calls). Pool
 cost about 22 us per step (max 73 us), the post-frame picture build about 1.5-1.8 ms per frame.
 
+## HUD band coverage (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD band coverage". An offline measure
+(`ducktales_native --wide-band-log`, not in the player) on the five full routes at 1920x1080 and
+2688x1216: RAM hashes and `--wide-log` identical with and without it (5 of 5). The band under the
+HUD (lines 0-46) holds the same screen's level data on 100 % of wide frames; the game's nametable 1
+equals the decode on 99.96 % of 1,590,564 tiles. No wide frame has a black margin column.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

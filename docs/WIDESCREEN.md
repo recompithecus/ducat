@@ -32,6 +32,7 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_residents.[ch]` | Resident pool: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline with `--wide-residents`, in the window with Widescreen actors), at its `config/game.toml` site in the frame loop ("Pool site"), and its save-state section |
 | `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the edges of the picture the window shows after every machine frame, for the pool's next step, and the lists the picture draws |
 | `src/native/native_wide_sections.[ch]` | The Hor+ sections after a save state's machine: the tile edit model, then the resident pool |
+| `src/native/native_wide_band.[ch]`, `tools/hud_band_coverage.py` | HUD band coverage: a measure of what the level data holds under the HUD and in the margins, and HUD-less media (offline only, `ducktales_native --wide-band-log`, `--wide-band-out`) |
 | `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
 | `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
 
@@ -1021,6 +1022,74 @@ native runtime the C never runs at `$DBE4`; `c=0` everywhere; the cycle host has
 `tests/quick_verify.py` against golden files (none on Linux), a death or a land change with
 residents in the window, real 15-slot pressure, `ducktales_native --load-state` with the section,
 the 8:7 pixel aspect with actors, the African Mines' own records.
+
+## HUD band coverage (measure, offline)
+
+A measure for one question: if the HUD were removed, what would the band show? It is not a picture
+mode. `ducktales_native --wide-band-log FILE` writes one line per frame and window size;
+`--wide-band-out DIR` with `--wide-frames` writes a HUD-less picture beside the current one.
+`tools/hud_band_coverage.py` sums the logs by land and by kind of frame. The player does not link it.
+
+- **Rows.** No camera Y exists. A map row is one 240-line screen, and the playfield below the split
+  shows nametable line L on screen line L (RENDERING.md). So world Y = row x 240 + screen line, and a
+  row scroll (`$C976`) moves the picture by one whole screen. The HUD hides lines 0 to the split of
+  the same screen; the ROM holds those lines for every screen (8 block rows, the last a half).
+- **Mapping.** For each frame the measure takes the world Y of the guest's line 0 from the candidates
+  the frame allows: row x 240 without a vertical scroll, the nametable line of the playfield's first
+  line during a row scroll (rows `$F1` - 2 to + 1), and a boss arena screen from `$CF73` (LEVELS.md's
+  map 5). It decodes each candidate (`nw_world_page`) and compares it with the guest's own background
+  on the playfield lines. The best candidate counts as verified when at least 30,720 pixels were
+  compared, under 2 % differ and under 5 % have no decode.
+- **Classes.** A band pixel holds level data of the same row, of an adjacent row, or none: above the
+  top of the map, a sealed or empty map cell (`$FF`), outside the bounds the picture uses (wide frames:
+  the picture's own; others: the row's run of screens around the camera's page), or no verified data.
+- **Checks.** On odd pages the game draws the top six tile rows into nametable 1 (the HUD guard
+  `$C855` covers only nametable 0), so the measure compares them with the decode.
+- **Media.** `hudless` draws the band and the split line from the level data, black where there is
+  none, and keeps the guest's gameplay sprites (pattern table `$0000`, sprite 0 left out). It keeps the
+  current picture's margins. For a frame that is not wide today, `hudless-data` also fills the
+  margins from the level data.
+
+## Results: HUD band coverage (2026-12-16, aka, ROMLESS headless build on Linux)
+
+Five full routes at 1920x1080 and 2688x1216. `full_african_mines` repeats `full_transylvania` for
+frames 0-6999 (identical RAM hashes: without the key the Mines send Scrooge to Transylvania), so its
+frames before 7000 are counted once. No route reaches the African Mines. Gameplay frames: a land
+(`$F6` < 5, or 5 during the boss pan below) with the HUD split on (`$EA`). Counts are per shape and
+the same at both shapes unless shown.
+
+| Check | Result |
+|---|---|
+| RAM hash and `--wide-log` with and without `--wide-band-log` | identical, 5 of 5 routes; RAM hashes equal deda354's |
+| Split (the playfield's first line) | line 47 in 23,001 of 23,504 gameplay frames, 46 in 293, 49 in 18; no split in 184 (land starts; Moon frames 3039-3060); other lines in 8 transition frames. The HUD covers lines 0-46 and the first columns of line 47 |
+| Wide frames: mapping row x 240 | verified on 20,414 of 20,414 |
+| Game's nametable 1, tile rows 0-5, against the decode | 1,589,984 of 1,590,564 tiles equal (99.96 %) |
+| Row scroll frames | 244 (Transylvania rows 6 to 5 and 5 to 4, Moon rows 4 to 3 and 3 to 2, all at odd pages); mapping verified on 233; the playfield then shows the screens' top lines, equal to the decode |
+| Boss fight frames (Transylvania, 2,521) | the land's own map row 3, page 5, equals the guest's background on every frame (0 of 49,152 pixels differ); camera at 1280 on every frame |
+
+| Kind (gameplay frames) | Frames | HUD band (guest columns and margins): same row / adjacent row / none | Margin columns today: data / black |
+|---|---|---|---|
+| Wide | 20,414 | 100 % / 0 / 0 | 100 % / 0 |
+| Boss fight | 2,521 | 100 % / 0 / 0 (margins: the room's other pages, which the locked camera never shows) | 0 / 100 % |
+| Row scroll | 244 | 84.6 % / 10.9 % / 4.5 % (none: 11 frames with no verified mapping) | 0 / 100 % |
+| Boss pan (`$F6` = 5, camera moved 1397 to 1280) | 118 | none verified (the measure decodes only lands) | 0 / 100 % |
+| No split, blanked, first frame after a scroll or respawn, other | 207 | no band, or 100 % same row on 12 blanked and post-scroll frames | 0 / 100 % |
+
+Black margin columns of the current picture, of all gameplay margin columns: boss fight 10.7 %,
+row scroll 1.0 %, no split 0.8 %, boss pan 0.5 %, the rest under 0.1 %. No wide frame has a black
+margin column at either shape: no route enters a room narrower than the picture, and no wall clamp
+leaves fewer columns than the picture (8,054 wide frames at 1920x1080 and 8,613 at 2688x1216 slid
+against a room's edge, 0 black). The extra window rows (15 above and 15 below at 1920x1080) would
+find a screen in the map row above for 36 % of columns and below for 59 %.
+
+From the map grids (not reached by a route, inferred): 15 one-screen rooms (Amazon row 4 pages 5
+and 7; Transylvania rows 0-2 page 7 and row 7 page 1; Mines rows 3-4 page 7; Himalayas row 1 pages 5
+and 7, row 2 page 7, row 3 pages 1 and 7; Moon row 0 page 3) leave 224 black columns at 1920x1080
+and 281 at 2688x1216, and Amazon row 0 (two screens) leaves 25 at 2688x1216.
+
+Not verified: the African Mines, one-screen rooms and walls in reach by a route, the Amazon,
+Himalayas and Moon bosses, even pages' top lines on screen (the game never shows them: the HUD guard
+keeps them out of nametable 0 and row scrolls run only on odd pages), the Windows build.
 
 ## Not built (follow-ups)
 
