@@ -719,6 +719,14 @@ slid to the right bound. The RAM hash and the log without the HUD fields equal 6
 prove Widescreen off identical: its noise floor was 0 of 300 shots. No route check ran: the change
 reads the machine only.
 
+## Widescreen off in the window, by frame (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: window identity by frame". A state
+is loaded at a fixed window frame by a harness-only hook, and every frame is read back. In four
+lands (`full_amazon`, `full_transylvania`, `full_himalayas`, `full_moon`) at 1920x1080 and
+2688x1216, b182d27 against itself and 943a628 with Widescreen off against b182d27 were identical
+on 240 of 240 frames, in pixels and in the CPU RAM hash. No route check ran: no code changed.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

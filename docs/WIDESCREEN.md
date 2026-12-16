@@ -168,12 +168,40 @@ Window (Linux player in Xvfb, software rendering, state of frame 1900, composito
 | On at 2688x1216, guest at the left bound | left box at the picture's left edge, TOTAL and lives at the centre, TIME box at the right edge; 68e03e8 shows the whole HUD over the guest at the left |
 | On at 1920x1080 and 2688x1216 | 441 and 466 of 700 shown frames wide (68e03e8 at 2688x1216: 463) |
 | `config.ini` | `Widescreen` keeps its value in all runs |
-| Off at 1920x1080 against 68e03e8 | not proven by the run: the harness times F9 by the wall clock, and 68e03e8 against itself matched 0 of 300 shots (a stray strip above the picture in one run). Off returns before any changed code (`wide_picture` in `native_window.c`) |
+| Off at 1920x1080 against 68e03e8 | not proven by the run: the harness times F9 by the wall clock, and 68e03e8 against itself matched 0 of 300 shots (a stray strip above the picture in one run). Off returns before any changed code (`wide_picture` in `native_window.c`). Proven since by frame: "Results: window identity by frame" |
 
 Not verified: the Windows build, other lands and rows (the anchor table comes from the Amazon),
 a frame that keeps the HUD whole (none on this route; the unit test covers it), palette or tile
 mods over the HUD (a covered pixel comes from the native palette), a band object other than
 Scrooge with the compositor (the records go behind it), `--decomp replace`, and live resize.
+
+## Results: window identity by frame (2026-12-16, unzen, Linux player in Xvfb)
+
+The F9 runs above could not compare two runs: F9 came at a wall-clock time, so the window frame
+that `--present-out` names held a different machine frame in each run, and the "STATE LOADED"
+note stays for 2.5 s of wall clock. This run uses a test hook outside the repository (a harness
+patch of `native_window.c` under `DUCKTALES_PROOF_HOOKS`, applied the same way to both builds):
+it loads the state before window frame 151, the F9 path without the note, and writes the CPU RAM
+hash after every window frame. Each run shows 240 frames after the load, with no input, and reads
+back every frame. Control: b182d27 with 6115dbb (the mod core's Linux build). Candidate: 943a628.
+Window sized to the screen by `xdotool` during the title frames; [Game] DecompiledCode at its
+default (on).
+
+| State (route, frame) | Shape | Control against control | Candidate off against control | Candidate on against on |
+|---|---|---|---|---|
+| `full_amazon` 1900 | 1920x1080, 2688x1216 | 240 of 240 | 240 of 240 | 240 of 240 |
+| `full_transylvania` 2500 | 1920x1080, 2688x1216 | 240 of 240 | 240 of 240 | 240 of 240 |
+| `full_himalayas` 2500 | 1920x1080, 2688x1216 | 240 of 240 | 240 of 240 | 240 of 240 |
+| `full_moon` 4000 | 1920x1080, 2688x1216 | 240 of 240 | 240 of 240 | 240 of 240 |
+
+Each cell is both shapes: frames identical in decoded pixels and in the RAM hash. The candidate
+with Widescreen off also matched the control with the state's tile model section loaded (240 of
+240, three lands, both shapes). Widescreen on against the control: the RAM hash is identical on
+240 of 240 frames everywhere, and the pixels differ on 233 (Amazon; the other 7 are black) or 240
+of 240 frames, so the comparison sees a picture change.
+
+Not verified: the African Mines (no sampled frame of its routes reached it), frames before the
+load, input, scrolling and live resize in these runs, full screen, the Windows build.
 
 ## Tile edits
 
