@@ -815,6 +815,20 @@ control's byte for byte; a live resize session with actors on is deterministic; 
 RAM hashes. Unit tests ok. No route check ran: the pool runs only with the option or the setting,
 off by default.
 
+## Widescreen actors at a hook site (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: pool site". The pool runs at its
+`config/game.toml` site `$DBE4` (`ducktales.widescreen.actors`), once per step of play. Against
+ebc84de: no option, audit alone, Widescreen off and Widescreen on with actors off identical
+(offline 5 of 5 routes; window 10 of 10 cases and live resize, pixels and RAM, 240 of 240 frames);
+actors on deterministic offline and in the window, audit 0 violations, 0 duplicates, 0 misses;
+F8/F9 replays 100 of 100 frames with the `DTNWRES2` section (704 bytes). Actors on in the window
+equals ebc84de on every frame of 10 of 10 cases; offline Himalayas and Moon differ from frames 3341
+and 1819 for the reasons that section gives. Cycle runtime (ROM build on Linux, not golden files):
+the candidate equals ebc84de on every field and frame of 13 of 13 routes, with `--decomp replace`
+too, and `--decomp check` passes 13 of 13 (`FrameLoop_AfterSpawn` compared on 55,931 calls). Pool
+cost about 22 us per step (max 73 us), the post-frame picture build about 1.5-1.8 ms per frame.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

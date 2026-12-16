@@ -29,8 +29,8 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tools/wide_actors.py` | Read-only measure of the actors against the picture: activation, culling, slot pressure |
 | `src/native/native_wide_hud.[ch]` | The HUD band: the HUD placed by the picture's width with its groups docked, the gameplay over it kept with the guest frame |
 | `tests/wide_hud_test.c` | Unit test of the HUD plan, groups and layers on a made-up frame (no ROM) |
-| `src/native/native_wide_residents.[ch]` | Resident pool: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline with `--wide-residents`, in the window with Widescreen actors), and its save-state section |
-| `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the pool run on the edges of the picture the window shows, after every machine frame |
+| `src/native/native_wide_residents.[ch]` | Resident pool: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline with `--wide-residents`, in the window with Widescreen actors), at its `config/game.toml` site in the frame loop ("Pool site"), and its save-state section |
+| `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the edges of the picture the window shows after every machine frame, for the pool's next step, and the lists the picture draws |
 | `src/native/native_wide_sections.[ch]` | The Hor+ sections after a save state's machine: the tile edit model, then the resident pool |
 | `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
 | `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
@@ -483,7 +483,8 @@ runs without its option; the window runs the same pool behind Widescreen actors 
 actors"), which owns the setting and the save-state section.
 
 `ducktales_native --wide-actors on --wide-residents 02,14,1E,2F,35` (the kinds "Resident kinds"
-proves; one kind, `02`, is the first experiment) after each frame, for the first `--wide-window`:
+proves; one kind, `02`, is the first experiment) at its site in each step of play ("Pool site"),
+on the edges of the first `--wide-window`'s last picture:
 
 - **Trigger.** A land record of a taken kind that is outside the spawner's window on the side the
   camera moved, not consumed and held by no live slot. Right (`$4B` bit 0): index at or past `$4C`,
@@ -525,7 +526,7 @@ proves; one kind, `02`, is the first experiment) after each frame, for the first
   on its page (beaten, taken), a second spawn of its record is removed until the spawner passes the
   record (`$4C` past it). A spawn the builder would cull (more than `$40` past the page) is removed
   and the resident kept.
-- **Audit** (after every frame inside a land; `--wide-residents-audit on` runs it alone and writes
+- **Audit** (at every step inside a land; `--wide-residents-audit on` runs it alone and writes
   nothing): no record in two live slots or in the pool and a slot, no handoff into a slot that is
   neither free nor the record's (a steal), and each record the spawner passed at either end with no
   slot holding it (a miss), with the free slots at that frame.
@@ -534,7 +535,42 @@ proves; one kind, `02`, is the first experiment) after each frame, for the first
   machine is not written.
 - **Shadow** (canary, `--wide-residents-shadow RECORD`): a copy of the record's live slot is
   stepped the same way next to the game, with the real camera and with the margin settings, and
-  compared with the game's slot field by field after every frame. It writes nothing.
+  compared with the game's slot field by field at every step. It writes nothing.
+
+## Pool site
+
+Status: spike. The pool's machine writes (the handoff, the removal of a second spawn) and
+everything that decides them (activation, the resident steps, demotion, the audit, the listing for
+the picture) run inside the machine frame, at a site `config/game.toml` declares, as AGENTS.md
+requires of a gameplay change. Before this, the pool ran after each machine frame and wrote slots
+between frames.
+
+- **Site.** `ducktales.widescreen.actors` at `$DBE4` (`DT_SITE_WIDE_ACTORS`), length 8, CRC-32
+  `0x99730F20` (the bytes `LDA $F2 / STA $25 / LDA #0 / STA $2E` of `FrameLoop_AfterSpawn`; computed
+  from the ROM, the bytes are not committed). It is where the object spawner's RTS returns in the
+  frame loop (the `JSR $AEA0` at `$DBE1`) and where the row change jumps back in (`JMP $DBE4` at
+  `$E8DF`): after the objects moved, the sprites were built and the spawner took this step's
+  records. So it runs once per step of play: not while paused, on the title, in Land Select, in the
+  death and respawn sequence, or in a frame the console lags. The site is enabled only while the
+  pool runs (`--wide-residents*` offline, Widescreen actors in the window); its callback returns 0,
+  so the original instruction then runs as before.
+- **Decompiled code.** Where the decompiled `FrameLoop_AfterSpawn` runs in place of the original
+  (the cycle host's check and replace modes reach it at the resume point), its C first calls
+  `Decomp_RaiseAfterSpawn` (replace mode only, as `Decomp_RaiseEvent`), which runs the same step on
+  the C's image. On the native runtime the C never runs there: `$DBE4` is a resume point that is
+  not timed, so after the decompiled spawner's RTS the original code goes on at `$DBE4` and the site
+  fires (the exit line's `c=0`). The native player's default (Decompiled code on) and Original mode
+  reach the pool through the same site.
+- **Edges.** The step uses the edges of the last picture composed (`nw_residents_set_edge`): the
+  window composes each machine frame's picture after it, offline the first `--wide-window` does. So
+  at the first step after a frame that was not wide (a land's first frame, a state just loaded) the
+  pool does not activate; it activates at the next step. The pool's save-state section carries the
+  edges, so F9 resumes with the ones it was saved with.
+- **Picture.** The step lists the residents' sprites for the next picture, as before; a frame
+  without a step keeps the list.
+- **Exit line.** Offline `wide residents: site steps= c= twice= skipped=` and in the window
+  `sites= c= twice= skipped=`: the steps, how many the decompiled C made, steps in a frame that
+  already had one, and C calls skipped because an isolated call was open.
 
 ## Results: resident pool (2026-12-16, unzen, `full_amazon`, 9,600 frames, ROMLESS headless build)
 
@@ -842,13 +878,13 @@ native player's window on the edges of the picture it shows. Every other kind st
   is in force only while Widescreen is in force; with Widescreen off nothing of it runs.
 - **What it changes.** The game, not only the picture: objects of the five kinds start moving in
   the margins and enter the game before the guest's picture reaches them (an enhancement by the
-  rules of AGENTS.md, but with frame-boundary writes, not a `config/game.toml` hook site, as the
-  offline experiment). The help text says so.
+  rules of AGENTS.md, hooked at its `config/game.toml` site, "Pool site"). The help text says so.
 - **Edges.** After every machine frame, shown or not (the menu's frames and fast-forward too), the
   window composes that frame's picture for the drawable's size at that moment
-  (`SDL_GetRendererOutputSize`, the same call the picture uses) and the pool runs on that picture's
-  margins and bounds (`nw_window_actors_after_frame`). So activation follows the picture the
-  window shows: a wider window activates earlier, and a resize moves the edges from the next frame.
+  (`SDL_GetRendererOutputSize`, the same call the picture uses), and the pool's next step, at its
+  site in the frame loop, runs on that picture's margins and bounds
+  (`nw_window_actors_after_frame`). So activation follows the picture the window shows: a wider
+  window activates earlier, and a resize moves the edges from the next frame.
   A drawable with no game pixel (minimised) has no edge, and the pool releases its residents as on
   a frame that is not wide.
 - **Picture.** The live objects in the margins (as `--wide-actors on`, from the RAM after the frame
@@ -859,8 +895,10 @@ native player's window on the edges of the picture it shows. Every other kind st
   is forgotten; a handed object stays in its slot as the game's own. Offline the same rule runs
   (it changed no RAM hash of the five full routes; see the results).
 - **Save states.** F8 writes, after the machine and the tile edit model (`DTNWIDE1`), the pool's
-  section `DTNWRES1` (684 bytes: its frame count, the land and row, the audit's spawner window, the
-  eight residents and the eight handed objects) only while Widescreen actors is in force. F9
+  section `DTNWRES2` (704 bytes: its frame count, the land and row, the audit's spawner window, the
+  edges its next step uses, the eight residents and the eight handed objects) only while
+  Widescreen actors is in force. A state with the earlier `DTNWRES1` section is refused as saved by
+  another version. F9
   restores it, and the next picture draws the list the pool made for the saved frame. A state
   without the section (saved with actors off, or by `ducktales_native` without
   `--wide-residents`), or F9 while actors are off, forgets the pool: residents vanish, objects
@@ -871,8 +909,8 @@ native player's window on the edges of the picture it shows. Every other kind st
 - **Turning it off** (the switch, or Widescreen) forgets the pool the same way.
 - **Exit line.** At exit the window prints `[ducktales] Widescreen actors: frames= spawns=
   handoffs=<edge>+<spawner> defers= releases= demotes= lost= passes= duplicates= forgets=
-  violations= misses= misses_full= failed=`: the pool's counts and the audit (violations are
-  two slots, pool and slot, and steals).
+  violations= misses= misses_full= failed= sites= c= twice= skipped=`: the pool's counts, the audit
+  (violations are two slots, pool and slot, and steals) and its site ("Pool site").
 
 ## Results: window actors (2026-12-16, aka, Linux player in Xvfb)
 
@@ -917,6 +955,72 @@ window, a death or a land change with residents or handed objects (the forget ru
 in the window), F9 of a state without the section while residents exist, `ducktales_native
 --load-state` with the section, input by hand, frame rate and the cost of composing a picture after
 every machine frame, the 8:7 pixel aspect with actors, and the African Mines.
+
+## Results: pool site (2026-12-16, aka, ROMless and ROM builds on Linux)
+
+Code 77d99c4 ("Step the Widescreen actors pool at a declared site in the frame loop"). Control
+ebc84de (the pool after every machine frame). aka had headroom and no owner session at every start
+(CPU pressure some avg10 0.00-1.72; another user's Nix build ran during the cost runs, CPU pressure
+3-5 then). Builds: GCC Release on Linux, the window player and `ducktales_native` without the ROM
+(as the earlier results), and the ROM build's headless cycle host and `ducktales_native` (the
+recompiled 6502 code, `cyc_hook_stop(0xDBE4)` in it). Not Windows evidence. Proof:
+`proof/2026-12-16-hor-plus-hook-site/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Offline, no option (five full routes) | RAM hash identical to ebc84de on 5 of 5 |
+| Offline, `--wide-residents-audit on` alone (the site enabled, writes nothing) | RAM hash identical to the run without it on 5 of 5; 0 violations; 1 miss on `full_transylvania` and `full_african_mines` (record 126 at frame 1330, the console's own, as before) |
+| Offline pool, 2688x1216 and 1920x1080 edges, twice | RAM hash and pool log identical a to b on 10 of 10; audit 0 violations, 0 misses, 0 duplicates on all; `site steps` 5,581 (Amazon), 5,095 (Transylvania, and `full_african_mines`, which plays it), 5,264 (Himalayas), 3,241 (Moon) of 9,480 to 13,400 frames; `c=0 twice=0 skipped=0` |
+| Offline pool against ebc84de's (2688x1216) | Amazon, Transylvania, African Mines: identical on every frame. Himalayas from frame 3341 and Moon from frame 1819: intended, below |
+| Decompiled code, offline (`--lag none`, `--decomp off` then `replace` with the same buttons strobe by strobe) | the pool's events (spawn, handoff, defer, release, demote, lost, passed, duplicate) identical in order and values on 5 of 5 routes (58, 95, 95, 30, 30 events); `site steps` equal, `c=0` in both: on the native runtime the site fires in the original code at `$DBE4` |
+| Recompiled code (ROM build `ducktales_native`) against the ROMless one, pool on | RAM hash identical on 5 of 5 full routes |
+| Window, Widescreen off (actors key on) and Widescreen on with actors off, against ebc84de | 10 of 10 cases (5 states, 2 shapes), 240 of 240 frames identical in pixels and RAM hash; live resize (6 sizes) 240 of 240 |
+| Window, actors on, twice | 10 of 10 cases identical (240 of 240); resize session identical (240 of 240); audit 0 violations, 0 duplicates, 0 misses in every run |
+| Window, actors on, against ebc84de's actors on | 10 of 10 cases: 240 of 240 frames identical in pixels and RAM hash. Activation frames as before (the walker at window frame 183 at 2688x1216, 202 at 1920x1080, also under live resize; the talker at 160) |
+| Window, actors on, Decompiled code off (the original code at the site) against on | the pool's counts identical on every frame in 10 of 10 cases and the F8/F9 case; pixels identical (240 of 240, 400 of 400); the RAM hash differs on every frame (the two modes are not RAM-identical on the native runtime, DECOMPILATION.md "On the native runtime"; which bytes differ here was not examined) |
+| F8/F9, actors on (`amazon-f1600`, 2688x1216) | frames 301-400 after F9 equal frames 201-300, pixels and RAM, 100 of 100; 151-300 equal the run without F8/F9, 150 of 150. The file holds `DTNWIDE1` (5,296 bytes) then `DTNWRES2` (704). F8 with actors off: byte for byte ebc84de's (12,828 and 18,136 bytes) |
+| Cycle runtime (ROM build, headless `ducktales`, `--align 0`, every route in `tests/routes`, 13) | candidate against ebc84de, `--ram-hash-out` and `--hash-out` (every field quick_verify keeps): identical on every frame of 13 of 13 routes; `--decomp replace`: identical on 13 of 13, and the routine statistics equal; `--decomp check`: exit 0 on 13 of 13 for both, RAM identical, statistics equal (391 routines; the C of `FrameLoop_AfterSpawn`, which now calls `Decomp_RaiseAfterSpawn`, compared on 55,931 calls) |
+| ROM build `ducktales_native`, `--lag faithful`, every route | candidate against ebc84de: RAM hash identical on 13 of 13 |
+| Unit tests | `wide_actors_test`, `wide_world_test`, `wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok |
+
+Intended differences against ebc84de, both from the step now running only in steps of play:
+
+- **No step outside play.** ebc84de ran the pool after every machine frame, also during the death
+  and respawn sequence. On `full_himalayas` a life is lost at frame 2079 (`$0361` 2 to 1); ebc84de
+  activated hidden items 1 and 2 at frame 2082 during that sequence and stepped them through it,
+  the candidate at frame 2278, when play resumed. Both hand item 1 to slot 14 at frame 3341, with
+  different resident bytes, so the RAM differs from there. On `full_moon` the same happens after
+  the death at frame 2599 (the pool forgets the row at 2593 in ebc84de, at 2798 here).
+- **The last picture's edges.** At the first step after a frame that was not wide, the candidate
+  does not activate (the land's first wide frame, a state just loaded); ebc84de composed the frame
+  first. Activation moves one step later at land entry (Himalayas 421 to 422, Moon 539 to 540 and
+  1753 to 1754). The Moon's ledge walker (record 103, kind `$1E`) is then stepped one time less
+  before its edge handoff (dx 253 instead of 255), at frame 1820 instead of 1819. In the window the
+  same rule moved the first activation after the state load from window frame 151 to 152 (and on
+  `moon-f4000` to 221, where no step of play ran in frames 151-220) on hidden items and doors, which
+  draw nothing: pixels and RAM did not change.
+
+Cost, timers around the code (`CLOCK_MONOTONIC`, test hooks outside the repository): window player,
+`amazon-f1600` with `full_amazon`'s input for 4,000 window frames, Widescreen actors on, 3,607
+steps. Microseconds per frame, median and max per 1,000 frames:
+
+| Shape | Pool (its step, frames with a step) | Post-frame picture build (`nw_window_frame` in `nw_window_actors_after_frame`) |
+|---|---|---|
+| 1920x1080 | 22.4 / 70.8; 22.8 / 40.9; 26.8 / 45.4; 21.7 / 35.4 (all: 23.0 / 70.8) | 1,824 / 3,848; 1,515 / 2,533; 1,610 / 3,286; 1,522 / 7,306 (all: 1,554 / 7,306) |
+| 2688x1216 | 21.4 / 73.4; 21.0 / 42.8; 22.1 / 45.4; 22.6 / 47.8 (all: 21.9 / 73.4) | 1,834 / 4,459; 1,818 / 3,020; 1,857 / 3,247; 1,854 / 3,988 (all: 1,841 / 4,459) |
+
+The pool is about 0.13 % of a 16.7 ms frame. The picture build is the cost of composing the
+picture after every machine frame (about 11 % of a frame at the median). A shown frame's picture
+is the same composition (`nw_window_frame` keeps it per render generation and plan), so this is
+not a second build for shown frames; frames that are not shown (fast-forward) pay it (inferred from
+the code, not measured). Software rendering in Xvfb, another user's Nix build on the host: the
+numbers are not a benchmark.
+
+Not verified: Windows (MSVC, the generated code there), the C path of the pool itself (on the
+native runtime the C never runs at `$DBE4`; `c=0` everywhere; the cycle host has no pool),
+`tests/quick_verify.py` against golden files (none on Linux), a death or a land change with
+residents in the window, real 15-slot pressure, `ducktales_native --load-state` with the section,
+the 8:7 pixel aspect with actors, the African Mines' own records.
 
 ## Not built (follow-ups)
 
