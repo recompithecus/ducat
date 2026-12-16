@@ -962,6 +962,92 @@ farther from Scrooge; a hidden block Scrooge broke comes back only when the wide
 it; a parked object pauses; where the console misses a record for want of a slot (Transylvania row
 6, record 126 at frame 1330) the picture's extra objects can make it miss another one (record 127).
 
+## Results: actors at the picture's edge (2026-12-16, unzen and aka, ROMLESS builds on Linux)
+
+Code 540b031 (the behaviour; later commits change only the measure and the docs). Control fb59284.
+aka had no owner session but other agents' Nix builds (CPU pressure some avg10 9-38), so most runs
+went to unzen (no Jellyfin transcode, pressure 0.0-1.4 at the starts; the window matrix started at
+0.0-20, see the flake below). Builds in low-weight units with `--builders ''`. Proof:
+`proof/2026-12-16-actors-all/` in the main checkout (ignored). Offline: `ducktales_native`, the
+route's input, `--lag faithful`, `--decomp off` unless named. "Pops" are tools/wide_objects.py's: a
+record spawn or an unexplained despawn whose whole sprite extent is inside the picture.
+
+| Check | Result |
+|---|---|
+| Option off, offline (`--wide-objects off`, the log only) | RAM hash identical to fb59284 on every frame: 5 full routes and 4 scripted left routes, at 2688x1216 and 1920x1080 (18 runs) |
+| Option off, decompiled code (`--decomp replace --lag none`, a `--wide-window`) | RAM hash identical to fb59284 on 5 of 5 full routes |
+| Option off, window (Widescreen off with WidescreenActors on; Widescreen on with actors off) | identical to fb59284 in pixels and RAM hash on 9 of 9 cases x 2 (240-400 frames each), but for one artefact below; F8 files byte for byte fb59284's (12,828 and 18,136 bytes) |
+| Determinism | offline: two runs equal in RAM hash and objects log on 18 of 18; window: act-a = act-b in pixels, RAM hash and objects log on 9 of 9 cases |
+| F8/F9, actors on (`amazon-f1600`, 2688x1216) | frames after F9 equal the run without it, 100 of 100 in pixels and RAM; the file holds `DTNWIDE1` (5,296 bytes) then `DTNWOBJ1` (296) |
+| Decompiled code on against off (window) | pixels identical on 9 of 9 cases (240-400 frames); RAM hash differs (the modes are not RAM-identical on the native runtime) |
+| Decompiled code on against off (offline, `--lag none`, the same buttons strobe by strobe) | the same spawns and despawns (slot, kind, record, X, sprite extent) in the same order on 4 of 4 routes (205, 241, 171 and 89 events; Himalayas' replace run gets one event further in the same frames: its loads are shorter); the place column differs only on death frames |
+| Owners | 0 frames with one record in two slots or in a slot and the park list, in every run |
+| Unit test | `wide_objects_test` ok; `wide_actors_test`, `wide_world_test`, `wide_edits_test`, `wide_plan_test`, `wide_hud_test` ok |
+| Wrapped tile edits | 0 in every run (`wide edits: wrapped=0`) |
+
+Pops inside the picture, option off (measured against the same picture) and on:
+
+| Run | 2688x1216 off / on | 1920x1080 off / on |
+|---|---|---|
+| `full_amazon` | 62 / 1 | 62 / 1 |
+| `full_transylvania` | 26 / 0 | 26 / 0 |
+| `full_african_mines` (plays Transylvania) | 46 / 0 | 46 / 0 |
+| `full_himalayas` | 28 / 0 | 28 / 0 |
+| `full_moon` | 40 / 0 | 40 / 0 |
+| `amazon_left` (`full_amazon` to 1700, then Left held) | 29 / 1 | 29 / 1 |
+| `transylvania_left` (to 1310) | 9 / 0 | 9 / 0 |
+| `himalayas_left` (to 3000) | 26 / 0 | 26 / 0 |
+| `moon_left` (to 2500) | 10 / 0 | 10 / 0 |
+| Window cases (9: walker, left edges, snake, bee, thrower) | | 0 on 8; 1 on `snake-f760` (the same snapper) |
+
+The remaining pops, both for want of a slot: Amazon record 139 (a snapper, kind `$07`) waits 2
+frames with 15 slots live and none parkable (the others are near Scrooge, on the side the camera
+moves to, or of a kind that writes other slots) and appears with its sprites 1 pixel inside the
+picture's right edge (2688x1216, frame 983); Amazon record 137 (a block) the same at 1920x1080,
+10 pixels inside (frame 957). The left routes repeat the full route's frames before they turn.
+
+Lost records (a record in the window that no slot held): 0 in every run but Transylvania row 6 at
+2688x1216 (`full_transylvania`, and `full_african_mines`, which replays it): record 127 (a block),
+frames 1221-1407, the slots all held by objects in or near the guest's columns. The console misses
+record 126 there (frame 1330, measured with the option off against the guest's columns); with the
+picture's extra objects the game spawns 126 and misses 127. In the window, `transylleft-f1300` at
+2688x1216 reports record 123 never held after the state load (inferred: the state was saved by a run
+whose slots were full there; the console's 256-column window leaves the record and comes back,
+the picture's does not in 240 frames).
+
+Slots, option on: 15 live on 372 (Amazon), 815 (Transylvania), 0 (Himalayas, peak 11) and 927 (Moon)
+frames at 2688x1216; 295, 638, 0 (peak 10) and 801 at 1920x1080. Records that waited for a slot:
+2-3 per route; parks 0-16 per route. Every kind seen on the routes enters at the edge or outside the
+picture, or inside only at a land's start, a respawn or a parked object's return; the per-kind
+counts are in the proof's `results-per-kind.md` (kinds `$00`-`$35`, both shapes, the left routes).
+
+Media (window, 2688x1216, the right half, Widescreen actors off on top and on below, the same
+input): `media/snake-f760-*`: the snake (kind `$05`) enters at the picture's right edge and waits on
+its ledge in the margin, absent with actors off; `media/bee-f1120-*`: a bee (kind `$0D`, a timed
+object) enters at the right edge and flies in the margin; with actors off a snapper pops in on its
+ledge inside the picture; `media/thrower-f1580-*`: in Transylvania a mummy (kind `$12`) walks in at
+the right edge and throws its ball in the margin, and with actors off the upper mummy vanishes in
+the margin while its ball stays. Each has a 4-frame sheet (8 frames apart) and a half-speed MP4 of
+frames 151-390.
+
+Artefact: in the first window matrix, Widescreen off at 1920x1080 differed from fb59284 on 2 of 9
+cases (a 896x17 grey strip at the window's top right in every frame, the same RAM hash), with CPU
+pressure some avg10 near 20 at their start. The same case rerun twice per build: 240 of 240 frames
+identical in pixels and RAM, both builds against each other and themselves. With Widescreen off
+nothing of Widescreen actors runs.
+
+Gameplay differences recorded (not failures): objects act earlier and farther from Scrooge; in the
+Amazon the snake, the plants and the bees are on screen 30-100 frames earlier at 2688x1216; a hidden
+block Scrooge broke returns only after the picture's wider window has passed it (Transylvania row
+6: blocks 95-101); with the console's slowdown the C at the window's sites takes no time.
+
+Not verified: Windows (MSVC, D3D), the phone (the ARM64 target) and its shape by hand, the cycle
+host's check and replace modes (`decomp_test.py`, `verify_routes.py`; the C changes are inert
+there by construction: the window is never active and every changed routine takes the original's
+path, and replace mode on the native runtime is RAM-identical on the five full routes), the cost of
+the composed picture and of the forced C, a resize while objects are parked, the shape ladder past
+the two shapes, the African Mines' own records, boss fights (native by design) and input by hand.
+
 ## Window actors
 
 Status: spike in the window, off by default. Since "Actors at the picture's edge" the window runs
