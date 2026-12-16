@@ -50,7 +50,8 @@
  *   HUD modes  with NwFrame.hud_mode Compact or Hidden (the HUD setting) the
  *              band is filled as above, and on each frame whose band was
  *              filled the HUD's plates (native_wide_plates.h) are drawn over
- *              it, behind the band's gameplay pixels: Compact the purse and
+ *              it, behind the guest's gameplay pixels the fill keeps and in
+ *              front of every sprite drawn there: Compact the purse and
  *              the clock, Hidden those NwFrame.hud_reveal names
  *              (native_wide_reveal.h). While the game's HUD gate is shut
  *              (a message box, a scene, the ending, a land's start) or it is

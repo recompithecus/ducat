@@ -143,14 +143,13 @@ static bool band_sprites(const NwFrame *f)
     return f->band_fill && !f->band_sprites_hidden;
 }
 
-/* The margin sprites drawn into s_over, into the strip, and on the band's
- * lines in front of the plates (s_front). */
-static void merge_margins(int width, int top)
+/* The margin sprites drawn into s_over, into the strip. On the band's lines
+ * they stay behind the plates: the console's HUD covers band sprites. */
+static void merge_margins(int width)
 {
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             s_strip[i] = s_over[i];
-            s_front[i] = (uint8_t)(s_front[i] | (i < top * width));
         }
     }
 }
@@ -176,7 +175,7 @@ static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResu
             s_over[i] = 0xFFFF;
         }
         r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_over, s_strip_opaque);
-        merge_margins(width, r->playfield_top);
+        merge_margins(width);
     } else {
         r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_strip, s_strip_opaque);
     }
@@ -300,7 +299,8 @@ static void band_list(const NwFrame *f, int view_x, NwFillResult *r)
 
 /* The band's world over the HUD (s_strip_*: the level data's picture), then
  * the deleted band sprites on the pixels that show background: the world in
- * the band, the guest's background below it (guest_under). */
+ * the band, the guest's background below it (guest_under). The redrawn
+ * sprites stay behind the plates (not in s_front). */
 static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span, int x0, int x1, int width,
                       uint32_t *picture, NwResult *r)
 {
@@ -339,7 +339,6 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             nv_to_argb(&s_over[i], &picture[i], 1);
-            s_front[i] = 1;
             s_band_under[i / width * NV_WIDTH + i % width - span->guest_x] = 0;
         }
     }

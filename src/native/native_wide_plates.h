@@ -22,8 +22,11 @@
  *            row sits one tile from the canvas's top, or on the black rows
  *            above the picture when they hold it. Height decides the row,
  *            width the spread
- *   front    gameplay sprites in the band (Scrooge, the redrawn object
- *            sprites) stay in front of the plates
+ *   front    the guest's gameplay pixels the fill keeps in the band
+ *            (Scrooge, objects let into the band) stay in front of the
+ *            plates. The sprites the picture draws there (the fill's
+ *            redrawn band sprites, the margins') stay behind: the
+ *            console's HUD covers band sprites
  */
 #pragma once
 #include "native/native_wide_hud.h"
