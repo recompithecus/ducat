@@ -233,7 +233,13 @@ def report(args):
         # lost: visits of records inside the window
         held = {ram[RECORD + n] for n in live} | entry['parked']
         current = set()
-        if in_land and win is not None and not (ram[BOSS] & 0x80) and entry['pic'] is not None and (args.window == 'guest' or entry['active']):
+        if (
+            in_land
+            and win is not None
+            and not (ram[BOSS] & 0x80)
+            and entry['pic'] is not None
+            and (args.window == 'guest' or entry['active'])
+        ):
             for y, x, hidden, kind, sprites in row_records(ram, rom):
                 if win[0] <= x <= win[1]:
                     key = (ram[LAND], ram[ROW], y)
