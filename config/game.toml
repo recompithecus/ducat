@@ -125,6 +125,22 @@ addr = 0xE6AD
 length = 8
 crc32 = 0xB0D4F858
 
+# Easy pogo (src/game/ducktales_pogo.c, docs/PLAYER.md "Pogo"): enabled only
+# while the EasyPogo enhancement is on. Each is reached only by falling
+# through from the instruction before it (no branch, jump or table targets it).
+# In the air pose ($EA1A): the CMP #$44 after LDA $16 / AND #$44 (B and Down).
+[[mod_function_hook]]
+id = "ducktales.enh.easy-pogo.pose"
+addr = 0xEA28
+length = 8
+crc32 = 0x0EC3C29F
+# In the air handler's landing ($E661): the AND #$04 (Down) after LDA $16.
+[[mod_function_hook]]
+id = "ducktales.enh.easy-pogo.bounce"
+addr = 0xE689
+length = 8
+crc32 = 0xD9D3D3B7
+
 # Decompiled routines (src/decomp/, docs/DECOMPILATION.md): a site at the
 # entry of each routine that original code calls (routines only decompiled
 # code calls have none), enabled only with --decomp check or replace.

@@ -229,7 +229,7 @@ static int usage(const char *self)
             "       [--frames N [--input ROUTE] [--lag none|faithful] [--state-check FRAME] [--wav-out FILE]\n"
             "        [--audio-out FILE [--audio-sim SPEC]]]\n"
             "       [--jump-scale N] [--no-damage on|off] [--infinite-time on|off] [--infinite-lives on|off]\n"
-            "       [--start-lives 0-9|off] [--no-sprite-flicker on|off]\n"
+            "       [--start-lives 0-9|off] [--easy-pogo on|off] [--no-sprite-flicker on|off]\n"
             "       [--music-under-effects on|off] [--overlap-effects on|off] [--widescreen on|off]\n"
             "       [--widescreen-actors on|off] [--hud original|compact|hidden]\n"
             "       [--mods on|off] [--mods-dir DIR] [--mods-order ID:on|off,...] [--mods-dump DIR]\n",

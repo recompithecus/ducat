@@ -14,6 +14,8 @@
  *                        [--sound-request FRAME:IDS]
  *                        [--save-state F:FILE] [--load-state FILE]
  *                        [--decomp off|replace]
+ *                        [--jump-scale N] [--easy-pogo on|off] ... (the
+ *                         enhancements' options, game/enhancements.h)
  *                        [--wide-window WxH ... (native_wide_dump.c)]
  *                        [--wide-residents KIND ... (native_wide_residents.c)]
  *                        [--wide-objects on|off] [--wide-objects-log FILE]
@@ -61,9 +63,11 @@
  * decompiled routines alone in place of the recompiled ones
  * (src/decomp/decomp_native.c), with --lag none only (the C's cycles are not
  * the console's), and prints each routine's call counts at exit
- * (tests/native_decomp_test.py).
+ * (tests/native_decomp_test.py). The enhancements' options set each for the
+ * whole run, as the player's do for one launch.
  */
 #include "decomp/decomp.h"
+#include "game/enhancements.h"
 #include "native/native_audio.h"
 #include "native/native_hash.h"
 #include "native/native_route.h"
@@ -201,6 +205,21 @@ static long read_state(const char *path)
     return frame;
 }
 
+/* An enhancement's option (--easy-pogo on, ...): true when name is one;
+ * *ok when its value is valid, and then the run uses it. */
+static bool enhancement_option(const char *name, const char *value, bool *ok)
+{
+    for (int e = 0; e < DT_ENH_COUNT; e++) {
+        if (strcmp(name, dt_enh_info((DtEnh)e)->option)) {
+            continue;
+        }
+        int v;
+        *ok = value && dt_enh_parse((DtEnh)e, value, &v) && dt_enh_set((DtEnh)e, v);
+        return true;
+    }
+    return false;
+}
+
 int main(int argc, char **argv)
 {
     const char *rom = NULL, *input = NULL, *hash_out = NULL, *split_out = NULL, *trace_out = NULL, *lag_out = NULL,
@@ -211,7 +230,7 @@ int main(int argc, char **argv)
     long frames = 600, trace_frame = -1, request_frame = -1;
     uint8_t requests[8];
     int request_count = 0;
-    bool music_under = false, overlap = false;
+    bool music_under = false, overlap = false, enh_ok = false;
     unsigned channels = 0x0F;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--input") && i + 1 < argc) {
@@ -275,6 +294,12 @@ int main(int argc, char **argv)
         } else if (!strncmp(argv[i], "--wide-residents", 16) && nw_residents_arg(&residents, argc, argv, &i)) {
         } else if (!strncmp(argv[i], "--wide-", 7) && nw_dump_arg(&wide, argc, argv, &i)) {
             continue;
+        } else if (enhancement_option(argv[i], i + 1 < argc ? argv[i + 1] : NULL, &enh_ok)) {
+            if (!enh_ok) {
+                fprintf(stderr, "%s: invalid value\n", argv[i]);
+                return 2;
+            }
+            i++;
         } else if (argv[i][0] != '-' && !rom) {
             rom = argv[i];
         } else {
@@ -504,5 +529,13 @@ int main(int argc, char **argv)
     printf("native: frames=%ld cycles=%llu fallback_instructions=%llu unmodeled_reads=%llu seconds=%.2f (%.0f fps)\n",
            frames, (unsigned long long)native_cycle_count(), (unsigned long long)native_fallback_instructions(),
            (unsigned long long)native_unmodeled_reads(), seconds, seconds > 0 ? (frames - first) / seconds : 0.0);
+    for (int e = 0; e < DT_ENH_COUNT; e++) {
+        const DtEnhInfo *in = dt_enh_info((DtEnh)e);
+        if (dt_enh_get((DtEnh)e) != in->stock) {
+            char v[16];
+            printf("native: %s=%s acted=%llu\n", in->key, dt_enh_format((DtEnh)e, dt_enh_get((DtEnh)e), v, sizeof v),
+                   (unsigned long long)dt_enh_applied((DtEnh)e));
+        }
+    }
     return 0;
 }

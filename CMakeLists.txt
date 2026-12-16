@@ -197,6 +197,7 @@ set(_ducktales_extras
     "${CMAKE_SOURCE_DIR}/src/game/ai.c"
     "${CMAKE_SOURCE_DIR}/src/game/tune.c"
     "${CMAKE_SOURCE_DIR}/src/game/ducktales_jump.c"
+    "${CMAKE_SOURCE_DIR}/src/game/ducktales_pogo.c"
     "${CMAKE_SOURCE_DIR}/src/game/enhancements.c"
     "${CMAKE_SOURCE_DIR}/src/host/ducktales_sprites.c"
     "${CMAKE_SOURCE_DIR}/src/host/ducktales_host.c"
@@ -449,6 +450,9 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/game/events.c"
         "${CMAKE_SOURCE_DIR}/src/game/ai.c"
         "${CMAKE_SOURCE_DIR}/src/game/tune.c"
+        "${CMAKE_SOURCE_DIR}/src/game/ducktales_jump.c"
+        "${CMAKE_SOURCE_DIR}/src/game/ducktales_pogo.c"
+        "${CMAKE_SOURCE_DIR}/src/game/enhancements.c"
         ${_ducktales_decomp}
         "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_present.c"
@@ -516,6 +520,7 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/game/ai.c"
         "${CMAKE_SOURCE_DIR}/src/game/tune.c"
         "${CMAKE_SOURCE_DIR}/src/game/ducktales_jump.c"
+        "${CMAKE_SOURCE_DIR}/src/game/ducktales_pogo.c"
         "${CMAKE_SOURCE_DIR}/src/game/enhancements.c"
         ${_ducktales_decomp}
         "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c"

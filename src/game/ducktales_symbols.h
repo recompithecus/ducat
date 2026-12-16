@@ -976,6 +976,19 @@
 #define DT_SITE_TUNE_POGO    0xE6AD
 #define DT_SITE_TUNE_POGO_ID "ducktales.tune.pogo-velocity"
 
+/* Easy pogo (game/ducktales_pogo.h): each site is reached only by falling
+ * through from the instruction before it; no branch, JMP, JSR or address
+ * word in any bank names it (a scan of the PRG). In the air pose ($EA1A,
+ * reached from the rise $E9BA and the fall $E970 while airborne): the CMP #$44
+ * that follows LDA $16 / AND #$44, so A holds B and Down of the held pad. */
+#define DT_SITE_EASY_POGO_POSE    0xEA28
+#define DT_SITE_EASY_POGO_POSE_ID "ducktales.enh.easy-pogo.pose"
+/* In the air handler's landing ($E661), past the push pose, cane and
+ * solid-feet tests and only when $39 is not 2: the AND #$04 that follows
+ * LDA $16, so A holds the held pad. */
+#define DT_SITE_EASY_POGO_BOUNCE    0xE689
+#define DT_SITE_EASY_POGO_BOUNCE_ID "ducktales.enh.easy-pogo.bounce"
+
 /* Widescreen watch sites (native/native_wide_watch.c, docs/WIDESCREEN.md
  * "Tile edits"): read-only, enabled only while the Hor+ picture is in force.
  * The block decoder's entry, reached by JSR only from $C852 (the column

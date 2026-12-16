@@ -18,6 +18,7 @@
 #include "ducktales/objects.h"
 #include "ducktales/player.h"
 #include "ducktales/tune.h"
+#include "game/ducktales_pogo.h"
 
 #define P_ PLAYER_SLOT
 
@@ -77,6 +78,13 @@ static inline uint16_t Tune_Value(TuneId id, uint16_t original)
 {
     int32_t v = Tune_Get(id);
     return v != TUNE_UNSET && Decomp_Mode() == DECOMP_REPLACE ? (uint16_t)v : original;
+}
+
+/* Easy pogo (game/ducktales_pogo.h) while the C replaces the original; in
+ * check mode the C keeps the original rule, as the isolated original does. */
+static inline bool Player_EasyPogo(void)
+{
+    return dt_pogo_easy() && dc_replacing();
 }
 
 static inline void Player_SetAction(uint8_t action)

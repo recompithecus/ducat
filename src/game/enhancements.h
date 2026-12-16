@@ -1,7 +1,7 @@
 /*
  * enhancements.h - optional changes to the game, all off by default.
  *
- * Each enhancement is a handler of one game event (ducktales/events.h,
+ * Each enhancement but EasyPogo is a handler of one game event (ducktales/events.h,
  * src/game/events.c), registered only while its value differs from stock. An
  * event without handlers keeps its site's hook disabled, so at the stock
  * value the generated code runs the original instruction with nothing
@@ -13,6 +13,8 @@
  *   InfiniteTime   the HUD timer never counts down
  *   InfiniteLives  a death never costs a life
  *   StartLives     extra lives on a new game (0-9; -1 = stock, which is 2)
+ *   EasyPogo       B alone pogos in the air, game/ducktales_pogo.c (its own
+ *                  two sites, not an event)
  *
  * The table gives each one a config.ini [Game] key, a command-line option, a
  * menu label and a one-line description, so the host, the menu and the tests
@@ -32,6 +34,7 @@ typedef enum {
     DT_ENH_INFINITE_TIME,
     DT_ENH_INFINITE_LIVES,
     DT_ENH_START_LIVES,
+    DT_ENH_EASY_POGO,
     DT_ENH_COUNT
 } DtEnh;
 

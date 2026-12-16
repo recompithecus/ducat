@@ -244,7 +244,7 @@ void Player_GrabClimb(void)
 
 /* Mode 1, $E63B: in the air. Landing bounces on the pogo when the middle
  * feet probe stands on something solid with B held (and Down, or already
- * bouncing); otherwise Scrooge lands. */
+ * bouncing, or Easy pogo); otherwise Scrooge lands. */
 void Player_Air(void)
 {
     Decomp_Enter(DT_CODE_PLAYER_AIR, 0, 0, 0);
@@ -257,8 +257,9 @@ void Player_Air(void)
     if ((gObjects->vdir[P_] & 4) && (gProbeHits & 1)) {
         bool bounce = false;
         if (gObjects->action[P_] != PLAYER_ACTION_PUSH && gPlayerMode != PLAYER_MODE_CANE) {
-            bounce = (gFeetClass & 1) && (gPlayerMode == PLAYER_MODE_POGO || (gPadHeld & DT_PAD_DOWN)) &&
-                     (gPadHeld & DT_PAD_B) && (!RAM_U8(DT_ADDR_POGO_CEILING) || gObjects->y[P_] < POGO_CEILING_Y);
+            bool down = (gPadHeld & DT_PAD_DOWN) || Player_EasyPogo();
+            bounce = (gFeetClass & 1) && (gPlayerMode == PLAYER_MODE_POGO || down) && (gPadHeld & DT_PAD_B) &&
+                     (!RAM_U8(DT_ADDR_POGO_CEILING) || gObjects->y[P_] < POGO_CEILING_Y);
             if (bounce) {
                 Sound_Request(SFX_POGO_BOUNCE, x);
                 Obj_SetVelocityY(P_, Tune_Value(TUNE_POGO_VELOCITY, POGO_BOUNCE_VY));

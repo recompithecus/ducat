@@ -1,5 +1,6 @@
 #include "enhancements.h"
 #include "ducktales_jump.h"
+#include "ducktales_pogo.h"
 
 #include "ducktales/events.h"
 #include "ducktales/game.h"
@@ -25,9 +26,12 @@ static const DtEnhInfo INFO[DT_ENH_COUNT] = {
     [DT_ENH_START_LIVES] = { "StartLives", "--start-lives", "Extra lives at start",
                              "Extra lives for a new game, 0-9 (off = original, 2); applies from the next new game",
                              DT_ENH_KIND_COUNT_OR_OFF, -1, 9, -1, 1 },
+    [DT_ENH_EASY_POGO] = { "EasyPogo", "--easy-pogo", "Easy pogo",
+                           "B alone starts and keeps the pogo in the air (original: B and Down)", DT_ENH_KIND_TOGGLE, 0,
+                           1, 0, 1 },
 };
 
-static int s_value[DT_ENH_COUNT] = { DT_JUMP_SCALE_STOCK, 0, 0, 0, -1 };
+static int s_value[DT_ENH_COUNT] = { DT_JUMP_SCALE_STOCK, 0, 0, 0, -1, 0 };
 static uint64_t s_applied[DT_ENH_COUNT];
 
 const DtEnhInfo *dt_enh_info(DtEnh e)
@@ -166,6 +170,9 @@ bool dt_enh_set(DtEnh e, int value)
     if (e == DT_ENH_JUMP_SCALE && !dt_jump_set_scale(value)) {
         return false;
     }
+    if (e == DT_ENH_EASY_POGO) {
+        dt_pogo_set_easy(value != 0);
+    }
     s_value[e] = value;
     if (HANDLER[e].fn) {
         if (value != INFO[e].stock) {
@@ -186,6 +193,9 @@ uint64_t dt_enh_applied(DtEnh e)
 {
     if (e == DT_ENH_JUMP_SCALE) {
         return dt_jump_rescaled();
+    }
+    if (e == DT_ENH_EASY_POGO) {
+        return dt_pogo_applied();
     }
     return e < DT_ENH_COUNT ? s_applied[e] : 0;
 }
