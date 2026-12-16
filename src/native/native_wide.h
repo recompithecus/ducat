@@ -40,11 +40,19 @@
  *              it as a live object. They are drawn in the guest's columns
  *              alone, by the same background rule, in front of the
  *              residents
+ *   band fill  with NwFrame.band_fill (the offline render's --wide-band-fill
+ *              on) the HUD band shows the world instead of the HUD
+ *              (native_wide_fill.h): in a wide frame from the room's strip,
+ *              in a row-scroll frame from the verified world Y, in the
+ *              guest's columns. With NwFrame.band_ram the object sprites the
+ *              builder deletes in the band are drawn from those slots, by
+ *              the residents' background rule
  */
 #pragma once
 #include "native/native_render.h"
 #include "native/native_wide_actors.h"
 #include "native/native_wide_edits.h"
+#include "native/native_wide_fill.h"
 #include "native/native_wide_hud.h"
 #include "native/native_wide_plan.h"
 #include "native/native_wide_world.h"
@@ -68,6 +76,8 @@ typedef struct {
     const NwActorSprite *residents; /* sprites the shown OAM does not hold, front first; NULL: none */
     int resident_count;             /* including the exits */
     int exit_count;                 /* the first residents: live slots off the page, guest's columns only */
+    bool band_fill;                 /* the band shows the world, not the HUD (native_wide_fill.h) */
+    const NwGame *band_ram;         /* the RAM the shown OAM was built from: the band's object sprites; NULL: none */
 } NwFrame;
 
 typedef struct {
@@ -87,6 +97,7 @@ typedef struct {
     long resident_pixels;             /* residents' pixels drawn in the guest's columns */
     int exit_found;                   /* exit sprites that the shown OAM holds (0: no second drawing) */
     NwHudResult hud;                  /* where the HUD went */
+    NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
 } NwResult;
 
 /* Compose the picture (plan->picture_w x plan->picture_h ARGB). */

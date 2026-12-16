@@ -38,7 +38,9 @@ static bool carries(uint8_t base, uint8_t offset)
     return offset & 0x80 ? !carry : carry;
 }
 
-static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap)
+/* band: only the sprites the builder deletes for the HUD band (on its page,
+ * kept by both carry tests); otherwise every sprite but those. */
+static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, bool band_only)
 {
     const uint8_t *ram = g->ram;
     uint8_t status = ram[DT_ROW_STATUS + n], flags = ram[DT_ROW_FLAGS + n];
@@ -66,7 +68,8 @@ static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap)
         int at = 2 + 2 * k;
         uint8_t dy = rd(g, (uint16_t)(offsets + at)), dx = rd(g, (uint16_t)(offsets + at + 1));
         uint8_t y = (uint8_t)(y0 + dy);
-        if (carries(y0, dy) || (band && y < DT_HUD_BAND_Y)) {
+        bool cut = band && y < DT_HUD_BAND_Y;
+        if (carries(y0, dy) || cut != band_only || (band_only && (!anchor_on || carries(screen_x, dx)))) {
             continue;
         }
         uint8_t attr = (uint8_t)((rd(g, (uint16_t)(meta + at + 1)) ^ (flip ? ATTR_FLIP_H : 0)) |
@@ -77,15 +80,25 @@ static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap)
     return made;
 }
 
-int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap)
+static int build(const NwGame *game, NwActorSprite *out, int cap, bool band_only)
 {
     int n = 0;
     bool descending = game->ram[DT_ADDR_SPR_PHASE] & 1;
     for (int i = 0; i < NW_ACTOR_SLOTS; i++) {
         int slot = descending ? NW_ACTOR_SLOTS - 1 - i : i;
-        n += slot_sprites(game, slot, out + n, cap - n);
+        n += slot_sprites(game, slot, out + n, cap - n, band_only);
     }
     return n;
+}
+
+int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap)
+{
+    return build(game, out, cap, false);
+}
+
+int nw_actors_build_band(const NwGame *game, NwActorSprite *out, int cap)
+{
+    return build(game, out, cap, true);
 }
 
 static uint16_t pattern(const NwActorCanvas *c, const NwActorSprite *s, int row, int h)

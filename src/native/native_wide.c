@@ -29,6 +29,10 @@ static uint16_t s_over[MAX_PICTURE_W * NV_HEIGHT];
 static uint16_t s_strip[MAX_PICTURE_W * NV_HEIGHT];
 static uint32_t s_strip_argb[MAX_PICTURE_W * NV_HEIGHT];
 static uint8_t s_nametable[0x400];
+static uint8_t s_strip_data[MAX_PICTURE_W * NV_HEIGHT];
+static uint8_t s_band_under[NV_WIDTH * NV_HEIGHT];
+static NwActorSprite s_band[NW_ACTOR_SPRITES_MAX];
+static int s_band_count;
 
 static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, uint32_t *picture)
 {
@@ -190,6 +194,102 @@ static void fill_hud_band(const NwFrame *f, const NwPlan *plan, int guest_x, int
     }
 }
 
+/* World X of the guest's column 0 in a frame of two or more segments (the
+ * playfield's scroll at the camera's page), as view_x. */
+static int guest_view(const NwFrame *f)
+{
+    const uint8_t *ram = f->game.ram;
+    int camera = (ram[DT_ADDR_CAMERA_PAGE] & (WORLD_PAGES - 1)) * NW_PAGE_PIXELS + ram[DT_ADDR_CAMERA_X];
+    return view_x(&f->video->segment[1], camera);
+}
+
+/* The sprites the builder deleted in the band, from the RAM the shown OAM
+ * was built from, and the evidence that the list is where the game draws:
+ * none of them in the OAM, the same objects' other sprites in it. */
+static void band_list(const NwFrame *f, int view_x, NwFillResult *r)
+{
+    s_band_count = nw_actors_build_band(f->band_ram, s_band, NW_ACTOR_SPRITES_MAX);
+    r->band_sprites = s_band_count;
+    r->band_found = nw_actors_found(s_band, s_band_count, view_x, f->video->oam);
+    for (int i = 0; i < s_band_count; i++) {
+        r->band_slots |= (uint16_t)(1u << s_band[i].slot);
+    }
+    for (int n = 0; n < NW_ACTOR_SLOTS; n++) {
+        r->band_objects += (r->band_slots >> n) & 1;
+    }
+    int all = nw_actors_build(f->band_ram, s_actors, NW_ACTOR_SPRITES_MAX), peers = 0;
+    for (int i = 0; i < all; i++) {
+        if ((r->band_slots >> s_actors[i].slot) & 1) {
+            s_actors[peers++] = s_actors[i];
+        }
+    }
+    r->peers_matched = nw_actors_check(s_actors, peers, view_x, f->video->oam, &r->peers_checked);
+}
+
+/* The band's world over the HUD (s_strip_*: the level data's picture), then
+ * the deleted band sprites on the pixels that show background: the world in
+ * the band, the guest's background below it (guest_under). */
+static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span, int x0, int x1, int width,
+                      uint32_t *picture, NwResult *r)
+{
+    guest_under(f);
+    memcpy(s_band_under, s_guest_under, sizeof s_band_under);
+    NwFillBand b = { f->video,
+                     f->argb,
+                     f->game.ram,
+                     f->hud_records,
+                     pf->first_line,
+                     span->guest_x,
+                     width,
+                     x0,
+                     x1,
+                     span->world_x + span->guest_x,
+                     pf->y == pf->first_line,
+                     s_strip_argb,
+                     s_strip_opaque,
+                     s_strip_data };
+    nw_fill_band(&b, picture, s_band_under, &r->fill);
+    r->hud.state = NW_HUD_FILLED;
+    if (!s_band_count) {
+        return;
+    }
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        s_over[i] = 0xFFFF;
+    }
+    NwActorCanvas c = {
+        f->video, pf->ctrl, pf->mask,    span->world_x, span->guest_x, span->guest_x, span->guest_x + NV_WIDTH,
+        0,        width,    s_band_under
+    };
+    r->fill.band_pixels = nw_actors_draw(s_band, s_band_count, &c, s_over, NULL);
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        if (s_over[i] != 0xFFFF) {
+            nv_to_argb(&s_over[i], &picture[i], 1);
+        }
+    }
+}
+
+/* A frame that is not wide: during a row scroll, the band of the guest's
+ * columns from the world Y the playfield verifies. */
+static void fill_scroll(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+{
+    const NvVideo *v = f->video;
+    if (v->segment_count < 2) {
+        return;
+    }
+    static const NvSprite none[1];
+    NvRenderOptions bg_only = { 0, none, 0 };
+    nv_render(v, &bg_only, s_guest_bg, s_guest_opaque);
+    int width = plan->picture_w, top = v->segment[1].first_line;
+    memset(s_strip_data, 0, (size_t)width * NV_HEIGHT);
+    NwFillScroll s = { v, &f->game, f->edits, s_guest_bg, top };
+    if (!nw_fill_scroll(&s, plan->budget_left, width, s_strip_argb, s_strip_opaque, s_strip_data, &r->fill)) {
+        return;
+    }
+    int vx = guest_view(f);
+    NwSpan span = { vx - plan->budget_left, plan->budget_left, plan->budget_left, plan->budget_left + NV_WIDTH };
+    fill_band(f, &v->segment[1], &span, span.room_x0, span.room_x1, width, picture, r);
+}
+
 /* The room's bounds narrowed to what the camera can reach from Scrooge's
  * side of the nearest wall on each side, never cutting the guest's view. A
  * column with a tile edit is not a wall: the edit may have opened it. */
@@ -231,6 +331,7 @@ static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const N
 void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
     memset(r, 0, sizeof *r);
+    s_band_count = 0;
     const NvSegment *pf = NULL;
     int width = plan->picture_w;
     if (width > MAX_PICTURE_W || plan->picture_h != NV_HEIGHT) {
@@ -238,8 +339,14 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         native_picture(f, plan, picture);
         return;
     }
+    if (f->band_fill && f->band_ram && f->video->segment_count >= 2) {
+        band_list(f, guest_view(f), &r->fill);
+    }
     if (!wide_span(f, plan, r, &pf)) {
         native_picture(f, plan, picture);
+        if (f->band_fill) {
+            fill_scroll(f, plan, picture, r);
+        }
         return;
     }
     for (int i = 0; i < width * NV_HEIGHT; i++) {
@@ -265,14 +372,21 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         for (int x = 0; x < width; x++) {
             bool room = x >= r->span.room_x0 && x < r->span.room_x1;
             picture[y * width + x] = room ? s_strip_argb[y * width + x] : BLACK;
+            if (f->band_fill) {
+                s_strip_data[y * width + x] = room;
+            }
         }
     }
-    if (f->hud_guest) {
+    if (f->hud_guest && !f->band_fill) {
         fill_hud_band(f, plan, r->span.guest_x, r->playfield_top, picture);
         r->hud.state = NW_HUD_GUEST;
     }
     place_guest(plan, r->span.guest_x, f->argb, picture);
-    if (!f->hud_guest) {
+    if (f->band_fill) {
+        r->fill.map = NW_FILL_ROW;
+        r->fill.w0 = f->game.ram[DT_ADDR_MAP_ROW] * NV_HEIGHT;
+        fill_band(f, pf, &r->span, 0, width, width, picture, r);
+    } else if (!f->hud_guest) {
         NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, r->playfield_top, r->span.guest_x, width };
         NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
         nw_hud_band(&band, &hud, picture, &r->hud);

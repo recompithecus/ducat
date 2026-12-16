@@ -26,6 +26,18 @@
  *                           without the tile edit model, to compare
  *   --wide-hud off          keep the HUD with the guest frame (the picture
  *                           before the HUD band was parted), to compare
+ *   --wide-band-fill on     the HUD band shows the world instead of the HUD,
+ *                           and the object sprites the builder deletes there
+ *                           are drawn (native_wide_fill.h); each log line
+ *                           then ends with
+ *       fill=<none|row|scroll>:<world Y of line 0> data=<band pixels from the
+ *       level data> black=<without data> kept=<guest gameplay pixels kept>
+ *       split=<pixels of the split line that showed the HUD>
+ *       scroll=<differ>/<checked>/<no decode> (a row scroll's mapping)
+ *       bandobj=<objects with deleted band sprites> bandspr=<their sprites>
+ *       bandpx=<pixels drawn> found=<of them in the shown OAM: 0>
+ *       peers=<their other sprites in the OAM>/<kept by the builder>
+ *       slots=<slot:kind:record,...>
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -49,6 +61,8 @@
 #include "native/native_wide.h"
 #include "native/native_wide_band.h"
 #include "native/native_wide_watch.h"
+
+#include "game/ducktales_symbols.h"
 
 #include "cyc_core.h"
 #include "cyc_png.h"
@@ -107,6 +121,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->no_edits = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->hud_guest = !strcmp(v, "off");
+    } else if (!strcmp(a, "--wide-band-fill") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->band_fill = !strcmp(v, "on");
     } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->actors = !strcmp(v, "on");
     } else {
@@ -173,6 +189,26 @@ static bool write_window(const NwDump *d, int k, long frame, const char *kind, c
     return ok;
 }
 
+static void fill_fields(FILE *log, const NwFillResult *b)
+{
+    static const char *const MAP[] = { "none", "row", "scroll" };
+    fprintf(log, " fill=%s:%d data=%ld black=%ld kept=%ld split=%d scroll=%ld/%ld/%ld", MAP[b->map], b->w0, b->data,
+            b->black, b->kept, b->split_hud, b->scroll_differ, b->scroll_checked, b->scroll_none);
+    fprintf(log, " bandobj=%d bandspr=%d bandpx=%ld found=%d peers=%d/%d slots=", b->band_objects, b->band_sprites,
+            b->band_pixels, b->band_found, b->peers_matched, b->peers_checked);
+    const uint8_t *ram = s_prev_ram;
+    const char *sep = "";
+    for (int n = 0; n < NW_ACTOR_SLOTS; n++) {
+        if ((b->band_slots >> n) & 1) {
+            fprintf(log, "%s%d:%02X:%d", sep, n, ram[DT_ROW_KIND + n], ram[DT_ROW_RECORD + n]);
+            sep = ",";
+        }
+    }
+    if (!*sep) {
+        fputc('-', log);
+    }
+}
+
 static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
 {
     fprintf(d->log, "%ld %dx%d wide=%d", frame, d->w[k], d->h[k], r->wide);
@@ -182,7 +218,7 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d", r->view_x, r->span.world_x,
             r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
             r->edits_drawn);
-    static const char *const HUD[] = { "none", "docked", "whole", "guest" };
+    static const char *const HUD[] = { "none", "docked", "whole", "guest", "filled" };
     fprintf(d->log, " hud=%s band=%ld/%ld", HUD[r->hud.state], r->hud.gameplay, r->hud.covered);
     if (r->hud.why) {
         fprintf(d->log, " hud_why=\"%s\"", r->hud.why);
@@ -198,6 +234,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     }
     if (r->wide) {
         fprintf(d->log, " bounds=%d-%d", r->bound_left, r->bound_right);
+    }
+    if (d->band_fill) {
+        fill_fields(d->log, &r->fill);
     }
     fputc('\n', d->log);
 }
@@ -223,7 +262,9 @@ bool nw_dump_frame(NwDump *d, long frame)
                   d->hud_guest,
                   s_residents,
                   actors ? s_resident_count : 0,
-                  actors ? s_exit_count : 0 };
+                  actors ? s_exit_count : 0,
+                  d->band_fill,
+                  d->band_fill && s_prev_frame == frame - 1 ? &before : NULL };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {

@@ -17,10 +17,10 @@
 #define PARKED_Y        0xEF
 
 enum {
-    KIND_HUD,
-    KIND_FRONT,
-    KIND_BEHIND,
-    KIND_WORLD
+    KIND_HUD = NW_HUD_PIXEL_HUD,
+    KIND_FRONT = NW_HUD_PIXEL_FRONT,
+    KIND_BEHIND = NW_HUD_PIXEL_BEHIND,
+    KIND_WORLD = NW_HUD_PIXEL_WORLD
 };
 
 /* Columns where the centre and the right group begin on each HUD tile row
@@ -256,25 +256,49 @@ static void draw_line(const NwHudBand *b, const NwHudResult *r, int y, uint16_t 
     }
 }
 
-void nw_hud_band(const NwHudBand *b, const NwHudPlan *plan, uint32_t *picture, NwHudResult *r)
+/* The band's layers into s_kind, and its HUD render; false when the band
+ * cannot be drawn. */
+static bool layers(const NwHudBand *b, Lists *l, int *split, NwHudResult *r)
 {
     memset(r, 0, sizeof *r);
     if (b->top <= 0 || b->top > NV_HEIGHT || b->width > NV_WIDTH + 2 * NW_MAX_MARGIN || b->video->segment_count < 1) {
         r->state = NW_HUD_NONE;
-        return;
+        return false;
     }
     memcpy(&s_band, b->video, sizeof s_band);
     s_band.segment_count = 1;
-    int split = s_band.segment[0].split_column < NV_NO_SPLIT ? s_band.segment[0].split_column : NV_WIDTH;
+    *split = s_band.segment[0].split_column < NV_NO_SPLIT ? s_band.segment[0].split_column : NV_WIDTH;
     s_band.segment[0].split_column = NV_NO_SPLIT;
-    Lists l = lists(b);
-    render(s_hud, l.hud, b->top, s_hud_index, s_hud_src);
-    render(s_all, l.all, b->top, s_scratch, s_all_src);
-    if (l.behind) {
-        render(s_behind, l.behind, b->top, s_scratch, s_behind_src);
+    *l = lists(b);
+    render(s_hud, l->hud, b->top, s_hud_index, s_hud_src);
+    render(s_all, l->all, b->top, s_scratch, s_all_src);
+    if (l->behind) {
+        render(s_behind, l->behind, b->top, s_scratch, s_behind_src);
     }
     nv_to_argb(s_hud_index, s_hud_argb, b->top * NV_WIDTH);
-    classify(b, &l, split, r);
+    classify(b, l, *split, r);
+    return true;
+}
+
+long nw_hud_layers(const NwHudBand *b, uint8_t *kind)
+{
+    Lists l;
+    int split;
+    NwHudResult r;
+    if (!layers(b, &l, &split, &r)) {
+        return -1;
+    }
+    memcpy(kind, s_kind, (size_t)b->top * NV_WIDTH);
+    return r.gameplay;
+}
+
+void nw_hud_band(const NwHudBand *b, const NwHudPlan *plan, uint32_t *picture, NwHudResult *r)
+{
+    Lists l;
+    int split;
+    if (!layers(b, &l, &split, r)) {
+        return;
+    }
     uint16_t backdrop = backdrop_index();
     r->why = unsafe(b, &l, split, backdrop);
     r->state = r->why ? NW_HUD_WHOLE : NW_HUD_DOCKED;

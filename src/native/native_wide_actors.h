@@ -60,6 +60,12 @@ typedef struct {
 /* The sprites of the live world objects in game->ram, front first. */
 int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap);
 
+/* The sprites the builder deletes in the HUD band (an OAM Y under $30, for
+ * every slot but Scrooge's and those whose $0600 bit 4 lets them in): of
+ * the live world objects on the camera's page, those both of the builder's
+ * carry tests keep, front first. The machine draws none of them. */
+int nw_actors_build_band(const NwGame *game, NwActorSprite *out, int cap);
+
 typedef struct {
     const NvVideo *video; /* CHR and palette */
     uint8_t ctrl, mask;   /* the playfield's $2000/$2001 */

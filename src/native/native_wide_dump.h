@@ -30,6 +30,7 @@ typedef struct {
     bool no_edits;        /* --wide-edits off */
     bool actors;          /* --wide-actors on */
     bool hud_guest;       /* --wide-hud off */
+    bool band_fill;       /* --wide-band-fill on */
     NwResidentsEdge edge; /* the first window size's last frame, for the resident pool */
 } NwDump;
 

@@ -48,6 +48,7 @@ typedef enum {
     NW_HUD_DOCKED, /* groups at the plan's places */
     NW_HUD_WHOLE,  /* this frame cannot part the groups: the HUD whole at the centre */
     NW_HUD_GUEST,  /* the HUD moves with the guest frame (--wide-hud off) */
+    NW_HUD_FILLED, /* no HUD: the band shows the world (native_wide_fill.h) */
 } NwHudState;
 
 typedef struct {
@@ -79,6 +80,19 @@ typedef struct {
 
 /* Draw lines 0 to b->top - 1 of the picture (b->width x 240 ARGB). */
 void nw_hud_band(const NwHudBand *b, const NwHudPlan *plan, uint32_t *picture, NwHudResult *r);
+
+/* A band pixel's layer (nw_hud_layers). */
+typedef enum {
+    NW_HUD_PIXEL_HUD,    /* the HUD: its background, sprite 0 or a sprite record */
+    NW_HUD_PIXEL_FRONT,  /* a gameplay sprite in front of the background */
+    NW_HUD_PIXEL_BEHIND, /* a gameplay sprite behind the background */
+    NW_HUD_PIXEL_WORLD,  /* the playfield the split line shows from its split column */
+} NwHudPixel;
+
+/* The layer of each guest pixel of lines 0 to b->top - 1 into kind
+ * (b->top x 256, NwHudPixel), by the rules nw_hud_band parts them with;
+ * draws nothing. Returns the gameplay pixels, -1 when there is no band. */
+long nw_hud_layers(const NwHudBand *b, uint8_t *kind);
 
 #ifdef __cplusplus
 }
