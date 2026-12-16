@@ -215,6 +215,11 @@ static void test_records(void)
     NwHudResult r = run(10, false);
     CHECK(r.state == NW_HUD_DOCKED && r.gameplay == 0);
     CHECK(at(200 + 224, 36) == argb(C_REC) && at(210, 36) == argb(C_BACK));
+    const uint8_t added[4] = { 33, RECORD, 1, 50 };
+    memcpy(&s_ram[DT_ADDR_HUD_GROUP_HP], added, 4);
+    s_ram[DT_ADDR_HUD_GROUP_HP + 4] = DT_HUD_RECORD_END_Y;
+    r = run(10, false);
+    CHECK(r.state == NW_HUD_DOCKED && r.gameplay == 0 && at(200 + 224, 36) == argb(C_REC));
     setup();
     memcpy(&s_ram[DT_ADDR_HUD_GROUP_TIME], rec, 4);
     s_ram[DT_ADDR_HUD_GROUP_TIME + 4] = DT_HUD_RECORD_END_Y;

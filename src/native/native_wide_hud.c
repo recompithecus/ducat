@@ -82,21 +82,24 @@ static int records(const uint8_t *ram, NvSprite *out)
     return n;
 }
 
-/* OAM entries 1 to n are the records when their Y and X are the records':
- * the builder copies the records first, and only the time digits' tiles
- * change between the frame it ran and this one. */
-static bool records_in_oam(const uint8_t *oam, const NvSprite *rec, int n)
+/* How many OAM entries from entry 1 on are records: the builder copies the
+ * records first, so an entry is one while its Y and X are a record's. The
+ * RAM is the one after the frame, so a record may have changed since the
+ * builder ran (a time digit, a dot, a life): each entry is matched alone. */
+static int records_in_oam(const uint8_t *oam, const NvSprite *rec, int n)
 {
-    if (!n || n > 63) {
-        return false;
-    }
-    for (int i = 0; i < n; i++) {
-        const uint8_t *e = &oam[(i + 1) * 4];
-        if (e[0] != rec[i].y || e[3] != rec[i].x) {
-            return false;
+    int found = 0;
+    for (int i = 1; i < 64; i++, found++) {
+        const uint8_t *e = &oam[i * 4];
+        int k = 0;
+        while (k < n && (e[0] != rec[k].y || e[3] != rec[k].x)) {
+            k++;
+        }
+        if (k == n) {
+            break;
         }
     }
-    return true;
+    return found;
 }
 
 static NvSprite oam_sprite(const uint8_t *oam, int i)
@@ -116,19 +119,15 @@ static Lists lists(const NwHudBand *b)
     const uint8_t *oam = b->video->oam;
     static NvSprite rec[HUD_SPRITES_MAX];
     int n = hud_allowed(b->ram) ? records(b->ram, rec) : 0;
-    bool in_oam = records_in_oam(oam, rec, n);
+    int in_oam = records_in_oam(oam, rec, n);
     Lists l = { 0, 0, 0 };
     s_hud[l.hud++] = oam_sprite(oam, 0);
     s_all[l.all++] = oam_sprite(oam, 0);
-    int first = 1;
-    if (in_oam) {
-        for (int i = 1; i <= n; i++) {
-            s_hud[l.hud++] = oam_sprite(oam, i);
-            s_all[l.all++] = oam_sprite(oam, i);
-        }
-        first = n + 1;
+    for (int i = 1; i <= in_oam; i++) {
+        s_hud[l.hud++] = oam_sprite(oam, i);
+        s_all[l.all++] = oam_sprite(oam, i);
     }
-    for (int i = first; i < 64; i++) {
+    for (int i = in_oam + 1; i < 64; i++) {
         NvSprite s = oam_sprite(oam, i);
         if (s.y >= PARKED_Y || s.y + 1 >= b->top) {
             continue;
