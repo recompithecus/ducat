@@ -748,6 +748,18 @@ tests `wide_world_test` (with the collision bytes), `wide_actors_test`, `wide_ed
 `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native` only, with the option off
 by default.
 
+## Widescreen resident edge handoff (2026-12-16)
+
+On unzen (aka had an owner session), results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident
+edge handoff". Without the option, and with `--wide-residents-audit on`, the RAM hash equals
+604c2b3's on `full_amazon` (9,600 frames) and on `cut1705` (2,400 frames). With the pool on
+`cut1705`: edge handoffs at frames 1836, 2011, 2186 and 2360 into free slots, demotions at the
+builder's cull, 0 audit violations and 0 misses, one owner of record 148 on every frame (RAM dump),
+two runs identical. Slot-full harness: 18 deferrals and no write. `full_amazon` with the pool equals
+the first experiment. Unit tests `wide_world_test`, `wide_actors_test`, `wide_edits_test`,
+`wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native` only, option off by
+default.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

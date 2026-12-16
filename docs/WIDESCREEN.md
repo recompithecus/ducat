@@ -493,8 +493,19 @@ frame, for the first `--wide-window`:
 - **Handoff.** When the spawner takes the record (the game's own spawn window reached it) the
   resident's bytes replace that slot's, or, when its X comes onto the camera's page first, it goes
   to the highest free slot (a deferral without one). From then on the game's code alone runs it.
-  Until the spawner passes the record (`$4C` past it) a second spawn of it is removed, and a spawn
-  the builder would cull (more than `$40` past the page) is removed and the resident kept.
+  A handoff takes only a free slot or the slot the spawner gave the record. If the game removes a
+  handed object off its page (the builder's `$40` cull), it goes back to the pool with its bytes of
+  the frame before (a demotion) and the pool releases it outside the picture. If the game removes it
+  on its page (beaten, taken), a second spawn of its record is removed until the spawner passes the
+  record (`$4C` past it). A spawn the builder would cull (more than `$40` past the page) is removed
+  and the resident kept.
+- **Audit** (after every frame inside a land; `--wide-residents-audit on` runs it alone and writes
+  nothing): no record in two live slots or in the pool and a slot, no handoff into a slot that is
+  neither free nor the record's (a steal), and each record the spawner passed with no slot holding
+  it (a miss), with the free slots at that frame.
+- **Slot-full harness** (`--wide-residents-full A:B`): in frames A to B the pool's slot chooser sees
+  no free slot, so the deferral, the borrowed isolation slot and the undrawn resident run as with 15
+  live slots. The machine is not written.
 - **Shadow** (canary, `--wide-residents-shadow RECORD`): a copy of the record's live slot is
   stepped the same way next to the game, with the real camera and with the margin settings, and
   compared with the game's slot field by field after every frame. It writes nothing.
@@ -540,11 +551,59 @@ What the experiment shows and does not show:
   console, and the activation frame depends on the picture's width (94 frames early at 2688x1216, 75
   at 1920x1080). It is an enhancement by the rules of AGENTS.md; the experiment uses frame-boundary
   writes, not a `config/game.toml` hook site.
-- **Not exercised.** The edge handoff into a free slot and its deferral (the walker turned before
-  reaching the page), the left edge, other kinds (shot throwers, kinds that test contact in their
-  handler, blocks that other objects stand on), other routes and lands, `--decomp replace`, and the
-  window. The resident runs after the frame on the end-of-frame RAM, not in the middle of `$8000`:
-  equal for kind 2 (the shadow), not shown for kinds that read other slots.
+- **Not exercised here.** The edge handoff into a free slot and its deferral: see "Results:
+  resident edge handoff". The left edge, other kinds (shot throwers, kinds that test contact in
+  their handler, blocks that other objects stand on), other routes and lands, `--decomp replace`,
+  and the window. The resident runs after the frame on the end-of-frame RAM, not in the middle of
+  `$8000`: equal for kind 2 (the shadow), not shown for kinds that read other slots.
+
+## Results: resident edge handoff (2026-12-16, unzen, ROMLESS headless build)
+
+The walker reaches the guest's page before the spawner only when the camera stops short of its
+record. The route `cut1705` is `full_amazon` up to frame 1704, then no input from frame 1705
+(2,400 frames): Scrooge stops with the camera at 1415, so the spawner's window ends at 1670 and
+never reaches record 148 at 1704, while the walker's path (1660-1764) crosses the page's edge at
+1670. aka had an owner session (a game) when the runs began, so the builds and runs went to unzen
+(`nix develop --builders ''`, low-weight units, CPU pressure 0.00-0.43 at each start). Base:
+604c2b3. Proof: `proof/2026-12-16-hor-plus-resident-handoff/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Without `--wide-residents` (default) | RAM hash and `--wide-log` identical to 604c2b3 on `cut1705` (2,400 frames) and `full_amazon` (9,600); the `full_amazon` hashes also equal d03a103's |
+| `--wide-residents-audit on` alone | RAM hash identical to 604c2b3 on both routes (and `--wide-log` on `cut1705`); 0 violations, 0 misses |
+| Edge handoff at 2688x1216 | activation at frame 1633 (dx 396); at frame 1836 the walker reaches dx 255 and goes to the highest free slot, 15 (8 free); the RAM hash equals 604c2b3's to frame 1835 |
+| After the edge handoff | the game's code turns it at the pillar (X 1660) and walks it right; its builder deletes it at dx 320 (frame 1908); the pool takes it back (demotion) at dx 319, walks it to the wall at 1764 and back, and hands it off at the edge again. 4 handoffs (slots 15, 15, 14, 14), 3 demotions in 2,400 frames |
+| Owners | from a RAM dump, independent of the audit: record 148 is in the pool (511 frames) or in one slot (256 frames) on every frame from 1633 to 2399, never in both, never in two slots; audit: 0 violations, 0 steals, 0 misses |
+| Native slots | every handoff slot was free the frame before; peak 8 live slots; the 9 native spawns of the base run in frames 1600-2399 (6 records, 3 timed kind `$0D`) all happen; one timed spawn goes to slot 14 (slot 15 held the walker) and one comes a frame later (2167, base 2166) |
+| Deferral (harness, slots full in frames 1830-1860) | 18 deferrals at frames 1836-1853 (dx 255 to 245 and back), the machine written by nothing (RAM hash equal to 604c2b3's to frame 2010); the walker turns at the pillar and leaves the page at frame 1854 before the window ends, so the next handoff is the next pass, frame 2011 into slot 14 (7 free) |
+| Deferral at the spawner (`full_amazon`, slots full in frames 1700-1730) | the spawner's handoff at frame 1727 into its slot 8 is unchanged: the RAM hash equals the run without the window on all 9,600 frames (the 28 steps in the borrowed isolation slot equal the steps in a free one) |
+| `full_amazon` with the pool | equal to the first experiment (604c2b3) on all 9,600 frames: spawner handoff at 1727 into slot 8, 0 violations, 0 misses |
+| Determinism | two runs of `cut1705`: RAM hash, RAM dump, `--wide-log` and resident log identical |
+| 1920x1080 | activation at 1652 (dx 367), edge handoff at 1855 into slot 15 (dx 255), the same cycle 19 frames later |
+
+What the edge handoff shows:
+
+- **Guest-edge cut.** While the walker's X is at dx 256-263 and in the three frames around the
+  handoff (1835-1837 at 2688x1216, 1854-1856 at 1920x1080), the part of its sprites inside the
+  guest's columns is missing and only the margin part shows. The frame after the handoff (1837) is
+  still cut: the guest shows the OAM the game built before the handoff. From 1838 the guest draws
+  the whole walker. Natively nothing is drawn there.
+- **Deferral is invisible.** With no free slot, a deferred resident on the page is neither in the
+  game (no contact, no guest sprites) nor in the margins: the margin drawing puts residents in free
+  slots of its RAM image, and there are none (31 undrawn frames, 1830-1860, 18 of them on the
+  page). It costs the walker a whole pass here.
+- **Gameplay change.** On this route the console never spawns the walker; with the pool it walks
+  in and out of the page next to an idle Scrooge, and a timed spawn takes another slot and comes a
+  frame later.
+
+Defect found and fixed by these runs: after an edge handoff, the builder deleted the walker at dx
+320 (inside the 2688x1216 picture), and the record stayed in the handed list, so the pool never
+took it back and a later spawn of the record by the game would have been removed as a duplicate.
+A removal off the page now demotes the object to the pool; a removal on the page keeps the old rule.
+
+Not shown: a real 15-slot pressure (the deferral used the harness window; the routes peak at 8 and
+12 live slots), a deferral while the spawner reaches the record, a beaten handed walker before the
+spawner passes it (the demotion versus the duplicate rule), the left edge, and the window.
 
 ## Not built (follow-ups)
 
