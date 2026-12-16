@@ -1,7 +1,8 @@
 /* Unit test of the walls and the camera's reach in
  * src/native/native_wide_world.c, on a made-up map, no game and no ROM:
  * full-height solid columns, the half block row, a walk-through (class 3)
- * metatile, the Himalayas passage, and the reach from Scrooge's X. */
+ * metatile, the Himalayas passage, the reach from Scrooge's X, and the
+ * collision bytes of a page ($0580's layout). */
 #include "native/native_wide_world.h"
 
 #include "game/ducktales_symbols.h"
@@ -114,6 +115,28 @@ static void check_walls(void)
     CHECK(nw_world_walls(&G, ROW, 0) == (uint16_t)(want & ~(1u << 2 | 1u << 3)));
 }
 
+/* Quadrant q's class in bits 2q-2q+1 of the block's byte; the half block
+ * row 7 has no lower quadrants; the Himalayas passage is class 0. */
+static void check_collision(void)
+{
+    setup();
+    uint8_t c[64];
+    CHECK(nw_world_collision(&G, ROW, 0, c));
+    CHECK(c[0 * 8 + 0] == 0);
+    CHECK(c[0 * 8 + 1] == 0x55);
+    CHECK(c[3 * 8 + 7] == (1 | 1 << 2 | 3 << 4 | 3 << 6));
+    CHECK(c[7 * 8 + 5] == 1);
+    CHECK(c[7 * 8 + 6] == (1 | 1 << 2));
+    CHECK(c[4 * 8 + 1] == 0x55);
+    CHECK(!nw_world_collision(&G, ROW, 2, c) && c[0] == 0);
+    s_ram[DT_ADDR_LAND] = 3;
+    s_ram[DT_ADDR_HIMALAYAS_OPEN] = 1;
+    CHECK(nw_world_collision(&G, ROW, 0, c));
+    CHECK(c[4 * 8 + 1] == 0);
+    CHECK(c[5 * 8 + 1] == 0);
+    CHECK(c[6 * 8 + 1] == 0x55);
+}
+
 static void check_reach(void)
 {
     uint16_t walls[8] = { 0 };
@@ -152,6 +175,7 @@ static void check_reach(void)
 int main(void)
 {
     check_walls();
+    check_collision();
     check_reach();
     if (failures) {
         printf("wide_world_test: %d failures\n", failures);

@@ -66,6 +66,12 @@ int nw_world_screen_index(const NwGame *game, int row, int page);
  * passage of $CD24 cleared as the original clears it. 0 for no screen. */
 uint16_t nw_world_walls(const NwGame *game, int row, int page);
 
+/* The collision bytes the streamer ($CDAB) would store in $0580 for map cell
+ * (row, page): 64 bytes, one per 32x32 block (row * 8 + column), class of
+ * 16x16 quadrant q in bits 2q-2q+1, from the level data with the opened
+ * passages of $CD24. False (all zero) for no screen. */
+bool nw_world_collision(const NwGame *game, int row, int page, uint8_t classes[64]);
+
 typedef struct {
     int left, right; /* world columns [left, right) */
 } NwReach;

@@ -217,6 +217,40 @@ uint16_t nw_world_walls(const NwGame *g, int row, int page)
     return walls;
 }
 
+bool nw_world_collision(const NwGame *g, int row, int page, uint8_t classes[64])
+{
+    int id = nw_world_cell(g, row, page);
+    memset(classes, 0, 64);
+    if (id == CELL_NONE) {
+        return false;
+    }
+    int screen_index = nw_world_screen_index(g, row, page);
+    uint16_t screen = (uint16_t)(DT_SCREEN_BASE + id * SCREEN_BYTES);
+    unsigned tiles = ram(g, DT_ADDR_TILESET_BANK);
+    for (int r = 0; r < BLOCK_ROWS; r++) {
+        for (int c = 0; c < BLOCK_COLUMNS; c++) {
+            int cell = r * BLOCK_COLUMNS + c;
+            uint16_t entry = (uint16_t)(DT_BLOCK_BASE + screen_block(g, screen, r, c) * 4);
+            uint8_t byte = 0;
+            for (int q = 3; q >= 0; q--) {
+                if (q >= 2 && r == BLOCK_ROWS - 1) {
+                    continue;
+                }
+                uint8_t attr = 0;
+                uint8_t metatile = nw_world_prg(g, tiles, (uint16_t)(entry + q));
+                metatile = substitute(g, screen_index, cell, q, metatile, &attr);
+                int cls = nw_world_prg(g, tiles, (uint16_t)(DT_METATILE_ATTR + metatile)) >> 4 & 3;
+                if (himalayas_passage(g, screen_index, cell)) {
+                    cls = 0;
+                }
+                byte |= (uint8_t)(cls << 2 * q);
+            }
+            classes[cell] = byte;
+        }
+    }
+    return true;
+}
+
 static bool wall_at(const uint16_t walls[], int column)
 {
     return walls[column / NW_WALL_COLUMNS] >> (column % NW_WALL_COLUMNS) & 1;
