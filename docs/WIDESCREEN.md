@@ -1545,6 +1545,33 @@ plates; the sprite compositor off; 8:7 pixel aspect in the window (the unit test
 layout); frame rate (the plates add a second render of the band's 48 lines per filled frame; not
 timed).
 
+## Results: HUD modes with Widescreen actors (2026-12-16, aka, ROMLESS builds on Linux)
+
+The merge of the HUD modes (7534b19) and Widescreen actors at the picture's edge (403c1ac), both
+from fb59284. aka had no owner session (no `korri-game-*` unit) at any start; other users' builds
+held the CPU pressure at some avg10 15-75, which the frame-indexed checks do not depend on. GCC
+Release; the window player in Xvfb (software rendering) with the frame harness's test hooks outside
+the repository, and a draw counter (`--draw`, also outside the repository) that counts every sprite
+pixel of the picture by pass: the margins (live objects and parked ones), the objects off the
+camera's page over the guest's columns, and the band fill's sprites. Not Windows evidence. Proof:
+`proof/2026-12-16-widescreen-merge/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Unit tests | the eight wide tests (`wide_world`, `wide_actors`, `wide_edits`, `wide_plan`, `wide_hud`, `wide_plates`, `wide_reveal`, `wide_objects`): ok |
+| clang-format 23.1.5 | the 49 C and C++ files that differ from fb59284: no change |
+| Offline, the HUD modes' option sets, five full routes | no option, `--wide-hud original` at 1920x1080 and 2688x1216, `--wide-hud compact` and `hidden` at both: RAM hash identical to fb59284's recorded hash on every frame; Original's per-frame picture md5 and Compact's and Hidden's `--wide-log` identical to the HUD modes' recorded runs, 5 of 5 |
+| Offline, the actors' option sets (`--lag faithful`), five full routes | `--wide-objects off`: RAM hash identical to fb59284's; `--wide-objects on` at each shape: RAM hash, objects log and counters identical to 403c1ac's build, whose counters equal the actors' recorded runs; with `--wide-hud original`, `compact` or `hidden` added: RAM hash and objects log unchanged, 5 of 5 |
+| Window, 10 cases (five lands at 1920x1080 and 2688x1216) and 2 band cases | Widescreen off (actors on and Compact in the file) against fb59284: the picture and the RAM hash identical on every frame (240, or 400 in the F8/F9 case) in 12 of 12, the whole readback differing only outside the picture (the part of the buffer the readback leaves unwritten, as in "Results: HUD modes") in 10 of them; Original with actors off against fb59284's Widescreen on: pixels and RAM identical, 12 of 12; actors on with each HUD mode twice: pixels, RAM and objects log identical, 36 of 36; RAM and objects log of Compact and Hidden equal Original's with actors on, 12 of 12 |
+| Window F8/F9 (Amazon 1600, 2688x1216, actors on, Compact) | the 100 frames after F9 equal the frames after F8 in pixels and RAM; the file holds `DTNWIDE1` (5,296 bytes) and `DTNWOBJ1` (296 bytes); F8 files of Widescreen off and of Original with actors off identical to fb59284's |
+| No double draw | in every run with the counter (five routes and two state runs offline, every window case), no sprite and no pixel is drawn by the band fill and by the margins or the guest-column pass for the same sprite. Pictures with band-fill sprites and margin objects together: 42 on `full_himalayas` offline, 82 from Himalayas 1300 offline, 46 in the window (the goat in the band, `media/`) |
+
+Observed, not changed: with actors on, `full_african_mines` stops matching the game at frame 7000
+(the land after Transylvania never starts; 403c1ac does the same), so the Mines get no actors
+coverage from that route. The band fill lists only objects on the camera's page, and the margin
+passes leave out every sprite the game deletes above line 48; so in Compact and Hidden an object in
+the margins does not show above line 48 (inferred from the code; not measured).
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the

@@ -872,6 +872,14 @@ runs frame for frame; `--hud` is not saved, also when another setting is saved d
 tests `wide_plates_test`, `wide_reveal_test` and the five wide tests ok. No route check ran: the
 plates draw only the picture, and the machine's RAM hash is unchanged with every mode.
 
+## HUD modes with Widescreen actors (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD modes with Widescreen actors". The
+merge of the two branches keeps each parent's RAM hashes on the five full routes for each parent's
+option sets, and the HUD mode changes no RAM with actors on. In the window, Widescreen off and
+Original without actors equal fb59284, actors on with each HUD mode is deterministic, F8/F9 carries
+`DTNWIDE1` and `DTNWOBJ1`, and no sprite is drawn by both the band fill and the margins.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
