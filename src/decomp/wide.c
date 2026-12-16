@@ -153,8 +153,7 @@ size_t Wide_Save(uint8_t *out, size_t cap)
     size_t k = 0;
     out[k++] = s_on;
     out[k++] = s_edges.wide;
-    int fields[SECTION_FIELDS] = { s_edges.margin_left, s_edges.margin_right, s_edges.bound_left,
-                                   s_edges.bound_right };
+    int fields[SECTION_FIELDS] = { s_edges.margin_left, s_edges.margin_right, s_edges.bound_left, s_edges.bound_right };
     for (int i = 0; i < SECTION_FIELDS; i++) {
         out[k++] = (uint8_t)fields[i];
         out[k++] = (uint8_t)(fields[i] >> 8);

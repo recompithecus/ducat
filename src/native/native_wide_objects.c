@@ -125,9 +125,8 @@ void nw_objects_forget(void)
 void nw_objects_set_edge(const NwResidentsEdge *edge)
 {
     const uint8_t *ram = native_cpu_ram();
-    WideEdges e = { edge->wide,       edge->margin_left,  edge->margin_right,
-                    edge->bound_left, edge->bound_right,  ram[DT_ADDR_LAND],
-                    ram[DT_ADDR_MAP_ROW] };
+    WideEdges e = { edge->wide,        edge->margin_left, edge->margin_right,  edge->bound_left,
+                    edge->bound_right, ram[DT_ADDR_LAND], ram[DT_ADDR_MAP_ROW] };
     Wide_SetEdges(&e);
     cache_forget();
     update_sites();
@@ -268,8 +267,9 @@ void nw_objects_close_log(void)
 void nw_objects_report(FILE *f, const char *prefix)
 {
     const WideStats *st = Wide_Stats();
-    fprintf(f, "%sobjects frames=%ld spawns=%u waits=%u wait_spawns=%u wait_drops=%u full=%u kept=%u culled=%u "
-               "saturated=%u probes_level=%u parks=%u unparks=%u park_drops=%u park_none=%u\n",
+    fprintf(f,
+            "%sobjects frames=%ld spawns=%u waits=%u wait_spawns=%u wait_drops=%u full=%u kept=%u culled=%u "
+            "saturated=%u probes_level=%u parks=%u unparks=%u park_drops=%u park_none=%u\n",
             prefix, s_frames, st->spawns, st->waits, st->wait_spawns, st->wait_drops, st->full, st->kept, st->culled,
             st->saturated, st->probes_level, st->parks, st->unparks, st->park_drops, st->park_none);
 }

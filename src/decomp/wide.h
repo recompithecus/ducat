@@ -56,11 +56,11 @@ extern "C" {
 #endif
 
 typedef struct {
-    bool wide;        /* the last picture was wide */
-    int margin_left;  /* picture columns left of the guest's */
-    int margin_right; /* picture columns right of the guest's 256 */
-    int bound_left;   /* world column the picture starts at */
-    int bound_right;  /* world column the picture ends at (exclusive) */
+    bool wide;         /* the last picture was wide */
+    int margin_left;   /* picture columns left of the guest's */
+    int margin_right;  /* picture columns right of the guest's 256 */
+    int bound_left;    /* world column the picture starts at */
+    int bound_right;   /* world column the picture ends at (exclusive) */
     uint8_t land, row; /* $F6 and $F1 when the picture was composed */
 } WideEdges;
 
@@ -103,13 +103,14 @@ uint8_t Wide_Collision(uint8_t page, uint8_t cell, uint8_t game_byte);
 
 /* ---- the spawner's state (spawn.c) ---- */
 typedef struct {
-    uint16_t left, right;        /* the window the last update used */
+    uint16_t left, right; /* the window the last update used */
     uint8_t index_left, index_right, first, land, row, valid;
     uint8_t wait[WIDE_WAIT_MAX]; /* records waiting for a slot or the guest's columns */
     uint8_t waits;
     uint8_t park[WIDE_PARK_MAX][WIDE_FIELDS]; /* parked slots' bytes, by field */
     uint8_t parks;
 } WideSpawner;
+
 WideSpawner *Wide_Spawner(void);
 /* Whether a record of this kind spawns only in the guest's columns. */
 bool Wide_KindNative(uint8_t kind, uint8_t status);

@@ -73,10 +73,17 @@ def parse_log(path):
             slots[int(s)] = (int(kind, 16), int(rec), int(wx), None if x0 == '-' else (int(x0), int(x1)))
         pic = None if kv.get('pic', '-') == '-' else tuple(int(v) for v in kv['pic'].split('-'))
         parked = set() if kv.get('parked', '-') == '-' else {int(v) for v in kv['parked'].split(',')}
-        out[f] = {'cam': int(kv['cam']), 'pic': pic, 'active': kv.get('active') == '1', 'slots': slots,
-                  'parked': parked,
-                  'full': int(kv.get('full', 0)), 'land': int(kv['land']), 'row': int(kv['row']),
-                  'boss': kv.get('boss') == '1'}
+        out[f] = {
+            'cam': int(kv['cam']),
+            'pic': pic,
+            'active': kv.get('active') == '1',
+            'slots': slots,
+            'parked': parked,
+            'full': int(kv.get('full', 0)),
+            'land': int(kv['land']),
+            'row': int(kv['row']),
+            'boss': kv.get('boss') == '1',
+        }
     return out
 
 
@@ -130,11 +137,18 @@ def report(args):
         in_land = ram[LAND] < 5
         win = window_of(entry, args.window)
         jump = prev_entry is not None and abs(entry['cam'] - prev_entry['cam']) > JUMP
-        cleared = prev is not None and not any(prev[STATUS + n] & LIVE and prev[RECORD + n] != 0xFF
-                                               for n in range(1, 16))
+        cleared = prev is not None and not any(
+            prev[STATUS + n] & LIVE and prev[RECORD + n] != 0xFF for n in range(1, 16)
+        )
         cleared_now = not any(ram[STATUS + n] & LIVE and ram[RECORD + n] != 0xFF for n in range(1, 16))
-        if (prev is None or prev[LAND] != ram[LAND] or prev[ROW] != ram[ROW] or prev_entry['pic'] is None or jump
-                or cleared):
+        if (
+            prev is None
+            or prev[LAND] != ram[LAND]
+            or prev[ROW] != ram[ROW]
+            or prev_entry['pic'] is None
+            or jump
+            or cleared
+        ):
             since_start = 0
         else:
             since_start += 1
@@ -159,18 +173,46 @@ def report(args):
                     where = place(ext, window_of(prev_entry, args.window))
                     rec = prev[RECORD + n]
                     near = abs(world_x(prev, n) - world_x(prev, 0)) < NEAR
-                    cause = ('consumed' if rec != 0xFF and consumed(ram, rec) else
-                             'beaten' if kind == DEFEATED else 'near' if near else
-                             'expired' if prev[FLAGS + n] & BLINK else
-                             'fell' if prev[Y + n] >= FELL_Y else 'parked' if rec in entry['parked'] else
-                             'effect' if kind == 0 else 'other')
+                    cause = (
+                        'consumed'
+                        if rec != 0xFF and consumed(ram, rec)
+                        else (
+                            'beaten'
+                            if kind == DEFEATED
+                            else (
+                                'near'
+                                if near
+                                else (
+                                    'expired'
+                                    if prev[FLAGS + n] & BLINK
+                                    else (
+                                        'fell'
+                                        if prev[Y + n] >= FELL_Y
+                                        else 'parked' if rec in entry['parked'] else 'effect' if kind == 0 else 'other'
+                                    )
+                                )
+                            )
+                        )
+                    )
                     despawns[kind][where] += 1
                     if where == 'inside' and cause == 'other' and since_start > 0 and not cleared_now:
-                        pops.append((f, 'despawn/' + cause, n, kind, rec, world_x(prev, n), ext,
-                                     window_of(prev_entry, args.window)))
+                        pops.append(
+                            (
+                                f,
+                                'despawn/' + cause,
+                                n,
+                                kind,
+                                rec,
+                                world_x(prev, n),
+                                ext,
+                                window_of(prev_entry, args.window),
+                            )
+                        )
                     if events:
-                        events.write('%d despawn slot=%d kind=%02X record=%d x=%d ext=%s win=%s %s %s\n' % (
-                            f, n, kind, rec, world_x(prev, n), ext, window_of(prev_entry, args.window), where, cause))
+                        events.write(
+                            '%d despawn slot=%d kind=%02X record=%d x=%d ext=%s win=%s %s %s\n'
+                            % (f, n, kind, rec, world_x(prev, n), ext, window_of(prev_entry, args.window), where, cause)
+                        )
                 if now and not same and ram[STATUS + n] & WORLD:
                     kind = ram[KIND + n]
                     ext = entry['slots'].get(n, (0, 0, 0, None))[3]
@@ -181,8 +223,10 @@ def report(args):
                     if where == 'inside' and origin == 'record' and since_start >= START:
                         pops.append((f, 'spawn', n, kind, rec, world_x(ram, n), ext, win))
                     if events:
-                        events.write('%d spawn slot=%d kind=%02X record=%d x=%d ext=%s win=%s %s %s\n' % (
-                            f, n, kind, rec, world_x(ram, n), ext, win, where, origin))
+                        events.write(
+                            '%d spawn slot=%d kind=%02X record=%d x=%d ext=%s win=%s %s %s\n'
+                            % (f, n, kind, rec, world_x(ram, n), ext, win, where, origin)
+                        )
         # lost: visits of records inside the window
         held = {ram[RECORD + n] for n in live} | entry['parked']
         current = set()
@@ -191,8 +235,18 @@ def report(args):
                 if win[0] <= x <= win[1]:
                     key = (ram[LAND], ram[ROW], y)
                     current.add(key)
-                    v = visits.setdefault(key, {'first': f, 'held': False, 'consumed': False, 'kind': kind, 'x': x,
-                                                'frames': 0, 'due': not (hidden and kind in NATIVE_KINDS)})
+                    v = visits.setdefault(
+                        key,
+                        {
+                            'first': f,
+                            'held': False,
+                            'consumed': False,
+                            'kind': kind,
+                            'x': x,
+                            'frames': 0,
+                            'due': not (hidden and kind in NATIVE_KINDS),
+                        },
+                    )
                     v['frames'] += 1
                     v['due'] |= entry['cam'] <= x <= entry['cam'] + 255
                     v['held'] |= y in held
@@ -222,8 +276,10 @@ def report(args):
         print('  frames %s-%s land=%d row=%d record=%d kind=%02X x=%d' % item)
     for land in sorted(live_by_land):
         h = live_by_land[land]
-        print('land %d: live slots max %d, frames at 15 %d; spawner waits for a slot %d' % (
-            land, max(h), h.get(15, 0), full_by_land.get(land, 0)))
+        print(
+            'land %d: live slots max %d, frames at 15 %d; spawner waits for a slot %d'
+            % (land, max(h), h.get(15, 0), full_by_land.get(land, 0))
+        )
 
 
 def main():

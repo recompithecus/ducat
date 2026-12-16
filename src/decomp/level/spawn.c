@@ -205,12 +205,13 @@ static bool Record_NeedsSlot(uint8_t y)
 }
 
 #define PARK_RECORD (DT_ROW_RECORD - DT_OBJ_BASE) / OBJ_SLOTS /* the field of $07F0 */
-#define PARK_NEAR   32                                       /* columns past the guest's an object comes back at */
+#define PARK_NEAR   32                                        /* columns past the guest's an object comes back at */
 #define PARK_MARGIN 32 /* a visible object is parked for one this much nearer Scrooge */
 
 static uint16_t Parked_X(const uint8_t *b)
 {
-    return (uint16_t)(b[(DT_ROW_POS_PAGE - DT_OBJ_BASE) / OBJ_SLOTS] << 8 | b[(DT_ROW_POS_X - DT_OBJ_BASE) / OBJ_SLOTS]);
+    return (uint16_t)(b[(DT_ROW_POS_PAGE - DT_OBJ_BASE) / OBJ_SLOTS] << 8 |
+                      b[(DT_ROW_POS_X - DT_OBJ_BASE) / OBJ_SLOTS]);
 }
 
 static bool Parked(const WideSpawner *s, uint8_t y)
@@ -410,8 +411,8 @@ static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
         Spawn_TimedAtEdge(xp, yp);
         Wide_Window(&left, &right);
     }
-    if (!s->valid || s->land != gLand || s->row != gMapRow || s->first != gSpawnFirst ||
-        s->index_left != gSpawnLeft || s->index_right != gSpawnRight) {
+    if (!s->valid || s->land != gLand || s->row != gMapRow || s->first != gSpawnFirst || s->index_left != gSpawnLeft ||
+        s->index_right != gSpawnRight) {
         s->left = camera;
         s->right = (uint16_t)(camera + 0xFF);
         s->waits = 0;
