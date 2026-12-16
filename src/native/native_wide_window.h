@@ -17,6 +17,9 @@
  *              guest frame unchanged in the middle on black, at the same
  *              scale, so the guest frame never changes size
  *   actors     none outside the guest's 256 columns (a candidate blocker)
+ *   HUD        placed by the picture's width, its groups docked to the
+ *              edges (native_wide_hud.h); hud_records says the guest draws
+ *              the HUD's sprite records over Scrooge (the sprite compositor)
  */
 #pragma once
 #include <stdbool.h>
@@ -38,7 +41,7 @@ typedef struct {
 /* False for a drawable that holds no game pixel (minimised): the window shows
  * its normal picture. guest: the 256x240 frame to place (app_present_guest). */
 bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,
-                     NwShown *out);
+                     bool hud_records, NwShown *out);
 
 #ifdef __cplusplus
 }

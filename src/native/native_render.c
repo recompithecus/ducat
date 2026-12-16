@@ -272,6 +272,12 @@ void nv_render_source(const NvVideo *v, const NvRenderOptions *o, uint16_t *inde
     draw_lines(v, o, 0, NV_HEIGHT - 1, index, NULL, source);
 }
 
+void nv_render_source_lines(const NvVideo *v, const NvRenderOptions *o, int first, int last, uint16_t *index,
+                            NvSource *source)
+{
+    draw_lines(v, o, first, last, index, NULL, source);
+}
+
 bool nv_sprite0_hit(const NvVideo *v, int *hit_x, int *hit_y)
 {
     NvSprite sprite0 = oam_sprite(v, 0);

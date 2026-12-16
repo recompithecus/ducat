@@ -8,8 +8,11 @@
  * background, the picture is the guest frame centred on black.
  * docs/WIDESCREEN.md.
  *
- *   HUD band   the lines above the playfield keep the guest's HUD in the
- *              guest's columns; the margins repeat the HUD's edge column
+ *   HUD band   the lines above the playfield: the HUD placed by the
+ *              picture's width, its groups docked to the edges, and the
+ *              gameplay drawn over it kept with the guest frame
+ *              (native_wide_hud.h). With NwFrame.hud_guest the HUD stays in
+ *              the guest's columns and the margins repeat its edge column
  *   seam       inside the guest's columns the decoded background is drawn
  *              too and compared with the guest's own background, pixel by
  *              pixel, on every playfield line below the split line: the
@@ -28,6 +31,7 @@
 #include "native/native_render.h"
 #include "native/native_wide_actors.h"
 #include "native/native_wide_edits.h"
+#include "native/native_wide_hud.h"
 #include "native/native_wide_plan.h"
 #include "native/native_wide_world.h"
 
@@ -45,6 +49,8 @@ typedef struct {
     NwGame game;
     const NwEdits *edits; /* the run's tile edits; NULL: the level data alone */
     const NwGame *actors; /* the RAM the shown OAM was built from (the frame before); NULL: no actors */
+    bool hud_records;     /* argb draws the HUD's sprite records whatever Scrooge's Y (the sprite compositor) */
+    bool hud_guest;       /* the HUD stays with the guest frame (--wide-hud off) */
 } NwFrame;
 
 typedef struct {
@@ -59,6 +65,7 @@ typedef struct {
     int edits_drawn;                  /* edited 16x16 quadrants drawn from the model */
     long actor_pixels;                /* sprite pixels drawn in the margins */
     int actor_checked, actor_matched; /* the guest's sprites in the list, and those its OAM holds */
+    NwHudResult hud;                  /* where the HUD went */
 } NwResult;
 
 /* Compose the picture (plan->picture_w x plan->picture_h ARGB). */

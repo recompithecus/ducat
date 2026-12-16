@@ -399,7 +399,7 @@ static bool wide_picture(int ow, int oh, NwShown *wide)
     AppPresentation p;
     app_present_get(&p);
     bool tall = p.aspect == APP_ASPECT_8_7;
-    if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), wide)) {
+    if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide)) {
         return false;
     }
     s_wide_shown++;

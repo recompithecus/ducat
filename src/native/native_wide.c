@@ -202,8 +202,17 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
             picture[y * width + x] = room ? s_strip_argb[y * width + x] : BLACK;
         }
     }
-    fill_hud_band(f, plan, r->span.guest_x, r->playfield_top, picture);
+    if (f->hud_guest) {
+        fill_hud_band(f, plan, r->span.guest_x, r->playfield_top, picture);
+        r->hud.state = NW_HUD_GUEST;
+    }
     place_guest(plan, r->span.guest_x, f->argb, picture);
+    if (!f->hud_guest) {
+        NwHudBand band = { f->video,         f->argb,           f->game.ram, f->hud_records,
+                           r->playfield_top, r->span.guest_x, width };
+        NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
+        nw_hud_band(&band, &hud, picture, &r->hud);
+    }
     r->wide = true;
 }
 

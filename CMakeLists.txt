@@ -354,6 +354,15 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
     target_include_directories(wide_actors_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Hor+ HUD band: its plan, groups and layers (pure C, a made-up frame, no ROM).
+    add_executable(wide_hud_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_hud_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_hud_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_hud_test PRIVATE m)
+    endif()
 endif()
 
 # The native runtime (docs/NATIVE-RUNTIME.md): the same generated C as the
@@ -420,6 +429,7 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${_nes_cyc}/cyc_png.c")
@@ -449,6 +459,7 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
         "${CMAKE_SOURCE_DIR}/src/game/ducktales_state.c"

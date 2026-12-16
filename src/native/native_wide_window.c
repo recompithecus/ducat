@@ -35,7 +35,7 @@ static void centred(const NwPlan *plan, const uint32_t *guest)
     }
 }
 
-static void compose(const uint32_t *guest)
+static void compose(const uint32_t *guest, bool hud_records)
 {
     memset(&s_result, 0, sizeof s_result);
     if (!nv_cycle_fill(&s_video)) {
@@ -45,12 +45,12 @@ static void compose(const uint32_t *guest)
     }
     size_t prg_size = 0;
     const uint8_t *prg = native_prg(&prg_size);
-    NwFrame f = { &s_video, guest, { native_cpu_ram(), prg, prg_size }, nw_watch_edits() };
+    NwFrame f = { &s_video, guest, { native_cpu_ram(), prg, prg_size }, nw_watch_edits(), NULL, hud_records, false };
     nw_compose(&f, &s_plan, s_picture, &s_result);
 }
 
 bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,
-                     NwShown *out)
+                     bool hud_records, NwShown *out)
 {
     NwPlanInput in = { drawable_w, drawable_h, aspect_num, aspect_den };
     if (!guest) {
@@ -67,7 +67,7 @@ bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_
     }
     uint64_t generation = cyc_render_generation();
     if (!same_plan || generation != s_generation) {
-        compose(guest);
+        compose(guest, hud_records);
         s_generation = generation;
         s_valid = true;
     }

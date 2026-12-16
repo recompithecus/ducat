@@ -14,10 +14,15 @@
  *       <frame> <W>x<H> wide=0|1 [why="..."] view=<x> world=<x> guest=<col>
  *       room=<row>:<first page>-<last page> seam=<differ>/<checked>
  *       edits=<quadrants drawn from the tile edit model>
+ *       hud=<docked|whole|guest|none> band=<gameplay>/<covered>
+ *       (native_wide_hud.h: where the HUD went, the band pixels kept with
+ *       the guest frame and the HUD pixels drawn from its own render)
  *   and at the end, on stdout, the model's counts (native_wide_edits.h):
  *       wide edits: decodes= unbinds= edits= unbound= wrapped= forgets= overflows=
  *   --wide-edits off        draw the level data alone (the spike's picture),
  *                           without the tile edit model, to compare
+ *   --wide-hud off          keep the HUD with the guest frame (the picture
+ *                           before the HUD band was parted), to compare
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -86,6 +91,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->log_path = v;
     } else if (!strcmp(a, "--wide-edits") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->no_edits = !strcmp(v, "off");
+    } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->hud_guest = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->actors = !strcmp(v, "on");
     } else {
@@ -157,6 +164,11 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d", r->view_x, r->span.world_x,
             r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
             r->edits_drawn);
+    static const char *const HUD[] = { "none", "docked", "whole", "guest" };
+    fprintf(d->log, " hud=%s band=%ld/%ld", HUD[r->hud.state], r->hud.gameplay, r->hud.covered);
+    if (r->hud.why) {
+        fprintf(d->log, " hud_why=\"%s\"", r->hud.why);
+    }
     if (d->actors) {
         fprintf(d->log, " actors=%ld check=%d/%d", r->actor_pixels, r->actor_matched, r->actor_checked);
     }
@@ -176,7 +188,8 @@ bool nw_dump_frame(NwDump *d, long frame)
     NwGame before = { s_prev_ram, prg, prg_size };
     bool actors = d->actors && s_prev_frame == frame - 1;
     NwFrame f = {
-        &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size }, nw_watch_edits(), actors ? &before : NULL
+        &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size }, nw_watch_edits(), actors ? &before : NULL,
+        false,    d->hud_guest
     };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;

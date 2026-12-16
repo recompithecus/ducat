@@ -25,6 +25,7 @@ typedef struct {
     FILE *log;
     bool no_edits; /* --wide-edits off */
     bool actors;   /* --wide-actors on */
+    bool hud_guest; /* --wide-hud off */
 } NwDump;
 
 /* argv[*i] is a --wide-* option: take it (and its value) and return true. */
