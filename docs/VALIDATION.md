@@ -837,6 +837,15 @@ On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD band coverage". 
 HUD (lines 0-46) holds the same screen's level data on 100 % of wide frames; the game's nametable 1
 equals the decode on 99.96 % of 1,590,564 tiles. No wide frame has a black margin column.
 
+## Band fill (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: band fill". `ducktales_native
+--wide-band-fill on` (offline, off by default) on the five full routes at 1920x1080 and 2688x1216:
+RAM hashes identical to 35d3ba8 with it (5 of 5); without it, RAM hashes, `--wide-log` and every
+frame's game-pixel picture identical to 35d3ba8 (5 of 5, both shapes). The band is filled on 20,414
+of 20,414 wide frames and 237 row-scroll frames, 0 black pixels; 396 object-frames lose band
+sprites (3 kinds), none of them in the shown OAM.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

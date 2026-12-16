@@ -32,6 +32,7 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_residents.[ch]` | Resident pool: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline with `--wide-residents`, in the window with Widescreen actors), at its `config/game.toml` site in the frame loop ("Pool site"), and its save-state section |
 | `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the edges of the picture the window shows after every machine frame, for the pool's next step, and the lists the picture draws |
 | `src/native/native_wide_sections.[ch]` | The Hor+ sections after a save state's machine: the tile edit model, then the resident pool |
+| `src/native/native_wide_fill.[ch]` | Band fill: the HUD band drawn from the level data, the base of a picture without the HUD or with a redesigned one (offline only, `ducktales_native --wide-band-fill on`) |
 | `src/native/native_wide_band.[ch]`, `tools/hud_band_coverage.py` | HUD band coverage: a measure of what the level data holds under the HUD and in the margins, and HUD-less media (offline only, `ducktales_native --wide-band-log`, `--wide-band-out`) |
 | `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
 | `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
@@ -86,8 +87,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 - Slide: the picture follows the guest's view. Near a bound it stops at the bound, and the margin
   goes to the other side. When the room is narrower than the picture (a one-screen shaft), the
   room is centred on black.
-- Boss fights keep the guest frame. The boss arena's columns come from map 5 (LEVELS.md), so the
-  room's own map does not describe them. This decision is recorded here.
+- Boss fights keep the guest frame. This decision is recorded here. (It was made when the arena was
+  thought to come from map 5; the Transylvania fight shows the land's own row 3, page 5, see
+  LEVELS.md "Boss trigger and checkpoint". The decision has not been reviewed since.)
 
 ## Picture
 
@@ -1090,6 +1092,102 @@ and 281 at 2688x1216, and Amazon row 0 (two screens) leaves 25 at 2688x1216.
 Not verified: the African Mines, one-screen rooms and walls in reach by a route, the Amazon,
 Himalayas and Moon bosses, even pages' top lines on screen (the game never shows them: the HUD guard
 keeps them out of nametable 0 and row scrolls run only on odd pages), the Windows build.
+
+## Band fill (offline)
+
+Status: spike, offline only, off by default. `ducktales_native --wide-band-fill on` draws the world
+in the HUD band instead of the HUD. It is the shared base of the planned HUD setting's Compact and
+Hidden modes: a mode composes the picture with `NwFrame.band_fill` (and `band_ram`) and then draws
+its own HUD, or none, over the result. The fill holds no HUD layout of its own. Without the option
+nothing of it runs, and the picture is the docked HUD's, byte for byte (results below).
+
+- **Band.** Lines 0 to the playfield's first line - 1 (the HUD segment), and on the lines from there
+  to 47 the playfield pixels that show the HUD's own tiles. The game keeps tile rows 0-5 of
+  nametable 0 for the HUD (the HUD guard, RENDERING.md), so when the split falls above line 48 the
+  playfield shows the HUD's last tile row over even pages (a grey line under the boxes on line 46).
+  On odd pages those lines are the world's and stay the guest's.
+- **World Y.** A map row is one 240-line screen, so the band of a wide frame is the top of the screen
+  the playfield shows: the room's strip that the picture already draws, tile edits included (the
+  coverage measure verified row x 240 on 20,414 of 20,414 wide frames). During a row scroll (a frame
+  that is not wide) the fill takes the world Y whose decode reproduces the guest's playfield
+  background, by the coverage measure's rule (candidate rows `$F1` - 2 to + 1; at least 30,720
+  pixels compared, under 2 % differ, under 5 % without a decode), and draws the guest's columns of
+  the band from it, often from the adjacent row. A row-scroll frame with no verified candidate, and
+  every other frame that is not wide (boss fights, deaths, transitions), keeps the guest frame with
+  its HUD. Black only where no screen holds data.
+- **Kept.** The guest's gameplay pixels in the band stay as the game drew them, by the HUD band's
+  own layers (`nw_hud_layers`, the rule `nw_hud_band` parts the band with): Scrooge and objects whose
+  `$0600` bit 4 lets them into the band in front of the background, and behind the background only
+  where the world there is transparent. Nothing of the guest's playfield is painted over except the
+  HUD guard's pixels above.
+- **Band sprites.** The sprite builder deletes every sprite with an OAM Y under `$30` of every slot
+  but Scrooge's, unless the slot's `$0600` bit 4 is set (`src/decomp/sprites.c` `draw_slot`). The
+  fill lists those sprites (`nw_actors_build_band`) from the RAM the shown OAM was built from (the end
+  of the frame before), for live world objects on the camera's page whose sprites pass the
+  builder's carry tests, and draws them by the residents' rule: only on pixels that show
+  background, the world's in the band and the guest's below it (a deleted sprite may reach under
+  the band), never over a guest sprite, behind-background sprites under opaque background. The
+  machine is not written. `--wide-band-sprites off` lists them without drawing, to compare.
+- **Log.** With the option each `--wide-log` line ends with `fill=<none|row|scroll>:<world Y of line
+  0> data= black= kept= split=<HUD guard pixels> scroll=<differ>/<checked>/<none> bandobj= bandspr=
+  bandpx= found=<listed sprites in the shown OAM> peers=<the same objects' other sprites in the
+  OAM>/<kept by the builder> slots=<slot:kind:record>`. `hud=filled` marks a filled wide frame.
+
+## Results: band fill (2026-12-16, aka, ROMLESS headless build on Linux)
+
+Five full routes at 1920x1080 and 2688x1216. Base 35d3ba8, code b43dd14 (the fill and the sprites)
+and a68e1bd (`--wide-band-sprites`; its default run equals b43dd14's log on every compared line).
+aka had headroom and no owner session (no `korri-game-*` unit; CPU pressure some avg10 0.00-0.58 at
+each start); low-weight units, `nix develop --builders ''`. Not Windows evidence. Proof:
+`proof/2026-12-16-hud-band-fill/` in the main checkout (ignored). `full_african_mines` repeats
+`full_transylvania` for frames 0-6999, so those frames are counted once.
+
+| Check | Result |
+|---|---|
+| No `--wide-*` option (Widescreen off, offline) | RAM hash identical to 35d3ba8 on 5 of 5 routes, every frame |
+| `--wide-window`, no new option (the docked HUD) | RAM hash, `--wide-log` and the game-pixel picture of every frame (md5 of 46,840 canvases per shape) identical to 35d3ba8 on 5 of 5 routes at both shapes |
+| `--wide-band-fill on` | RAM hash identical to 35d3ba8 (with and without a window) on 5 of 5 routes at both shapes: no machine change |
+| Wide frames filled | 20,414 of 20,414 (`fill=row`); 0 black band pixels at either shape |
+| Row-scroll frames filled | 237 from a verified world Y (Transylvania 120, Moon 117), 15 not verified (keep the HUD); 0 black pixels |
+| HUD guard pixels replaced | 3,322,375 (both shapes the same: guest columns only) |
+| Guest gameplay pixels kept in the band | 25,264 (the pixels `nw_hud_layers` marks as gameplay; at frame 1380 of the Amazon, Scrooge on the vine) |
+| Unit tests | `wide_hud_test` (the fill's layers, black, kept, behind, the guard on even and odd pages), `wide_actors_test` (the band list), `wide_world_test`, `wide_plan_test`, `wide_edits_test`: ok |
+
+Objects that lose sprites in the band (both shapes the same; counts per frame are object-frames):
+
+| Route | Kind | Frames (slot) | Object-frames | In the shown OAM (`found`) | Other sprites in the OAM (`peers`) | Drawn |
+|---|---|---|---|---|---|---|
+| `full_transylvania` | `$11` (the ghost; no land record) | 2714-2788 (15), 2898-2928 (5) | 106 | 0 | 0 of 0: the whole object was in the band, so the game showed none of it | 106 frames, wide |
+| `full_transylvania` | `$27` (no land record) | 8 runs in the boss fight, 3620-5635 (slots 9, 10) | 244 | 0 | 0 of 0 | no: boss-fight frames keep the guest frame |
+| `full_himalayas` | `$1B` (the goat; no land record) | 1330-1352, 1370-1392 (13) | 46 | 0 | 223 of 223 | 46 frames, wide |
+| `full_amazon`, `full_moon`, the Mines' own frames | none | | 0 | | | |
+
+396 object-frames, 1,665 sprites; 152 frames drawn (45,317 pixels per shape). `found=0` on every
+frame: the listed sprites are none of the game's. `peers` 274 of 274: where the game drew part of
+the object, the list's other sprites are its OAM entries, so the list places the deleted sprites
+where the builder would have put them.
+
+Media (`media/`): `<shape>-<case>-<route>-<frame>.png` at window size, three pictures stacked:
+Widescreen today (docked HUD), the fill with `--wide-band-sprites off`, the fill with the sprites;
+`zoom-*-px-x3.png` the same three in game pixels. The goat (`full_himalayas` 1345, 1380): cut at
+the band in the first two, whole in the third. The ghost (`full_transylvania` 2750, 2910): absent in
+the first two, drawn in the band in the third. Also open world (Amazon 1215), Scrooge on the vine
+(Amazon 1380: the guard's grey line gone), and row scrolls (Transylvania 1430, Moon 1720: the band
+from the row above).
+
+What it shows and does not show:
+
+- **Shown.** The band can show the world at its own place on every wide frame of the routes and on
+  the verified row-scroll frames, with Scrooge kept and the deleted enemy sprites back, with no
+  change to the machine.
+- **Visible change.** An enemy the console never shows (the ghost wholly in the band) now appears.
+  That is presentation, not gameplay, but a player sees more than on the console.
+- **Not built or not shown.** The window (offline only), boss fights and deaths (they keep the HUD;
+  the boss fight's `$27` sprites stay deleted), the 15 unverified row-scroll frames (the HUD flashes
+  there), band sprites of objects off the camera's page (the margins' actors do not draw their band
+  part), the redraw's order against residents (a resident drawn later can cover a band sprite), a
+  behind-background gameplay sprite under an opaque HUD pixel (it stays hidden), the African
+  Mines, `--decomp replace`, and Windows.
 
 ## Not built (follow-ups)
 
