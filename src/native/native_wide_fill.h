@@ -82,6 +82,7 @@ typedef struct {
     const uint32_t *world;       /* width x 240 ARGB: the level data's picture */
     const uint8_t *world_opaque; /* width x 240: 1 where its background is opaque */
     const uint8_t *world_data;   /* width x 240: 1 where it holds level data */
+    uint8_t *front;              /* width x 240 or NULL: set to 1 where a guest gameplay pixel is kept */
 } NwFillBand;
 
 /* Fill the band of picture (width x 240 ARGB) and under (256 x 240). */

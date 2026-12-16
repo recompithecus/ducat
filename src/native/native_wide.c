@@ -33,6 +33,10 @@ static uint8_t s_strip_data[MAX_PICTURE_W * NV_HEIGHT];
 static uint8_t s_band_under[NV_WIDTH * NV_HEIGHT];
 static NwActorSprite s_band[NW_ACTOR_SPRITES_MAX];
 static int s_band_count;
+static uint8_t s_front[MAX_PICTURE_W * NV_HEIGHT];
+static NwHudSource s_source;
+static NwPlate s_plates[NW_PLATES];
+static int s_fill_top, s_fill_guest_x;
 
 static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, uint32_t *picture)
 {
@@ -247,9 +251,12 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
                      pf->y == pf->first_line,
                      s_strip_argb,
                      s_strip_opaque,
-                     s_strip_data };
+                     s_strip_data,
+                     s_front };
     nw_fill_band(&b, picture, s_band_under, &r->fill);
     r->hud.state = NW_HUD_FILLED;
+    s_fill_top = pf->first_line;
+    s_fill_guest_x = span->guest_x;
     if (!s_band_count || f->band_sprites_hidden) {
         return;
     }
@@ -264,6 +271,7 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             nv_to_argb(&s_over[i], &picture[i], 1);
+            s_front[i] = 1;
         }
     }
 }
@@ -328,7 +336,7 @@ static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const N
     return true;
 }
 
-void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
     memset(r, 0, sizeof *r);
     s_band_count = 0;
@@ -395,6 +403,71 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         draw_residents_over_guest(f, pf, width, r, picture);
     }
     r->wide = true;
+}
+
+int nw_compose_rows(int hud_mode, const NwPlan *plan)
+{
+    if (hud_mode == NW_HUD_MODE_ORIGINAL) {
+        return plan->picture_h;
+    }
+    NwPlatesLayout l;
+    nw_plates_layout(plan, &l);
+    return plan->picture_h + l.pad_top;
+}
+
+NwPlan nw_plan_padded(const NwPlan *plan, int pad_top)
+{
+    NwPlan p = *plan;
+    p.picture_h += pad_top;
+    p.origin_y -= pad_top * p.scale;
+    return p;
+}
+
+/* The plates a frame shows: Compact the purse and the clock (and the total
+ * while paused), Hidden what the reveal model says; none while the HUD gate
+ * is shut. */
+static unsigned plates_shown(const NwFrame *f, const NwHudSource *src)
+{
+    if (!src->open) {
+        return 0;
+    }
+    if (f->hud_mode == NW_HUD_MODE_HIDDEN) {
+        return f->hud_reveal;
+    }
+    return NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK) |
+           (src->paused ? NW_PLATE_BIT(NW_PLATE_TOTAL) : 0);
+}
+
+void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+{
+    if (f->hud_mode == NW_HUD_MODE_ORIGINAL) {
+        compose(f, plan, picture, r);
+        return;
+    }
+    NwPlatesLayout l;
+    nw_plates_layout(plan, &l);
+    int width = plan->picture_w;
+    for (int i = 0; i < l.pad_top * width; i++) {
+        picture[i] = BLACK;
+    }
+    uint32_t *pic = picture + (size_t)l.pad_top * width;
+    NwFrame g = *f;
+    g.band_fill = true;
+    if (width <= MAX_PICTURE_W) {
+        memset(s_front, 0, (size_t)width * NV_HEIGHT);
+    }
+    compose(&g, plan, pic, r);
+    r->pad_top = l.pad_top;
+    if (r->fill.map == NW_FILL_NONE) {
+        return;
+    }
+    NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, s_fill_top, s_fill_guest_x, width };
+    nw_hud_source(&band, &s_source);
+    r->plates = plates_shown(f, &s_source);
+    if (r->plates) {
+        nw_plates_build(&s_source, s_plates);
+        r->plate_pixels = nw_plates_draw(&l, s_plates, r->plates, picture, width, s_front);
+    }
 }
 
 static void blit(const NwPlan *plan, int picture_w, int origin_x, int w, int h, const uint32_t *picture,

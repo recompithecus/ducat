@@ -371,6 +371,22 @@ if(DUCKTALES_HEADLESS)
     if(NOT MSVC)
         target_link_libraries(wide_hud_test PRIVATE m)
     endif()
+    # Unit test of the HUD setting's plates: the layout over the window ladder, the cut and the drawing (pure C, no ROM).
+    add_executable(wide_plates_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_plates_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
+    target_include_directories(wide_plates_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of Hidden mode's reveal model (pure C, made-up RAM, no ROM).
+    add_executable(wide_reveal_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_reveal_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_reveal.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_reveal_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_reveal_test PRIVATE m)
+    endif()
 endif()
 
 # The native runtime (docs/NATIVE-RUNTIME.md): the same generated C as the
@@ -439,6 +455,8 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_reveal.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_band.c"
@@ -475,6 +493,8 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_reveal.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window_actors.c"

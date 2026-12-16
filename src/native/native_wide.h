@@ -47,6 +47,16 @@
  *              guest's columns. With NwFrame.band_ram the object sprites the
  *              builder deletes in the band are drawn from those slots, by
  *              the residents' background rule
+ *   HUD modes  with NwFrame.hud_mode Compact or Hidden (the HUD setting) the
+ *              band is filled as above, and on each frame whose band was
+ *              filled the HUD's plates (native_wide_plates.h) are drawn over
+ *              it, behind the band's gameplay pixels: Compact the purse and
+ *              the clock (the total too while paused), Hidden those
+ *              NwFrame.hud_reveal names (native_wide_reveal.h). The picture
+ *              then holds the layout's pad_top rows above its 240 lines
+ *              (nw_compose_rows), black but for the plates. A frame whose
+ *              band is not filled stays as the band fill leaves it: the
+ *              guest frame with its own HUD
  */
 #pragma once
 #include "native/native_render.h"
@@ -55,6 +65,7 @@
 #include "native/native_wide_fill.h"
 #include "native/native_wide_hud.h"
 #include "native/native_wide_plan.h"
+#include "native/native_wide_plates.h"
 #include "native/native_wide_world.h"
 
 #ifdef __cplusplus
@@ -79,6 +90,8 @@ typedef struct {
     bool band_fill;                 /* the band shows the world, not the HUD (native_wide_fill.h) */
     const NwGame *band_ram;         /* the RAM the shown OAM was built from: the band's object sprites; NULL: none */
     bool band_sprites_hidden;       /* list the band's object sprites but draw none (a comparison) */
+    int hud_mode;                   /* NwHudMode; Compact and Hidden fill the band whatever band_fill says */
+    unsigned hud_reveal;            /* Hidden: the plates shown (nw_reveal_plates) */
 } NwFrame;
 
 typedef struct {
@@ -99,10 +112,21 @@ typedef struct {
     int exit_found;                   /* exit sprites that the shown OAM holds (0: no second drawing) */
     NwHudResult hud;                  /* where the HUD went */
     NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
+    int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
+    unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
+    long plate_pixels;
 } NwResult;
 
-/* Compose the picture (plan->picture_w x plan->picture_h ARGB). */
+/* Rows the composed picture has: plan->picture_h, and with a HUD mode the
+ * layout's rows above it (native_wide_plates.h). */
+int nw_compose_rows(int hud_mode, const NwPlan *plan);
+
+/* Compose the picture (plan->picture_w x nw_compose_rows ARGB). */
 void nw_compose(const NwFrame *frame, const NwPlan *plan, uint32_t *picture, NwResult *result);
+
+/* The plan of a composed picture with pad_top rows above its 240 lines: its
+ * height and origin moved up by them. */
+NwPlan nw_plan_padded(const NwPlan *plan, int pad_top);
 
 /* The window's pixels (drawable_w x drawable_h): the picture scaled by
  * plan->scale with nearest neighbour at plan->origin, black around it. */

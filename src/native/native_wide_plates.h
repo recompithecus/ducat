@@ -1,0 +1,101 @@
+/*
+ * native_wide_plates.h - the HUD setting's plates (native/native_wide_plates.c,
+ * docs/WIDESCREEN.md "HUD modes"): with Compact or Hidden the HUD band shows
+ * the world (native_wide_fill.h), and the game's HUD comes back as plates cut
+ * from its own render (nw_hud_source) and docked to the window. Nothing is
+ * redrawn or scaled: every plate pixel is a pixel of the game's HUD at the
+ * picture's own scale. Read-only on the machine. Owns no setting.
+ *
+ *   plates   purse: the left box ($ and money, HP and its dots) without its
+ *            tile row 3 (lines 24-31, the notch row) and with the notch on
+ *            its right edge straightened from the edge of line 16. clock:
+ *            the TIME box without tile row 2 (lines 16-23), its left notch
+ *            straightened the same way, and the lives P.n cut from the
+ *            centre group and placed under TIME. total (pause only): the
+ *            left box's frame around the TOTAL label and the $, total and
+ *            trailing 0 row. Pixels outside a plate row's frame stay the
+ *            world's, so the boxes keep their rounded corners
+ *   layout   a pure function of the window's plan: a HUD field, the picture
+ *            capped at 16:9 of the canvas's height and centred, holds the
+ *            purse at its left and the clock at its right, one tile in; the
+ *            row sits one tile from the canvas's top, or on the black rows
+ *            above the picture when they hold it. The total sits between
+ *            them, or on its own row (above on black, else below) when that
+ *            row cannot hold it. Height decides the row, width the spread
+ *   front    gameplay sprites in the band (Scrooge, the redrawn object
+ *            sprites) stay in front of the plates
+ */
+#pragma once
+#include "native/native_wide_hud.h"
+#include "native/native_wide_plan.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    NW_HUD_MODE_ORIGINAL, /* the game's band, its groups docked (native_wide_hud.h) */
+    NW_HUD_MODE_COMPACT,  /* the band shows the world; purse and clock plates, the total while paused */
+    NW_HUD_MODE_HIDDEN,   /* the band shows the world; plates only as native_wide_reveal.h shows them */
+    NW_HUD_MODE_COUNT
+} NwHudMode;
+
+#define NW_PLATE_H             32 /* four tile rows */
+#define NW_PLATE_INSET         8  /* one tile from the field's edges and the canvas's top */
+#define NW_PLATE_LETTERBOX_GAP 8  /* plate to picture when the row sits on the black rows */
+#define NW_PLATE_FIELD_NUM     16 /* the HUD field is at most 16:9 of the canvas's height */
+#define NW_PLATE_FIELD_DEN     9
+#define NW_PLATE_PURSE_W       93 /* the left box, columns 9-101: six dots (48-95) fit once the notch is gone */
+#define NW_PLATE_CLOCK_W       87 /* the TIME box, columns 161-247 */
+#define NW_PLATE_TOTAL_W       93 /* the left box's frame */
+#define NW_PLATE_MAX_W         93
+/* Rows above the picture a composed picture may hold: two plate rows. */
+#define NW_PLATES_PAD_MAX (2 * (NW_PLATE_H + NW_PLATE_LETTERBOX_GAP))
+
+typedef enum {
+    NW_PLATE_PURSE,
+    NW_PLATE_CLOCK,
+    NW_PLATE_TOTAL,
+    NW_PLATES
+} NwPlateId;
+
+#define NW_PLATE_BIT(id) (1u << (id))
+
+typedef struct {
+    int x, y, w, h; /* picture columns and lines; y < 0 lies on the rows above the picture */
+} NwPlateRect;
+
+typedef struct {
+    int field_x, field_w; /* the HUD field's picture columns */
+    int pad_top;          /* rows above the picture the composed picture holds (black but for plates) */
+    NwPlateRect plate[NW_PLATES];
+} NwPlatesLayout;
+
+/* The plates' places for a window's plan (aspect included). */
+void nw_plates_layout(const NwPlan *plan, NwPlatesLayout *out);
+
+/* Pixels of the picture's 240 lines the plates in `shown` (NW_PLATE_BIT)
+ * cover, per mille of the picture. */
+int nw_plates_cover_permille(const NwPlatesLayout *l, const NwPlan *plan, unsigned shown);
+
+typedef struct {
+    int w;
+    uint32_t argb[NW_PLATE_H * NW_PLATE_MAX_W];
+    uint8_t opaque[NW_PLATE_H * NW_PLATE_MAX_W];
+} NwPlate;
+
+/* Cut the three plates out of the HUD's own render. */
+void nw_plates_build(const NwHudSource *src, NwPlate plates[NW_PLATES]);
+
+/* Draw the plates in `shown` into picture (width columns, l->pad_top rows
+ * above line 0, then the 240 lines), but not over a pixel front marks
+ * (width x 240, NULL: none). Returns the pixels drawn. */
+long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], unsigned shown, uint32_t *picture,
+                    int width, const uint8_t *front);
+
+#ifdef __cplusplus
+}
+#endif

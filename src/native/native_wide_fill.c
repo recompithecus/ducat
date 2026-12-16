@@ -73,6 +73,9 @@ void nw_fill_band(const NwFillBand *b, uint32_t *picture, uint8_t *under, NwFill
             if (kind == NW_HUD_PIXEL_FRONT || (kind == NW_HUD_PIXEL_BEHIND && !opaque)) {
                 r->kept++;
                 under[y * NV_WIDTH + gx] = 0;
+                if (b->front) {
+                    b->front[i] = 1;
+                }
                 continue;
             }
             picture[i] = b->world_data[i] ? b->world[i] : BLACK;

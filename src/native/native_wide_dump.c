@@ -26,6 +26,16 @@
  *                           without the tile edit model, to compare
  *   --wide-hud off          keep the HUD with the guest frame (the picture
  *                           before the HUD band was parted), to compare
+ *   --wide-hud original|compact|hidden
+ *                           the HUD setting (native_wide_plates.h): original
+ *                           (= on) is the docked HUD; compact and hidden fill
+ *                           the band and draw the HUD's plates, hidden as
+ *                           its reveal model (native_wide_reveal.h, stepped
+ *                           after every frame) says. The pictures then hold
+ *                           the layout's rows above the picture, and each log
+ *                           line ends with the fill fields and
+ *       plates=<p purse, c clock, t total, - none> platepx=<pixels drawn>
+ *       pad=<rows above the picture>
  *   --wide-band-fill on     the HUD band shows the world instead of the HUD,
  *                           and the object sprites the builder deletes there
  *                           are drawn (native_wide_fill.h); each log line
@@ -62,6 +72,7 @@
 #include "native/native_runtime.h"
 #include "native/native_wide.h"
 #include "native/native_wide_band.h"
+#include "native/native_wide_reveal.h"
 #include "native/native_wide_watch.h"
 
 #include "game/ducktales_symbols.h"
@@ -80,6 +91,7 @@ static uint8_t s_prev_ram[0x800];
 static long s_prev_frame = -2;
 static NwActorSprite s_residents[NW_ACTOR_SPRITES_MAX];
 static int s_resident_count, s_exit_count;
+static NwReveal s_reveal;
 
 static bool parse_size(const char *s, int *w, int *h)
 {
@@ -123,6 +135,10 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->no_edits = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->hud_guest = !strcmp(v, "off");
+        d->hud_mode = NW_HUD_MODE_ORIGINAL;
+    } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "original") || !strcmp(v, "compact") || !strcmp(v, "hidden"))) {
+        d->hud_guest = false;
+        d->hud_mode = v[0] == 'o' ? NW_HUD_MODE_ORIGINAL : v[0] == 'c' ? NW_HUD_MODE_COMPACT : NW_HUD_MODE_HIDDEN;
     } else if (!strcmp(a, "--wide-band-fill") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->band_fill = !strcmp(v, "on");
     } else if (!strcmp(a, "--wide-band-sprites") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
@@ -171,7 +187,7 @@ static bool listed(const NwDump *d, long frame)
 }
 
 static bool write_window(const NwDump *d, int k, long frame, const char *kind, const uint32_t *picture,
-                         const uint32_t *guest)
+                         const uint32_t *guest, int pad_top)
 {
     size_t n = (size_t)d->w[k] * (size_t)d->h[k];
     uint32_t *window = (uint32_t *)malloc(n * sizeof *window);
@@ -179,7 +195,8 @@ static bool write_window(const NwDump *d, int k, long frame, const char *kind, c
         return false;
     }
     if (picture) {
-        nw_window(&d->plan[k], d->w[k], d->h[k], picture, window);
+        NwPlan shown = nw_plan_padded(&d->plan[k], pad_top);
+        nw_window(&shown, d->w[k], d->h[k], picture, window);
     } else {
         nw_window_native(&d->plan[k], d->w[k], d->h[k], guest, window);
     }
@@ -239,8 +256,13 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (r->wide) {
         fprintf(d->log, " bounds=%d-%d", r->bound_left, r->bound_right);
     }
-    if (d->band_fill) {
+    if (d->band_fill || d->hud_mode != NW_HUD_MODE_ORIGINAL) {
         fill_fields(d->log, &r->fill);
+    }
+    if (d->hud_mode != NW_HUD_MODE_ORIGINAL) {
+        fprintf(d->log, " plates=%s%s%s%s platepx=%ld pad=%d", r->plates & NW_PLATE_BIT(NW_PLATE_PURSE) ? "p" : "",
+                r->plates & NW_PLATE_BIT(NW_PLATE_CLOCK) ? "c" : "",
+                r->plates & NW_PLATE_BIT(NW_PLATE_TOTAL) ? "t" : "", r->plates ? "" : "-", r->plate_pixels, r->pad_top);
     }
     fputc('\n', d->log);
 }
@@ -257,6 +279,11 @@ bool nw_dump_frame(NwDump *d, long frame)
     const uint8_t *prg = native_prg(&prg_size);
     NwGame before = { s_prev_ram, prg, prg_size };
     bool actors = d->actors && s_prev_frame == frame - 1;
+    bool modes = d->hud_mode != NW_HUD_MODE_ORIGINAL;
+    if (s_prev_frame != frame - 1) {
+        nw_reveal_reset(&s_reveal);
+    }
+    nw_reveal_step(&s_reveal, native_cpu_ram());
     NwFrame f = { &s_video,
                   cyc_frame_argb(),
                   { native_cpu_ram(), prg, prg_size },
@@ -268,9 +295,11 @@ bool nw_dump_frame(NwDump *d, long frame)
                   actors ? s_resident_count : 0,
                   actors ? s_exit_count : 0,
                   d->band_fill,
-                  d->band_fill && s_prev_frame == frame - 1 ? &before : NULL,
-                  d->band_sprites_off };
-    static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
+                  (d->band_fill || modes) && s_prev_frame == frame - 1 ? &before : NULL,
+                  d->band_sprites_off,
+                  d->hud_mode,
+                  nw_reveal_plates(&s_reveal, native_cpu_ram()) };
+    static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
         NwResult r;
@@ -288,13 +317,13 @@ bool nw_dump_frame(NwDump *d, long frame)
                                          r.span.guest_x, r.bound_left };
         }
         if (d->out_dir && listed(d, frame)) {
-            ok = write_window(d, k, frame, "wide", picture, NULL) && ok;
-            ok = write_window(d, k, frame, "native", NULL, f.argb) && ok;
+            ok = write_window(d, k, frame, "wide", picture, NULL, r.pad_top) && ok;
+            ok = write_window(d, k, frame, "native", NULL, f.argb, 0) && ok;
         }
         if (k == 0 && d->canvas_dir && frame >= d->range_first && frame <= d->range_last) {
             char path[1024];
             snprintf(path, sizeof path, "%s/%06ld.png", d->canvas_dir, frame);
-            ok = cyc_write_png(path, picture, d->plan[k].picture_w, d->plan[k].picture_h) && ok;
+            ok = cyc_write_png(path, picture, d->plan[k].picture_w, d->plan[k].picture_h + r.pad_top) && ok;
         }
     }
     memcpy(s_prev_ram, native_cpu_ram(), sizeof s_prev_ram);
