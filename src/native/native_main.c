@@ -15,6 +15,7 @@
  *                        [--save-state F:FILE] [--load-state FILE]
  *                        [--decomp off|replace]
  *                        [--wide-window WxH ... (native_wide_dump.c)]
+ *                        [--wide-residents KIND ... (native_wide_residents.c)]
  *
  * --input takes the cycle host's route format (tests/routes): one
  * "<frame> BUTTONS" line per change, buttons joined by +, "-" releases, "2:"
@@ -65,6 +66,7 @@
 #include "native/native_runtime.h"
 #include "native/native_state.h"
 #include "native/native_wide_dump.h"
+#include "native/native_wide_residents.h"
 #include "native/native_wide_watch.h"
 
 #include "cpu6502.h"
@@ -82,6 +84,7 @@
 
 static NativeRoute route;
 static NwDump wide = { .range_first = 1 };
+static NwResidentsOptions residents = { .kind = -1, .shadow_record = -1 };
 
 static struct {
     long frame;
@@ -259,6 +262,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--decomp") && i + 1 < argc && Decomp_ParseMode(argv[i + 1], &decomp) &&
                    decomp != DECOMP_CHECK) {
             i++;
+        } else if (!strncmp(argv[i], "--wide-residents", 16) && nw_residents_arg(&residents, argc, argv, &i)) {
         } else if (!strncmp(argv[i], "--wide-", 7) && nw_dump_arg(&wide, argc, argv, &i)) {
             continue;
         } else if (argv[i][0] != '-' && !rom) {
@@ -316,7 +320,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "--decomp replace needs --lag none\n");
         return 2;
     }
-    if (!nw_dump_open(&wide)) {
+    if (!nw_dump_open(&wide) || !nw_residents_open(&residents)) {
+        return 2;
+    }
+    if (nw_residents_on() && !wide.windows) {
+        fprintf(stderr, "--wide-residents needs a --wide-window\n");
         return 2;
     }
     native_power_on();
@@ -354,6 +362,11 @@ int main(int argc, char **argv)
         native_run_frame();
         if (!nw_dump_frame(&wide, frame)) {
             return 2;
+        }
+        if (nw_residents_on()) {
+            static uint8_t draw[0x800];
+            nw_residents_frame(frame, &wide.edge, draw);
+            nw_dump_set_before(draw);
         }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {
@@ -417,6 +430,7 @@ int main(int argc, char **argv)
     }
     double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
     nw_dump_close(&wide);
+    nw_residents_close();
     if (lag_f) {
         fclose(lag_f);
     }

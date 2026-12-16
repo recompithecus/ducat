@@ -201,6 +201,10 @@ bool nw_dump_frame(NwDump *d, long frame)
         if (d->log) {
             log_line(d, k, frame, &r);
         }
+        if (k == 0) {
+            d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH,
+                                         r.bound_right };
+        }
         if (d->out_dir && listed(d, frame)) {
             ok = write_window(d, k, frame, "wide", picture, NULL) && ok;
             ok = write_window(d, k, frame, "native", NULL, f.argb) && ok;
@@ -214,6 +218,11 @@ bool nw_dump_frame(NwDump *d, long frame)
     memcpy(s_prev_ram, native_cpu_ram(), sizeof s_prev_ram);
     s_prev_frame = frame;
     return ok;
+}
+
+void nw_dump_set_before(const uint8_t ram[0x800])
+{
+    memcpy(s_prev_ram, ram, sizeof s_prev_ram);
 }
 
 void nw_dump_close(NwDump *d)

@@ -1,0 +1,64 @@
+/*
+ * native_wide_residents.h - spike: a resident pool for one object kind at
+ * the Hor+ picture's right edge (native/native_wide_residents.c,
+ * docs/WIDESCREEN.md "Actors: resident pool experiment"). Offline only
+ * (ducktales_native --wide-residents KIND); the window does not run it. Owns
+ * no setting and no save-state section.
+ *
+ *   trigger   a land record of the kind whose X enters the picture's right
+ *             margin, ahead of the game's spawn window (camera + 255), is
+ *             spawned by the game's own $AF2B in an isolated call and kept
+ *             here, outside the 15 object slots
+ *   step      each frame, in an isolated call (native_isolate_begin), the
+ *             resident is put in a slot of a copy of the machine, its kind's
+ *             handler (bank 6) and the builder's slot routine $80BE (bank 5)
+ *             run on it, and its 32 slot bytes are kept. The builder runs
+ *             with the camera moved so the slot is on its page, so the
+ *             animation runs; the copy's $0580 gets the level data's
+ *             collision for the resident's pages. Nothing else of the copy
+ *             is kept
+ *   handoff   when its X is on the camera's page, or when the game's own
+ *             spawner took the record, its bytes go into a real slot (the
+ *             highest free one, or the one the spawner chose). From then on
+ *             the game's code alone runs it. Until the spawner passes the
+ *             record, a second spawn of it is removed (one identity)
+ *   shadow    canary (--wide-residents-shadow RECORD): a copy of the record's
+ *             live slot is stepped the same way next to the game and
+ *             compared with it field by field, frame by frame
+ *
+ * The handoff writes object slots: it changes the run (RAM hash) from the
+ * first handoff on. Without --wide-residents nothing here runs.
+ */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    int kind;          /* object kind ($0710) the pool takes; -1: off */
+    int shadow_record; /* land record to shadow (canary); -1: none */
+    const char *log_path;
+} NwResidentsOptions;
+
+typedef struct {
+    bool wide;        /* the composed frame was wide */
+    int margin_right; /* picture columns right of the guest's 256 */
+    int bound_right;  /* world column the picture ends at (exclusive) */
+} NwResidentsEdge;
+
+/* argv[*i] is a --wide-residents* option: take it and its value. */
+bool nw_residents_arg(NwResidentsOptions *o, int argc, char **argv, int *i);
+bool nw_residents_open(const NwResidentsOptions *o);
+bool nw_residents_on(void);
+/* After frame `frame` ran and was composed: step, hand off, trigger. Fills
+ * draw_ram with the machine's RAM plus the residents in free slots (what the
+ * margins draw from for the next frame). */
+void nw_residents_frame(long frame, const NwResidentsEdge *edge, uint8_t draw_ram[0x800]);
+void nw_residents_close(void);
+
+#ifdef __cplusplus
+}
+#endif
