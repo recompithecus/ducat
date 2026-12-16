@@ -19,7 +19,7 @@
  *       <frame> step rec= wx= y= dx= dir= st= act= af= coll=<cells patched>
  *               fx=<handler writes outside the slot> guest=<sprites in the guest's columns>
  *       <frame> handoff rec= slot= how=edge|spawner dx=
- *       <frame> defer rec= dx= why="no free slot"
+ *       <frame> defer rec= dx= why="no free slot"|"the last free slot is the spawner's"
  *       <frame> release rec= why=
  *       <frame> duplicate rec= slot=   (a second spawn removed)
  *       <frame> passed rec=            (the spawner passed it: the game's again)
@@ -60,6 +60,7 @@
 #define LIVE        NW_LIVE
 #define ON_PAGE     NW_ON_PAGE
 #define POOL        8
+#define RESERVE     1    /* free slots an edge handoff leaves to the game's spawner */
 #define CULL        0x40 /* the builder's off-page distance */
 #define SPRITES_CAP 256
 #define RECORD_NONE 0xFF
@@ -376,14 +377,14 @@ static void step_pool(long frame, const NwResidentsEdge *e)
         } else if (taken) {
             s.handoffs_spawner += hand(frame, r, taken, "spawner", dx);
         } else if (dx >= 0 && dx < 256) {
-            int to = free_slot(ram);
-            if (to) {
+            int to = free_slot(ram), free = count_free(ram);
+            if (to && free > RESERVE) {
                 s.handoffs_edge += hand(frame, r, to, "edge", dx);
             } else {
                 s.defers++;
                 r->deferred = true;
-                say(frame, "defer rec=%d dx=%d why=\"no free slot\" free=%d full=%d", r->record, dx, count_free(ram),
-                    s.full);
+                say(frame, "defer rec=%d dx=%d why=\"%s\" free=%d full=%d", r->record, dx,
+                    to ? "the last free slot is the spawner's" : "no free slot", free, s.full);
             }
         } else if (dx < -e->margin_left - CULL || dx >= 256 + e->margin_right + CULL) {
             say(frame, "release rec=%d why=\"left the picture\" dx=%d", r->record, dx);

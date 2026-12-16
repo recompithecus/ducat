@@ -23,7 +23,8 @@
  *             Nothing else of the copy is kept
  *   handoff   when its X is on the camera's page, or when the game's own
  *             spawner took the record, its bytes go into a real slot (the
- *             highest free one, or the one the spawner chose). From then on
+ *             highest free one while another stays free for the game's
+ *             spawner, or the one the spawner chose). From then on
  *             the game's code alone runs it. If the game removes it off
  *             its page (the builder's cull), it goes back to the pool with
  *             its last bytes; if it is removed on its page (beaten, taken),
