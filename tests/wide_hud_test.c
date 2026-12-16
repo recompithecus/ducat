@@ -220,6 +220,9 @@ static void test_records(void)
     s_ram[DT_ADDR_HUD_GROUP_HP + 4] = DT_HUD_RECORD_END_Y;
     r = run(10, false);
     CHECK(r.state == NW_HUD_DOCKED && r.gameplay == 0 && at(200 + 224, 36) == argb(C_REC));
+    s_ram[DT_ADDR_HUD_GROUP_TIME + 3] = 120;
+    r = run(10, false);
+    CHECK(r.state == NW_HUD_DOCKED && r.gameplay == 0 && at(200 + 224, 36) == argb(C_REC));
     setup();
     memcpy(&s_ram[DT_ADDR_HUD_GROUP_TIME], rec, 4);
     s_ram[DT_ADDR_HUD_GROUP_TIME + 4] = DT_HUD_RECORD_END_Y;

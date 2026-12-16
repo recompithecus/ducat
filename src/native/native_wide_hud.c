@@ -82,11 +82,17 @@ static int records(const uint8_t *ram, NvSprite *out)
     return n;
 }
 
-/* An OAM entry is one of the records when its Y and X are a record's. The
- * RAM is the one after the frame, so a record may have changed since the
- * builder ran (a time digit, a dot, a life): each entry is matched alone. */
-static bool is_record(const uint8_t *e, const NvSprite *rec, int n)
+/* OAM entry i is one of the records when it lies in the HUD block (the
+ * band's top fetches sprites from $1000, which the NMI does exactly when
+ * the builder copied the records first, and i is within the records'
+ * count), or when its Y and X are a record's. The RAM is the one after the
+ * frame, so a record may have changed since the builder ran (a time digit,
+ * a dot, a life, the time box redrawn): either test alone may miss. */
+static bool is_record(const uint8_t *e, int i, bool block, const NvSprite *rec, int n)
 {
+    if (block && i <= n) {
+        return true;
+    }
     for (int k = 0; k < n; k++) {
         if (e[0] == rec[k].y && e[3] == rec[k].x) {
             return true;
@@ -113,6 +119,7 @@ static Lists lists(const NwHudBand *b)
     static NvSprite rec[HUD_SPRITES_MAX];
     int n = hud_allowed(b->ram) ? records(b->ram, rec) : 0;
     int in_oam = 0;
+    bool block = (b->video->segment[0].ctrl & NV_CTRL_SPRITE_1000) != 0;
     Lists l = { 0, 0, 0 };
     s_hud[l.hud++] = oam_sprite(oam, 0);
     s_all[l.all++] = oam_sprite(oam, 0);
@@ -122,7 +129,7 @@ static Lists lists(const NwHudBand *b)
             continue;
         }
         s_all[l.all++] = s;
-        if (is_record(&oam[i * 4], rec, n)) {
+        if (is_record(&oam[i * 4], i, block, rec, n)) {
             s_hud[l.hud++] = s;
             in_oam++;
         } else if (s.attr & 0x20) {
