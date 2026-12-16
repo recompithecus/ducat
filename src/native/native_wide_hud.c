@@ -231,11 +231,6 @@ static void draw_line(const NwHudBand *b, const NwHudResult *r, int y, uint16_t 
         row[x] = base;
         s_shown[x] = 0;
     }
-    if (kind[NV_WIDTH - 1] == KIND_WORLD) {
-        for (int x = b->guest_x + NV_WIDTH; x < b->width; x++) {
-            row[x] = g[NV_WIDTH - 1];
-        }
-    }
     for (int x = 0; x < NV_WIDTH; x++) {
         int px = x + r->dx[nw_hud_group(x, y)], i = y * NV_WIDTH + x;
         if (px < 0 || px >= b->width) {
@@ -243,6 +238,11 @@ static void draw_line(const NwHudBand *b, const NwHudResult *r, int y, uint16_t 
         }
         row[px] = kind[x] == KIND_HUD ? g[x] : s_hud_argb[i];
         s_shown[px] = s_hud_index[i] != backdrop;
+    }
+    if (kind[NV_WIDTH - 1] == KIND_WORLD) {
+        for (int x = b->guest_x + NV_WIDTH; x < b->width; x++) {
+            row[x] = s_shown[x] ? row[x] : g[NV_WIDTH - 1];
+        }
     }
     for (int x = 0; x < NV_WIDTH; x++) {
         int px = b->guest_x + x;
