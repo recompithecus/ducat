@@ -5,7 +5,8 @@
  * behind the background), the HUD under them drawn from its own render, the
  * HUD's sprite records in the OAM and drawn over Scrooge, the split line's
  * playfield, and a frame whose HUD cannot part; the band filled with the
- * world (native_wide_fill.c) over the same layers. */
+ * world (native_wide_fill.c) over the same layers, the split sprite under
+ * the split included. */
 #include "native/native_wide_fill.h"
 #include "native/native_wide_hud.h"
 
@@ -330,6 +331,34 @@ static void test_fill(void)
     CHECK(at(40, 47) == PRESET && r.split_hud == 0);
 }
 
+/* Sprite 0 (the split sprite) reaching under the split: its pixels from top
+ * to line 47 are the HUD's and become the world, on odd pages too; a sprite
+ * pixel beside its box stays. */
+static void test_fill_split_sprite(void)
+{
+    setup();
+    oam(0, 40, SPRITE, 0x20, 16);
+    guest();
+    for (int i = 0; i < WIDTH * NV_HEIGHT; i++) {
+        s_pic[i] = PRESET;
+        s_world[i] = argb(C_FIELD);
+        s_world_data[i] = 1;
+        s_world_opaque[i] = 0;
+    }
+    memset(s_under, 1, sizeof s_under);
+    for (int x = 16; x < 26; x++) {
+        s_under[46 * NV_WIDTH + x] = 0;
+        s_under[47 * NV_WIDTH + x] = 0;
+    }
+    NwFillBand b = { &s_v, s_guest, s_ram,   false,          46,          40, WIDTH, 0, WIDTH,
+                     256,  true,    s_world, s_world_opaque, s_world_data };
+    NwFillResult r = { 0 };
+    nw_fill_band(&b, s_pic, s_under, &r);
+    CHECK(at(40 + 16, 46) == argb(C_FIELD) && at(40 + 23, 47) == argb(C_FIELD));
+    CHECK(at(40 + 24, 46) == PRESET && at(40 + 25, 47) == PRESET && at(40 + 30, 47) == PRESET);
+    CHECK(r.split_hud == 2 * 8);
+}
+
 int main(void)
 {
     test_plan();
@@ -340,6 +369,7 @@ int main(void)
     test_split_line();
     test_unsafe();
     test_fill();
+    test_fill_split_sprite();
     if (failures) {
         printf("wide_hud_test: %d failure(s)\n", failures);
         return 1;

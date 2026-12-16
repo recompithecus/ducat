@@ -447,7 +447,8 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         picture[i] = BLACK;
     }
     uint32_t *pic = picture + (size_t)l.pad_top * width;
-    if (f->game.ram[DT_ADDR_PAUSE]) {
+    bool paused;
+    if (!nw_hud_gate(f->game.ram, &paused) || paused) {
         NwFrame o = *f;
         o.band_fill = false;
         o.band_ram = NULL;

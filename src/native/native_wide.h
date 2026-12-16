@@ -52,9 +52,11 @@
  *              filled the HUD's plates (native_wide_plates.h) are drawn over
  *              it, behind the band's gameplay pixels: Compact the purse and
  *              the clock, Hidden those NwFrame.hud_reveal names
- *              (native_wide_reveal.h). While paused ($E6) the game draws its
- *              pause screen in the band, and the picture is Original's (the
- *              docked band), with no plate. The picture
+ *              (native_wide_reveal.h). While the game's HUD gate is shut
+ *              (a message box, a scene, the ending, a land's start) or it is
+ *              paused, the band holds the game's message or pause screen, or
+ *              nothing yet, and the picture is Original's (the docked
+ *              band), with no plate. The picture
  *              then holds the layout's pad_top rows above its 240 lines
  *              (nw_compose_rows), black but for the plates. A filled frame
  *              is composed from NwFrame.argb_raw when given: the clean HUD

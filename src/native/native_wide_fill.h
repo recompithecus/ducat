@@ -10,7 +10,8 @@
  *            HUD's own tiles: the game keeps tile rows 0-5 of nametable 0
  *            for the HUD (the HUD guard, RENDERING.md), so where the split
  *            falls above line 48 the playfield shows the HUD's last tile row
- *            over even pages. Every pixel the HUD shows becomes the world's
+ *            over even pages, and sprite 0 (the split sprite) may reach
+ *            under the split. Every pixel the HUD shows becomes the world's
  *   world    the level data's picture at the band's own world Y: a map row
  *            is one 240-line screen, so in a wide frame the band is the top
  *            of the same screen the playfield shows (the room's strip the
