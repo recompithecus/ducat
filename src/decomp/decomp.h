@@ -78,6 +78,13 @@ typedef enum DecompMode {
 
 bool Decomp_SetMode(DecompMode mode);
 DecompMode Decomp_Mode(void);
+/* Widescreen actors (decomp/wide.h): the sites of the routines whose
+ * behaviour it widens run their C in every mode while on, as replace mode
+ * runs it, so the original code and the decompiled code reach the same
+ * window. The native runtime only; false where a backend cannot. */
+bool Decomp_SetWideSites(bool on);
+/* The C's events and mod hooks are raised: replace mode, or a wide site on. */
+bool dc_replacing(void);
 /* Each routine's call counts as the "decomp: mode=..." lines the host prints
  * at exit, labelled with mode; and the error that stopped the program ("" when
  * none). The native player writes both to its session summary. */

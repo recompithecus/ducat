@@ -336,6 +336,44 @@ int dc_on_entry(uint16_t addr)
     return 0;
 }
 
+/* The routines Widescreen actors changes (decomp/wide.h) and those that
+ * reach its distance and probe rules from original code: the object
+ * dispatch (every handler), the sprite builder, the spawner, Scrooge's update
+ * (his contact tests) and the fixed-bank routines original code calls. */
+static const char *const WIDE_SITES[] = {
+    "ducktales.decomp.6.8000", "ducktales.decomp.5.8000", "ducktales.decomp.6.AEA0", "ducktales.decomp.E354",
+    "ducktales.decomp.D120",   "ducktales.decomp.F436",   "ducktales.decomp.F7DA",
+};
+
+static bool wide_site(const char *id)
+{
+    for (size_t k = 0; k < sizeof WIDE_SITES / sizeof WIDE_SITES[0]; k++) {
+        if (!strcmp(id, WIDE_SITES[k])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void set_sites(void)
+{
+    const char *only = getenv("DT_DECOMP_ONLY");
+    for (int i = 0; i < dc_count; i++) {
+        if (dc_routine[i]->site_id) {
+            bool on = dc_mode == DECOMP_REPLACE && (!only || strstr(only, dc_routine[i]->name));
+            nes_mod_set_function_hook_enabled(dc_routine[i]->site_id,
+                                              on || (dc_wide_sites && wide_site(dc_routine[i]->site_id)));
+        }
+    }
+}
+
+bool Decomp_SetWideSites(bool on)
+{
+    dc_wide_sites = on;
+    set_sites();
+    return true;
+}
+
 bool Decomp_SetMode(DecompMode mode)
 {
     static bool registered;
@@ -347,13 +385,7 @@ bool Decomp_SetMode(DecompMode mode)
         atexit(dc_report_stats);
     }
     dc_mode = mode;
-    const char *only = getenv("DT_DECOMP_ONLY");
-    for (int i = 0; i < dc_count; i++) {
-        if (dc_routine[i]->site_id) {
-            bool on = mode == DECOMP_REPLACE && (!only || strstr(only, dc_routine[i]->name));
-            nes_mod_set_function_hook_enabled(dc_routine[i]->site_id, on);
-        }
-    }
+    set_sites();
     cyc_cpu_rts_observer = mode == DECOMP_REPLACE ? on_return : NULL;
     return true;
 }

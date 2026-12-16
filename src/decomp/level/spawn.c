@@ -4,6 +4,7 @@
  * (docs/DECOMPILATION.md).
  */
 #include "decomp/level/level_internal.h"
+#include "decomp/wide.h"
 
 /* ---- the object spawner (bank 6) ----
  *
@@ -13,7 +14,11 @@
  * first record at or right of the camera page; every frame $AEA0 moves the
  * end on the side the camera went ($4B) over the records the window
  * ($F3:$F2 to 255 pixels right of it) reaches, spawning each one ($AF2B).
- * $B0AB first spawns the land's timed objects at the far edge. */
+ * $B0AB first spawns the land's timed objects at the far edge.
+ *
+ * While Widescreen actors is active (decomp/wide.h) the window is the
+ * picture's, L..R, and the update follows each end of it on its own
+ * (Spawn_UpdateWide). */
 
 #define gSpawnSide     RAM_U8(DT_ADDR_MOVE_SIDE)
 #define gSpawnRight    RAM_U8(DT_ADDR_SPAWN_RIGHT)
@@ -119,9 +124,16 @@ void Spawn_TimedAtEdge(uint8_t *xp, uint8_t *yp)
     uint8_t row = (uint8_t)(rom((uint16_t)(DT_B6_TIMED_LAND + gLand)) + gMapRow);
     uint8_t y = rom((uint16_t)(DT_B6_TIMED_ROW + row));
     uint8_t edge = *xp = gSpawnSide & 2;
-    unsigned x = gCameraX + rom((uint16_t)(DT_B6_TIMED_EDGE + edge));
+    uint16_t base = (uint16_t)(gCameraPage << 8 | gCameraX);
+    if (Wide_Active()) {
+        uint16_t left, right;
+        Wide_Window(&left, &right);
+        base = edge ? left : (uint16_t)(right - 0xFF);
+    }
+    uint16_t x = (uint16_t)(base + (rom((uint16_t)(DT_B6_TIMED_EDGE + edge)) |
+                                    rom((uint16_t)(DT_B6_TIMED_EDGE + 1 + edge)) << 8));
     gScratch2 = (uint8_t)x;
-    gScratch3 = (uint8_t)(gCameraPage + rom((uint16_t)(DT_B6_TIMED_EDGE + 1 + edge)) + (x >> 8));
+    gScratch3 = (uint8_t)(x >> 8);
     for (;; y++) {
         uint8_t entry = rom((uint16_t)(DT_B6_TIMED_PAGE + y));
         *yp = y;
@@ -146,6 +158,169 @@ void Spawn_TimedAtEdge(uint8_t *xp, uint8_t *yp)
     *xp = Spawn_Timed(yp);
 }
 
+/* ---- the spawner at the picture's edges (decomp/wide.h) ---- */
+
+static uint16_t Record_X(uint8_t y)
+{
+    return (uint16_t)(Spawn_Read(SPAWN_PAGE, y) << 8 | Spawn_Read(SPAWN_X, y));
+}
+
+/* The template of record y's type ($BE16): status in [0], kind in [2]. */
+static uint16_t Record_Template(uint8_t y)
+{
+    uint8_t type = Spawn_Read(4, y);
+    return (uint16_t)(DT_B6_SPAWN_TEMPLATES + ((type >> 6 & 1) << 8) + (uint8_t)(type << 2));
+}
+
+static bool Record_Native(uint8_t y)
+{
+    uint16_t t = Record_Template(y);
+    return Wide_KindNative(rom((uint16_t)(t + 2)), rom(t));
+}
+
+static bool Slot_Free(void)
+{
+    for (int x = 1; x < OBJ_SLOTS; x++) {
+        if (!(gObjects->state[x] & OBJ_STATUS_LIVE)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Whether the spawner's $AF2B would take a slot for record y. */
+static bool Record_NeedsSlot(uint8_t y)
+{
+    if (RAM_U8(DT_ADDR_CONSUMED + (y >> 3)) & (1 << (y & 7))) {
+        return false;
+    }
+    for (int x = 1; x < OBJ_SLOTS; x++) {
+        if (gObjects->record[x] == y && (gObjects->state[x] & OBJ_STATUS_LIVE)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void Wait_Add(WideSpawner *s, uint8_t y)
+{
+    for (int i = 0; i < s->waits; i++) {
+        if (s->wait[i] == y) {
+            return;
+        }
+    }
+    if (s->waits < WIDE_WAIT_MAX) {
+        s->wait[s->waits++] = y;
+        Wide_Stats()->waits++;
+    }
+}
+
+static bool In_Guest(uint16_t x)
+{
+    uint16_t camera = (uint16_t)(gCameraPage << 8 | gCameraX);
+    return x >= camera && x <= camera + 0xFF;
+}
+
+/* Record y entering the window: spawned now, or kept waiting for the guest's
+ * columns (a native kind) or a free slot. */
+static void Wide_SpawnRecord(WideSpawner *s, uint8_t y, uint8_t *xp)
+{
+    if (Record_Native(y) && !In_Guest(Record_X(y))) {
+        Wait_Add(s, y);
+        return;
+    }
+    if (Record_NeedsSlot(y) && !Slot_Free()) {
+        Wide_Stats()->full++;
+        Wait_Add(s, y);
+        return;
+    }
+    Wide_Stats()->spawns++;
+    *xp = Obj_SpawnRecord(y);
+}
+
+static void Wide_Waiting(WideSpawner *s, uint16_t left, uint16_t right, uint8_t *xp)
+{
+    int kept = 0;
+    for (int i = 0; i < s->waits; i++) {
+        uint8_t y = s->wait[i];
+        uint16_t x = Record_X(y);
+        if (x < left || x > right) {
+            Wide_Stats()->wait_drops++;
+            continue;
+        }
+        if ((Record_Native(y) && !In_Guest(x)) || (Record_NeedsSlot(y) && !Slot_Free())) {
+            s->wait[kept++] = y;
+            continue;
+        }
+        Wide_Stats()->wait_spawns++;
+        *xp = Obj_SpawnRecord(y);
+    }
+    s->waits = (uint8_t)kept;
+}
+
+/* Each end of the window on its own: the right end moved right spawns the
+ * records it reaches and moved left passes them back; the left end the
+ * same, mirrored. The ends keep $4C at the first record right of R and $4D
+ * at the first at or right of L. Out of the active window (a frame that is
+ * not wide), the ends go back to the camera's 256 columns once and the
+ * original update runs from the next step. */
+static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
+{
+    WideSpawner *s = Wide_Spawner();
+    bool active = Wide_Active();
+    uint16_t camera = (uint16_t)(gCameraPage << 8 | gCameraX);
+    uint16_t left = camera, right = (uint16_t)(camera + 0xFF);
+    if (active) {
+        Spawn_TimedAtEdge(xp, yp);
+        Wide_Window(&left, &right);
+    }
+    if (!s->valid || s->land != gLand || s->row != gMapRow || s->first != gSpawnFirst ||
+        s->index_left != gSpawnLeft || s->index_right != gSpawnRight) {
+        s->left = camera;
+        s->right = (uint16_t)(camera + 0xFF);
+        s->waits = 0;
+    }
+    gScratch0 = (uint8_t)left;
+    gScratch1 = (uint8_t)(left >> 8);
+    gScratch2 = (uint8_t)right;
+    gScratch3 = (uint8_t)(right >> 8);
+    if (right > s->right) {
+        while (Record_X(gSpawnRight) <= right) {
+            Wide_SpawnRecord(s, gSpawnRight, xp);
+            if (!++gSpawnRight) {
+                break;
+            }
+        }
+    } else if (right < s->right) {
+        while (gSpawnRight != gSpawnFirst && Record_X((uint8_t)(gSpawnRight - 1)) > right) {
+            gSpawnRight--;
+        }
+    }
+    if (left < s->left) {
+        while (gSpawnLeft != gSpawnFirst && Record_X((uint8_t)(gSpawnLeft - 1)) >= left) {
+            Wide_SpawnRecord(s, (uint8_t)(gSpawnLeft - 1), xp);
+            gSpawnLeft--;
+        }
+    } else if (left > s->left) {
+        while (Record_X(gSpawnLeft) < left && gSpawnLeft != gSpawnRight) {
+            gSpawnLeft++;
+        }
+    }
+    Wide_Waiting(s, left, right, xp);
+    *yp = gSpawnSide & 1 ? gSpawnLeft : gSpawnRight;
+    s->left = left;
+    s->right = right;
+    s->index_left = gSpawnLeft;
+    s->index_right = gSpawnRight;
+    s->first = gSpawnFirst;
+    s->land = gLand;
+    s->row = gMapRow;
+    s->valid = active;
+    if (!active) {
+        s->waits = 0;
+    }
+}
+
 /* bank 6 $AEA0. X and Y are left as the original leaves them (a caller's
  * task_yield keeps them): X the last record spawn's or the timed spawn's, Y
  * the right index ($4C) after a move left, the left one ($4D) after a move
@@ -153,6 +328,10 @@ void Spawn_TimedAtEdge(uint8_t *xp, uint8_t *yp)
 void Spawn_Update(uint8_t *xp, uint8_t *yp)
 {
     Decomp_Enter(DT_B6_SPAWN, 0, *xp, *yp);
+    if (Wide_Active() || Wide_Spawner()->valid) {
+        Spawn_UpdateWide(xp, yp);
+        return;
+    }
     Spawn_TimedAtEdge(xp, yp);
     unsigned right = (unsigned)(gCameraPage << 8 | gCameraX) + 0xFF;
     gScratch0 = gCameraX;
