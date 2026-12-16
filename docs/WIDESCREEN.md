@@ -25,6 +25,8 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_actors.[ch]` | Actor drawing spike: the live objects' sprites at their signed world X, drawn in the margins (offline only) |
 | `tests/wide_actors_test.c` | Unit test of the actor list and margin drawing on made-up sprite tables (no ROM) |
 | `tools/wide_actors.py` | Read-only measure of the actors against the picture: activation, culling, slot pressure |
+| `src/native/native_wide_hud.[ch]` | The HUD band: the HUD placed by the picture's width with its groups docked, the gameplay over it kept with the guest frame |
+| `tests/wide_hud_test.c` | Unit test of the HUD plan, groups and layers on a made-up frame (no ROM) |
 
 ## Window solver
 
@@ -76,11 +78,65 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   opened-passage substitutions of `$CD24`. It is then drawn by `nv_render` with the frame's CHR,
   palette, control and mask, and with no sprites. Palette fades and emphasis follow the guest.
 - Each decoded page then gets the tile edits its nametable blocks still hold (see "Tile edits").
-- The guest frame is copied unchanged into its columns, so it keeps its HUD, sprites and split
-  line. Above the playfield, the margins repeat the HUD's edge column (black in every land seen).
+- The guest frame is copied unchanged into its columns below the HUD band, so the playfield keeps
+  its sprites. The band above the playfield is drawn as "HUD" says: the HUD stays in place and its
+  groups dock to the picture's edges, while the gameplay drawn over the band moves with the guest
+  frame.
 - The seam check: inside the guest's columns the decoded background is drawn too, and is compared
   with the guest's own background on each playfield line below the first one. When more than 2 %
   (`NW_SEAM_LIMIT_PERMILLE`) of those pixels differ, the frame falls back to the guest frame.
+
+## HUD
+
+The HUD is placed by the picture's width alone. When the world frame slides against a room's bound,
+the HUD stays where it is. Its left and right groups dock to the picture's edges, and its centre
+group stays at the picture's centre. The gameplay drawn over the band (Scrooge in the band, and an
+object whose `$0600` bit 4 lets it into the band) stays with the guest frame. Only wide frames do
+this. A frame that is not wide (title, Land Select, boss fights, deaths, transitions, a refused seam)
+stays the guest frame, HUD included, centred on black.
+
+- **Plan** (`nw_hud_plan`, a pure function of the picture's width and its left budget). Each group
+  is moved by a whole number of columns: left 0, centre the left budget, right the picture's width
+  less 256. So the left box keeps its 9-column inset from the picture's left edge, the TIME box
+  keeps its inset from the right edge, and the centre keeps its offset from the picture's centre
+  (TOTAL is 3.5 columns right of the guest's centre). With no margin, every shift is 0. Nothing is
+  scaled: the HUD keeps the game's art at the picture's pixel size.
+
+| Shape | Picture | HUD shifts (left, centre, right) |
+|---|---|---|
+| 1920x1080 | 480 | 0, 112, 224 |
+| 2688x1216 | 537 | 0, 140, 281 |
+| 1600x1200 | 320 | 0, 32, 64 |
+| 1240x1080 | 310 | 0, 27, 54 |
+| 2560x1080 | 640 | 0, 192, 384 |
+| 5120x1440 | 853 | 0, 298, 597 |
+| 1080x1920 | 270 | 0, 7, 14 |
+
+- **Groups** (the anchor table). The probe was the guest picture of `full_amazon` frame 1900. The
+  HUD is nametable 0 tile rows 0-5 and three sprite groups (RENDERING.md "HUD"). The left box
+  ($ and money, HP and its dots) begins at column 9. The centre holds the TOTAL label, TOTAL's $
+  (tile column 12) and trailing 0 (column 20), and the lives `P.n`. The TIME box with its sprite
+  digits ends at column 246. TOTAL's $ and 0 sit in the notches of the two boxes, so the cut is per
+  tile row: on rows 0-2, 4 and 5 the centre is columns 104-159, and on row 3 it is columns 96-167.
+  A pixel or a sprite belongs to the group of its column on its line.
+- **Layers.** The band (lines 0 to the playfield's first line - 1) is drawn three times by the
+  native renderer, with the band's own scroll and no split: the HUD alone (sprite 0 and the HUD's
+  sprite records), the whole list (the OAM), and the gameplay sprites behind the background. A pixel
+  of the whole list that is a sprite and differs from the HUD alone is gameplay. On the split line,
+  a pixel from the split column on that differs from the HUD alone is the playfield. Every pixel
+  keeps the guest's own colour, so the sprite compositor, the clean split line and mods' tiles stay.
+  A HUD pixel that gameplay covered in the guest comes from the HUD's own render. A gameplay sprite
+  behind the background is hidden where the moved HUD is opaque. The right margin of the split line
+  repeats the guest's last column when that column is playfield.
+- **HUD sprite records.** OAM entries 1 to n are the HUD's records when their Y and X equal the
+  records (`$0340`, `$0358`, `$0140`). When Scrooge is in the band, the builder leaves the records
+  out. The window's sprite compositor (No sprite flicker, on by default) still draws them, so the
+  window takes them from the RAM under the same gate (`hud_records`).
+- **Safety.** In each frame the groups part only when no visible HUD pixel touches another across a
+  cut on the same line, and no HUD sprite straddles a cut. Otherwise the whole HUD stays at the
+  picture's centre (`hud=whole` in the log). Either way it does not move with the slide.
+- **Off.** `--wide-hud off` in `ducktales_native` keeps the HUD with the guest frame (the picture
+  before this change), for comparison. With Widescreen off nothing here runs.
 
 ## Tile edits
 
@@ -306,7 +362,6 @@ the native slots in an isolated guest context and hands them to native slots nea
   again.
 - **Vertical expansion (candidate blocker).** The extra rows (30 at 1920x1080, 3 at 2688x1216) are black. The
   neighbouring map row could fill them, but row changes are whole-screen scrolls.
-- **Responsive HUD (candidate blocker).** The HUD stays with the guest frame, so it slides off centre near a bound.
 - **Window follow-ups.** The menu's background picture, Pixels Sharp and Smooth for the wide
   picture, palette mods in the margins (the margins use the machine's palette), and the window
   size at launch (it stays a multiple of the NES picture).
