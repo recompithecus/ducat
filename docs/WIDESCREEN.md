@@ -3,7 +3,9 @@
 A wider window shows more of the room at the same pixel size, from the level data, around the
 guest's unchanged 256x240 frame. Status: spike, not a release candidate. It runs as an offline
 render of `ducktales_native` (headless builds) and in the native player's window behind
-`[Game] Widescreen` (off by default) or `--widescreen on|off` for one run. The normal picture
+`[Game] Widescreen` (off by default) or `--widescreen on|off` for one run, with its sub-setting
+`[Game] WidescreenActors` (off by default) or `--widescreen-actors on|off`, which runs the resident
+pool of five proven object kinds at the picture's edges ("Window actors"). The normal picture
 stays the default. Status words as in [MEMORY-MAP.md](MEMORY-MAP.md).
 
 The method follows Super Mario Bros. Recompiled's widescreen (`mstan/SuperMarioBrosNESRecomp`,
@@ -27,7 +29,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tools/wide_actors.py` | Read-only measure of the actors against the picture: activation, culling, slot pressure |
 | `src/native/native_wide_hud.[ch]` | The HUD band: the HUD placed by the picture's width with its groups docked, the gameplay over it kept with the guest frame |
 | `tests/wide_hud_test.c` | Unit test of the HUD plan, groups and layers on a made-up frame (no ROM) |
-| `src/native/native_wide_residents.[ch]` | Resident pool experiment: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline only) |
+| `src/native/native_wide_residents.[ch]` | Resident pool: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline with `--wide-residents`, in the window with Widescreen actors), and its save-state section |
+| `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the pool run on the edges of the picture the window shows, after every machine frame |
+| `src/native/native_wide_sections.[ch]` | The Hor+ sections after a save state's machine: the tile edit model, then the resident pool |
 | `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
 | `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
 
@@ -58,6 +62,8 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   boss fights, deaths, transitions, a refused seam) is the guest frame unchanged in the middle on
   black, so the guest frame never changes size or position between kinds of frames.
 - The in-game menu draws the normal picture behind it (`app_ui_picture`), not the wide one.
+- Widescreen actors: a sub-setting, in force only while Widescreen is ("Window actors"). Off, the
+  window composes exactly the picture above.
 
 ## Room and bounds
 
@@ -470,10 +476,11 @@ the native slots in an isolated guest context and hands them to native slots nea
 
 ## Actors: resident pool experiment (spike, offline)
 
-Status: experiment, offline, the kinds of "Resident kinds". It answers whether the viewport
+Status: experiment, the kinds of "Resident kinds". It answers whether the viewport
 policy of SMB Recompiled (residents outside the native slots, run by the original routines in an
-isolated context, handed to a native slot near the player) works for DuckTales. It is not a design for the
-window, it owns no setting and no save-state section, and nothing runs without its option.
+isolated context, handed to a native slot near the player) works for DuckTales. Offline nothing
+runs without its option; the window runs the same pool behind Widescreen actors ("Window
+actors"), which owns the setting and the save-state section.
 
 `ducktales_native --wide-actors on --wide-residents 02,14,1E,2F,35` (the kinds "Resident kinds"
 proves; one kind, `02`, is the first experiment) after each frame, for the first `--wide-window`:
@@ -822,12 +829,57 @@ What it shows and does not show:
   handler reads Scrooge's side in a way the guard changes (none of the five), the reserve rule with
   two spawns in one frame, `--decomp replace`, and the window.
 
+## Window actors
+
+Status: spike in the window, off by default. The resident pool of "Actors: resident pool
+experiment" with the five kinds of "Resident kinds" (`$02`, `$14`, `$1E`, `$2F`, `$35`), run by the
+native player's window on the edges of the picture it shows. Every other kind stays native.
+
+- **Setting.** `[Game] WidescreenActors = off|on` (`src/ui/app_present.c`, next to `Widescreen`),
+  the Widescreen actors switch under Widescreen in Settings, Graphics (native player only, greyed
+  while Widescreen is off), and `--widescreen-actors on|off` for one run. It follows Widescreen's
+  override rules: the option is not saved, and a change in the menu replaces it and is saved. It
+  is in force only while Widescreen is in force; with Widescreen off nothing of it runs.
+- **What it changes.** The game, not only the picture: objects of the five kinds start moving in
+  the margins and enter the game before the guest's picture reaches them (an enhancement by the
+  rules of AGENTS.md, but with frame-boundary writes, not a `config/game.toml` hook site, as the
+  offline experiment). The help text says so.
+- **Edges.** After every machine frame, shown or not (the menu's frames and fast-forward too), the
+  window composes that frame's picture for the drawable's size at that moment
+  (`SDL_GetRendererOutputSize`, the same call the picture uses) and the pool runs on that picture's
+  margins and bounds (`nw_window_actors_after_frame`). So activation follows the picture the
+  window shows: a wider window activates earlier, and a resize moves the edges from the next frame.
+  A drawable with no game pixel (minimised) has no edge, and the pool releases its residents as on
+  a frame that is not wide.
+- **Picture.** The live objects in the margins (as `--wide-actors on`, from the RAM after the frame
+  before) and the pool's residents and exits, drawn on the next picture, as offline. Two lists, so
+  that a picture composed again at a new size within its frame keeps the list it was drawn with.
+- **Records.** The pool's records are the current land's and row's: when the land or the map row
+  changes (another land, Land Select, the title, a row change), every resident and handed object
+  is forgotten; a handed object stays in its slot as the game's own. Offline the same rule runs
+  (it changed no RAM hash of the five full routes; see the results).
+- **Save states.** F8 writes, after the machine and the tile edit model (`DTNWIDE1`), the pool's
+  section `DTNWRES1` (684 bytes: its frame count, the land and row, the audit's spawner window, the
+  eight residents and the eight handed objects) only while Widescreen actors is in force. F9
+  restores it, and the next picture draws the list the pool made for the saved frame. A state
+  without the section (saved with actors off, or by `ducktales_native` without
+  `--wide-residents`), or F9 while actors are off, forgets the pool: residents vanish, objects
+  already handed stay the game's, and a record in the margin can activate again by the trigger
+  rule. With actors off the state files are as before (no section).
+  `ducktales_native --save-state` writes the section with `--wide-residents`, and `--load-state`
+  restores it (not run).
+- **Turning it off** (the switch, or Widescreen) forgets the pool the same way.
+- **Exit line.** At exit the window prints `[ducktales] Widescreen actors: frames= spawns=
+  handoffs=<edge>+<spawner> defers= releases= demotes= lost= passes= duplicates= forgets=
+  violations= misses= misses_full= failed=`: the pool's counts and the audit (violations are
+  two slots, pool and slot, and steals).
+
 ## Not built (follow-ups)
 
-- **Actors (candidate blocker).** The window shows no sprites in the margins, and the offline
-  drawing shows only the few objects the game keeps alive there. The resident pool experiment
-  ("Actors: resident pool experiment") activates five kinds offline ("Resident kinds"). Activation at the picture's edges
-  is blocked as "Blockers for actors that enter at the picture's edge" says.
+- **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
+  margins. With it on, five kinds enter at the picture's edges ("Window actors"); every other kind
+  stays native and still pops at the guest's edge, for the reasons in "Blockers for actors that
+  enter at the picture's edge" and "Resident kinds".
 - **Tile edits after a state without the model.** Turning Widescreen on in a room, or loading a
   state saved with it off, shows the level data for blocks edited before, until the game draws them
   again.

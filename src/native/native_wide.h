@@ -23,10 +23,11 @@
  *              block, an opened passage of the tile edit), from the run's
  *              model (native_wide_edits.h), by world block
  *   actors     by default none: sprites stay the guest's, clipped to its 256
- *              columns. With NwFrame.actors (the spike's offline render) the
+ *              columns. With NwFrame.actors (the offline render's
+ *              --wide-actors on, and the window's Widescreen actors) the
  *              live objects the game keeps are drawn in the margins at their
  *              world X (native_wide_actors.h)
- *   residents  with NwFrame.residents (the resident pool spike,
+ *   residents  with NwFrame.residents (the resident pool,
  *              native_wide_residents.h) the sprites of objects the machine's
  *              OAM does not show are drawn too: behind the live objects in
  *              the margins, and in the guest's columns on the pixels where

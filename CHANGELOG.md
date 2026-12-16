@@ -38,6 +38,14 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   The picture draws each resident from its own bytes, so a walker waiting for a slot stays
   visible, and over the guest's background where it reaches into the guest's columns before the
   game draws it; the guest's own sprites and the machine are unchanged.
+- Widescreen actors in the native player's window (docs/WIDESCREEN.md "Window actors"), a spike,
+  off by default: `[Game] WidescreenActors` under Widescreen in Settings, Graphics (greyed while
+  Widescreen is off), or `--widescreen-actors on|off` for one run. It runs the resident pool of the
+  five proven kinds (walker, hidden item, ledge walker, door, talker) at the edges of the picture
+  the window shows, frame by frame, and draws the live objects in the margins; every other kind
+  stays native. It changes the game: these objects act before the NES picture reaches them. Save
+  states carry the pool while it is on; a state without it forgets the pool. The pool forgets its
+  records when the land or the map row changes.
   A walker handed to the game stays whole when it walks off the guest's page: the picture draws the
   part the game's builder leaves out from the game's own slot, over the guest's background.
   `--wide-residents-survey FILE` steps every live record slot next to the game and reports, by
