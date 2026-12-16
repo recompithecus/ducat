@@ -684,6 +684,151 @@ five land intros give 91 kind and frame keys, none drawn with a different shape 
 Not verified: kinds and frames past the land intros against other graphics, sprite replacements in
 the window by eye.
 
+## Widescreen in the window (2026-12-15)
+
+`[Game] Widescreen` and `--widescreen` in the native player: results, harness and what was not
+run are in [WIDESCREEN.md](WIDESCREEN.md) "Results: window". With the setting off, 300 of 300
+compared frames at a 1920x1080 drawable were identical to the build before the change. No route
+check ran: the change touches presentation only.
+
+## Widescreen tile edits (2026-12-15)
+
+The Hor+ margins keep the game's tile edits: results, measurement and what was not run are in
+[WIDESCREEN.md](WIDESCREEN.md) "Results: tile edits". On `full_amazon` the frames whose decoded
+background differs from the guest's went from 535 to 83 (the HUD band, not an edit); the RAM hash
+is the same with and without the watch, decomp off and replace. With Widescreen off, 300 of 300
+compared window frames were identical to the build before and F8 writes the same file format.
+No route check ran: the new `$CCBD` and `$F574` sites are disabled unless Widescreen is on, which a
+`tests/quick_verify.py --runtime cycle` run on Windows has to confirm.
+
+## Widescreen actors (2026-12-16)
+
+A spike, offline only: results, trace and blockers are in [WIDESCREEN.md](WIDESCREEN.md)
+"Results: actors". On `full_amazon` every record spawn was inside the guest's columns and 64 of 65
+despawns in a margin came at dx -1 or -2, so actors do not enter at the picture's edge. With
+`--wide-actors on` the RAM hash and the log without the actor fields are the same as before, and
+130,177 of 130,438 rebuilt guest sprites match the shown OAM (the rest follow a spawn by one
+frame). No route check ran: the change reads the machine only and is off unless asked for.
+
+## Widescreen HUD (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD". On `full_amazon` the HUD was
+docked on 6,596 of 6,596 wide frames at 1920x1080 and 2688x1216, and kept its place while the guest
+slid to the right bound. The RAM hash and the log without the HUD fields equal 68e03e8's, and with
+`--wide-hud off` the window PNGs are identical to 68e03e8's (36 of 36). The window run could not
+prove Widescreen off identical: its noise floor was 0 of 300 shots. No route check ran: the change
+reads the machine only.
+
+## Widescreen off in the window, by frame (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: window identity by frame". A state
+is loaded at a fixed window frame by a harness-only hook, and every frame is read back. In four
+lands (`full_amazon`, `full_transylvania`, `full_himalayas`, `full_moon`) at 1920x1080 and
+2688x1216, b182d27 against itself and 943a628 with Widescreen off against b182d27 were identical
+on 240 of 240 frames, in pixels and in the CPU RAM hash. No route check ran: no code changed.
+
+## Widescreen room bounds (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: room bounds". The rooms shown behind
+walls in Transylvania and on the Moon in the frame proof's media are connected to Scrooge's side
+(a walk-through wall, open ground), and stay. A full-height solid wall now bounds the picture at
+the camera's reach: on the five full routes the RAM hash is unchanged and the picture moved on
+53, 87 and 177 frames at 2688x1216, 2560x1080 and 5120x1440 (Moon row 2), none at 1920x1080. In the
+window, Widescreen off was identical to the build before on 240 of 240 frames. No route check ran:
+the change reads the machine only.
+
+## Widescreen resident pool experiment (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident pool". `full_amazon`,
+9,600 frames: without the option the RAM hash and wide log equal d03a103's; the shadow canary left
+the RAM hash unchanged and matched the game's walker in all 32 slot bytes on 74 of 74 frames before
+Scrooge's hit; the experiment activated record 148 at frame 1633 and handed it to the spawner's slot
+at frame 1727, with the RAM hash equal to d03a103's before that frame and two runs identical. Unit
+tests `wide_world_test` (with the collision bytes), `wide_actors_test`, `wide_edits_test`,
+`wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native` only, with the option off
+by default.
+
+## Widescreen resident edge handoff (2026-12-16)
+
+On unzen (aka had an owner session), results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident
+edge handoff". Without the option, and with `--wide-residents-audit on`, the RAM hash equals
+604c2b3's on `full_amazon` (9,600 frames) and on `cut1705` (2,400 frames). With the pool on
+`cut1705`: edge handoffs at frames 1836, 2011, 2186 and 2360 into free slots, demotions at the
+builder's cull, 0 audit violations and 0 misses, one owner of record 148 on every frame (RAM dump),
+two runs identical. Slot-full harness: 18 deferrals and no write. `full_amazon` with the pool equals
+the first experiment. Unit tests `wide_world_test`, `wide_actors_test`, `wide_edits_test`,
+`wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native` only, option off by
+default.
+
+## Widescreen resident picture (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident picture". Without the option
+the RAM hash, `--wide-log` and the canvases equal cb9d71d's on `cut1705` (2,400 frames), and the RAM
+hash and `--wide-log` on `full_amazon` (9,600). With `--wide-residents 02` the RAM hash and RAM dump
+equal cb9d71d's on both routes, with and without the slot-full harness: the change is in the picture
+alone. The walker is drawn on every frame through the edge handoff (1834-1838: 439-452 pixels, 225-296
+before) and through 18 deferred frames with no free slot (none drawn before). 0 audit violations and
+0 misses; one owner of record 148 on every frame (RAM dump). Unit tests `wide_world_test`,
+`wide_actors_test` (with the guest-background rule), `wide_edits_test`, `wide_plan_test`,
+`wide_hud_test`: ok. No route check ran: `ducktales_native` only, option off by default.
+
+## Widescreen resident exit (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident exit". Without the option the
+RAM hash, `--wide-log` and 580 canvases (frames 1820-2399) equal cf7d11d's on `cut1705`, and the RAM
+hash and `--wide-log` on `full_amazon`. With `--wide-residents 02` the RAM hash, RAM dump and event
+log equal cf7d11d's on `cut1705` (with and without the slot-full harness) and on `full_amazon`;
+`--wide-log` on `cut1705` equal but for the residents' counts. The walker that leaves the guest's page after a
+handoff is drawn whole: at 2688x1216, frames 1855-1868 show 256-2 walker pixels in the guest's
+columns (0 before). 54 exit lines (91 with the harness run): each one the record's only slot, off
+the page, not in the pool, and none of its sprites in the shown OAM. Margins unchanged on every
+compared frame. Unit tests `wide_world_test`, `wide_actors_test` (with `nw_actors_found`),
+`wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
+only, option off by default.
+
+## Widescreen resident kinds (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Resident kinds" and "Results: resident kinds".
+The kind survey stepped every live record slot next to the game on the five full routes: kinds
+`$02`, `$14`, `$1E`, `$2F` and `$35` step as the game does on every compared frame where Scrooge is
+not near, write only probe scratch, make no child slots and read no other slot; every other kind
+stays native, and `--wide-residents` refuses it. Without the option, with the audit alone and with
+the survey alone, the RAM hash (and `--wide-log`) equals e5c3487's on all five routes. With
+`--wide-residents 02` the RAM hash, RAM dump, wide log and event log equal e5c3487's on `cut1705`,
+its slot-full harness and `full_amazon`. With the five kinds: 0 audit violations, 0 duplicates and
+0 misses on every route; from the RAM dumps 0 two-slot, 0 pool-and-slot and 0 steals over 64
+handoffs; two runs identical; left-edge activations on four routes and a talker drawn from the left
+margin 42 frames early on a scripted left route. Unit tests `wide_world_test`, `wide_actors_test`,
+`wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
+only, option off by default.
+
+## Widescreen actors in the window (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: window actors". Window player (Linux,
+Xvfb) by frame against 0ca95b0, on five states at 1920x1080 and 2688x1216: Widescreen off, and
+Widescreen on with actors off, identical in pixels and RAM hash on 240 of 240 frames in 10 of 10
+cases; actors on twice identical; audit 0 violations, 0 duplicates, 0 misses. A walker enters at the
+window's right edge (window frame 183 at 2688x1216, 202 at 1920x1080) and a talker at the left; F8
+then F9 replays the pool frame for frame (100 of 100); with actors off the state files are the
+control's byte for byte; a live resize session with actors on is deterministic; `--widescreen` and
+`--widescreen-actors` are not saved. Offline, the five full routes keep the resident kinds slice's
+RAM hashes. Unit tests ok. No route check ran: the pool runs only with the option or the setting,
+off by default.
+
+## Widescreen actors at a hook site (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: pool site". The pool runs at its
+`config/game.toml` site `$DBE4` (`ducktales.widescreen.actors`), once per step of play. Against
+ebc84de: no option, audit alone, Widescreen off and Widescreen on with actors off identical
+(offline 5 of 5 routes; window 10 of 10 cases and live resize, pixels and RAM, 240 of 240 frames);
+actors on deterministic offline and in the window, audit 0 violations, 0 duplicates, 0 misses;
+F8/F9 replays 100 of 100 frames with the `DTNWRES2` section (704 bytes). Actors on in the window
+equals ebc84de on every frame of 10 of 10 cases; offline Himalayas and Moon differ from frames 3341
+and 1819 for the reasons that section gives. Cycle runtime (ROM build on Linux, not golden files):
+the candidate equals ebc84de on every field and frame of 13 of 13 routes, with `--decomp replace`
+too, and `--decomp check` passes 13 of 13 (`FrameLoop_AfterSpawn` compared on 55,931 calls). Pool
+cost about 22 us per step (max 73 us), the post-frame picture build about 1.5-1.8 ms per frame.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

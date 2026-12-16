@@ -7,6 +7,52 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- A Hor+ widescreen spike (docs/WIDESCREEN.md), offline only: `ducktales_native --wide-*` renders
+  wider windows with the room drawn from the level data around the unchanged guest frame, at the
+  same pixel size, sliding against the room's bounds.
+- Widescreen in the native player's window (docs/WIDESCREEN.md "Window"), a spike, off by default:
+  `[Game] Widescreen` in Settings, Graphics, or `--widescreen on|off` for one run. The picture
+  follows the window's drawable size frame by frame. No actors in the margins yet.
+- The Hor+ margins keep the game's tile edits (docs/WIDESCREEN.md "Tile edits"): a block Scrooge
+  broke stays broken there while the nametables hold it, from read-only watches of the block decoder
+  and the tile edit, and save states carry it while Widescreen is on.
+- The Hor+ HUD stays in place while the world slides against a room's bound (docs/WIDESCREEN.md
+  "HUD"): the money and HP box docks to the picture's left edge, the TIME box to its right edge, and
+  TOTAL and lives stay at the centre, at the game's own pixel size. Scrooge and other gameplay over
+  the HUD band stay with the playfield. `ducktales_native --wide-hud off` draws the HUD as before.
+- The Hor+ picture stops where the game's camera cannot reach past a wall (docs/WIDESCREEN.md
+  "Room and bounds"): a column that is solid from the top of the row to the bottom bounds the
+  margins at 128 pixels past its near face, never inside the guest's view. Rooms behind walls that
+  Scrooge can walk through, such as Transylvania's, still show.
+- A Hor+ actors spike (docs/WIDESCREEN.md "Actors"), offline only: `ducktales_native --wide-actors
+  on` draws the live objects the game keeps in the margins at their world X, and
+  `tools/wide_actors.py` measures where objects spawn and despawn against the picture. The game
+  spawns and removes almost every object at the guest's edge, so the window still shows no actors.
+- A Hor+ resident pool experiment (docs/WIDESCREEN.md "Actors: resident pool experiment"), offline
+  only: `ducktales_native --wide-residents 02` activates walkers at the picture's right edge, runs
+  them with the game's own routines in isolated calls and hands them to a game slot when the
+  spawner reaches them. It changes the run from the handoff on; without the option nothing runs.
+  A walker that reaches the guest's page first goes to a free slot, or waits without one; the game
+  removing it off the page hands it back to the pool. `--wide-residents-audit on` checks slot
+  owners, steals and missed spawns; `--wide-residents-full A:B` is a slot-full harness.
+  The picture draws each resident from its own bytes, so a walker waiting for a slot stays
+  visible, and over the guest's background where it reaches into the guest's columns before the
+  game draws it; the guest's own sprites and the machine are unchanged.
+- Widescreen actors in the native player's window (docs/WIDESCREEN.md "Window actors"), a spike,
+  off by default: `[Game] WidescreenActors` under Widescreen in Settings, Graphics (greyed while
+  Widescreen is off), or `--widescreen-actors on|off` for one run. It runs the resident pool of the
+  five proven kinds (walker, hidden item, ledge walker, door, talker) at the edges of the picture
+  the window shows, frame by frame, and draws the live objects in the margins; every other kind
+  stays native. It changes the game: these objects act before the NES picture reaches them. Save
+  states carry the pool while it is on; a state without it forgets the pool. The pool forgets its
+  records when the land or the map row changes.
+  A walker handed to the game stays whole when it walks off the guest's page: the picture draws the
+  part the game's builder leaves out from the game's own slot, over the guest's background.
+  `--wide-residents-survey FILE` steps every live record slot next to the game and reports, by
+  kind, whether its handler steps as the game does, what it writes, and how it leaves the page.
+  The pool now takes the five kinds it proved (`--wide-residents 02,14,1E,2F,35`: walker, hidden
+  item, ledge walker, door, talker) at both edges, keeps Scrooge out of their handlers' 8-bit
+  contact test, leaves one free slot to the game's spawner, and refuses every other kind.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

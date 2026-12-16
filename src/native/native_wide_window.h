@@ -1,0 +1,62 @@
+/*
+ * native_wide_window.h - the Hor+ picture in the player's window
+ * (native/native_wide_window.c, docs/WIDESCREEN.md "Window"): for the
+ * window's drawable size and pixel aspect, the solver's plan
+ * (native_wide_plan.h) and the composed picture (native_wide.h) of the last
+ * machine frame, with the rectangle it is drawn to. The window
+ * (native_window.c) calls it each shown frame while [Game] Widescreen is in
+ * force (ui/app_present.h), so a change of the drawable's width applies on
+ * the next frame. Owns no setting.
+ *
+ *   scale      whole game pixels: the plan's scale k on both axes (times the
+ *              pixel aspect across), the remainder black and centred; no
+ *              crop and no stretch of the guest frame
+ *   frames     every frame has the picture's width: a gameplay frame with
+ *              the room's level data in the margins, any other frame (title,
+ *              Land Select, a boss fight, a transition, a refused seam) the
+ *              guest frame unchanged in the middle on black, at the same
+ *              scale, so the guest frame never changes size
+ *   actors     by default none outside the guest's 256 columns. With
+ *              nw_window_set_actors (WidescreenActors,
+ *              native_wide_window_actors.h) the live objects in the margins
+ *              from the RAM the shown OAM was built from, and the resident
+ *              pool's sprites (native_wide.h "actors", "residents", "exits")
+ *   HUD        placed by the picture's width, its groups docked to the
+ *              edges (native_wide_hud.h); hud_records says the guest draws
+ *              the HUD's sprite records over Scrooge (the sprite compositor)
+ */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "native/native_wide.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const uint32_t *pixels; /* w x h ARGB game pixels */
+    int w, h;
+    int dst_x, dst_y, dst_w, dst_h; /* drawable pixels it is drawn to */
+    NwResult result;                /* the composition's result (wide or why not) */
+} NwShown;
+
+typedef struct {
+    const uint8_t *before;          /* the RAM after the frame before ($0000-$07FF); NULL: no actors */
+    const NwActorSprite *residents; /* the pool's list for this picture (nw_residents_after_frame) */
+    int resident_count, exit_count;
+} NwWindowActors;
+
+/* What the next composition draws besides the guest and the level data
+ * (NULL: nothing). The pointers must stay valid until the next call. */
+void nw_window_set_actors(const NwWindowActors *actors);
+
+/* False for a drawable that holds no game pixel (minimised): the window shows
+ * its normal picture. guest: the 256x240 frame to place (app_present_guest). */
+bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,
+                     bool hud_records, NwShown *out);
+
+#ifdef __cplusplus
+}
+#endif

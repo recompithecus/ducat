@@ -76,6 +76,12 @@ hypothesis for the field meanings (static reading of bank 6 `$AE20-$AFB0`), veri
 pointers change per land (`$60-$69` differ between the five routes and stay constant within a
 land).
 
+Objects leave at the screen's edge too: the sprite builder (bank 5 `$80BE`) clears `$0600` bit 7
+for an object whose X is off the camera's page and deletes it at an 8-bit distance of `$40` or
+more, and most kind handlers clear their own slot as soon as that bit is clear. Status: verified
+on `full_amazon` ([WIDESCREEN.md](WIDESCREEN.md) "Results: actors": 64 of 65 objects that left the
+screen were gone 1-2 pixels past its edge, a kind 5 object at 63).
+
 ## Horizontal scrolling
 
 The camera follows Scrooge horizontally inside a row; new map columns are drawn at the edge

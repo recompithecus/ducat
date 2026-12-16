@@ -1,0 +1,311 @@
+/*
+ * native_wide.c - the Hor+ picture (native/native_wide.h): the guest frame
+ * in a wider room drawn from the level data. Read-only on the machine: it
+ * takes the frame's video state, its picture and its RAM, and changes none
+ * of them. Owns no setting.
+ */
+#include "native/native_wide.h"
+
+#include "game/ducktales_symbols.h"
+
+#include <string.h>
+
+#define BLACK         0xFF000000u
+#define WORLD_PAGES   8
+#define MAX_PICTURE_W (NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN)
+
+static NvVideo s_page_video;
+static uint16_t s_page_index[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_page_opaque[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_strip_opaque[MAX_PICTURE_W * NV_HEIGHT];
+static NwActorSprite s_actors[NW_ACTOR_SPRITES_MAX];
+static uint16_t s_guest_bg[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_guest_opaque[NV_WIDTH * NV_HEIGHT];
+static uint16_t s_guest_index[NV_WIDTH * NV_HEIGHT];
+static NvSource s_guest_source[NV_WIDTH * NV_HEIGHT];
+static uint32_t s_guest_argb[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_guest_under[NV_WIDTH * NV_HEIGHT];
+static uint16_t s_over[MAX_PICTURE_W * NV_HEIGHT];
+static uint16_t s_strip[MAX_PICTURE_W * NV_HEIGHT];
+static uint32_t s_strip_argb[MAX_PICTURE_W * NV_HEIGHT];
+static uint8_t s_nametable[0x400];
+
+static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, uint32_t *picture)
+{
+    for (int y = 0; y < NV_HEIGHT; y++) {
+        for (int x = 0; x < NV_WIDTH; x++) {
+            int px = guest_x + x;
+            if (px >= 0 && px < plan->picture_w) {
+                picture[y * plan->picture_w + px] = argb[y * NV_WIDTH + x];
+            }
+        }
+    }
+}
+
+static void native_picture(const NwFrame *f, const NwPlan *plan, uint32_t *picture)
+{
+    for (int i = 0; i < plan->picture_w * plan->picture_h; i++) {
+        picture[i] = BLACK;
+    }
+    place_guest(plan, plan->budget_left, f->argb, picture);
+}
+
+/* The playfield segment of a gameplay frame: the HUD from line 0, the
+ * playfield below the split with no vertical scroll (line L shows tile row
+ * L / 8 of the nametables). */
+static const NvSegment *playfield(const NvVideo *v, const char **why)
+{
+    if (v->segment_count != 2 || v->segment[0].first_line != 0) {
+        *why = "not two segments";
+        return NULL;
+    }
+    const NvSegment *s = &v->segment[1];
+    if (s->y != s->first_line || !(s->mask & NV_MASK_BG)) {
+        *why = "playfield scrolled vertically or hidden";
+        return NULL;
+    }
+    return s;
+}
+
+/* World X of the guest's column 0: the playfield's own scroll (nametable bit,
+ * coarse and fine X, modulo 512), placed at the camera's page. The game's
+ * camera may already have moved on in this frame; the scroll the picture
+ * was drawn with decides. */
+static int view_x(const NvSegment *s, int camera_x)
+{
+    int scroll = s->x & 0x1FF;
+    int delta = ((scroll - camera_x) % 512 + 512 + 256) % 512 - 256;
+    return camera_x + delta;
+}
+
+/* Draw page `page` of the room with the native renderer into the strip's
+ * columns it covers: the frame's pattern tables, palette, control and mask,
+ * no sprites. */
+static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room, int page, int strip_x0, int width,
+                      NwResult *r)
+{
+    if (!nw_world_page(&f->game, room->row, page, s_nametable)) {
+        return;
+    }
+    if (f->edits) {
+        r->edits_drawn += nw_edits_overlay(f->edits, &f->game, room->row, page, s_nametable);
+    }
+    NvVideo *v = &s_page_video;
+    memcpy(v->chr, f->video->chr, sizeof v->chr);
+    memcpy(v->palette, f->video->palette, sizeof v->palette);
+    memcpy(v->ciram[0], s_nametable, sizeof s_nametable);
+    memcpy(v->ciram[1], s_nametable, sizeof s_nametable);
+    v->mirroring = NV_MIRROR_VERTICAL;
+    v->segment_count = 1;
+    v->segment[0] = (NvSegment){ 0, pf->ctrl, (uint8_t)(pf->mask | NV_MASK_BG_LEFT), 0, 0, NV_NO_SPLIT, 0, 0 };
+    static const NvSprite none[1];
+    NvRenderOptions bg_only = { 0, none, 0 };
+    nv_render(v, &bg_only, s_page_index, s_page_opaque);
+    int page_x = page * NW_PAGE_PIXELS;
+    for (int x = 0; x < NV_WIDTH; x++) {
+        int sx = page_x + x - strip_x0;
+        if (sx < 0 || sx >= width) {
+            continue;
+        }
+        for (int y = 0; y < NV_HEIGHT; y++) {
+            s_strip[y * width + sx] = s_page_index[y * NV_WIDTH + x];
+            s_strip_opaque[y * width + sx] = s_page_opaque[y * NV_WIDTH + x];
+        }
+    }
+}
+
+static void seam(const NwFrame *f, const NwResult *r, int width, NwResult *out)
+{
+    static const NvSprite none[1];
+    NvRenderOptions bg_only = { 0, none, 0 };
+    nv_render(f->video, &bg_only, s_guest_bg, s_guest_opaque);
+    out->seam_checked = out->seam_differ = 0;
+    for (int y = r->playfield_top + 1; y < NV_HEIGHT; y++) {
+        for (int x = 0; x < NV_WIDTH; x++) {
+            out->seam_checked++;
+            out->seam_differ += s_strip[y * width + r->span.guest_x + x] != s_guest_bg[y * NV_WIDTH + x];
+        }
+    }
+}
+
+/* The live objects in the margins, from the RAM the shown OAM was built from
+ * (native_wide_actors.h). */
+static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResult *r)
+{
+    int n = nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX), all = n;
+    for (int i = f->exit_count; i < f->resident_count && all < NW_ACTOR_SPRITES_MAX; i++) {
+        s_actors[all++] = f->residents[i];
+    }
+    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
+                        r->span.room_x0, r->span.room_x1, r->playfield_top, width,           NULL };
+    r->actor_pixels = nw_actors_draw(s_actors, all, &c, s_strip, s_strip_opaque);
+    r->actor_matched = nw_actors_check(s_actors, n, r->view_x, f->video->oam, &r->actor_checked);
+}
+
+/* Where the guest frame shows its background (nv_render_source: no sprite
+ * pixel, and the guest's pixel is the native render's): 1 transparent, 2
+ * opaque; 0 elsewhere. */
+static void guest_under(const NwFrame *f)
+{
+    nv_render_source(f->video, NULL, s_guest_index, s_guest_source);
+    nv_to_argb(s_guest_index, s_guest_argb, NV_WIDTH * NV_HEIGHT);
+    for (int i = 0; i < NV_WIDTH * NV_HEIGHT; i++) {
+        NvSource src = s_guest_source[i];
+        bool sprite = src != NV_SOURCE_NONE && NV_SOURCE_PALETTE(src) >= 4;
+        bool shown = f->argb[i] == s_guest_argb[i];
+        s_guest_under[i] = (uint8_t)(sprite || !shown ? 0 : 1 + s_guest_opaque[i]);
+    }
+}
+
+/* The residents over the guest's background, into the guest's columns of
+ * the picture (after the guest frame is placed). */
+static void draw_residents_over_guest(const NwFrame *f, const NvSegment *pf, int width, NwResult *r, uint32_t *picture)
+{
+    guest_under(f);
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        s_over[i] = 0xFFFF;
+    }
+    NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
+                        r->span.room_x0, r->span.room_x1, r->playfield_top, width,           s_guest_under };
+    r->resident_pixels = nw_actors_draw(f->residents, f->resident_count, &c, s_over, NULL);
+    r->exit_found = nw_actors_found(f->residents, f->exit_count, r->view_x, f->video->oam);
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        if (s_over[i] != 0xFFFF) {
+            nv_to_argb(&s_over[i], &picture[i], 1);
+        }
+    }
+}
+
+static void fill_hud_band(const NwFrame *f, const NwPlan *plan, int guest_x, int top, uint32_t *picture)
+{
+    for (int y = 0; y < top; y++) {
+        uint32_t left = f->argb[y * NV_WIDTH], right = f->argb[y * NV_WIDTH + NV_WIDTH - 1];
+        for (int x = 0; x < plan->picture_w; x++) {
+            if (x < guest_x) {
+                picture[y * plan->picture_w + x] = left;
+            } else if (x >= guest_x + NV_WIDTH) {
+                picture[y * plan->picture_w + x] = right;
+            }
+        }
+    }
+}
+
+/* The room's bounds narrowed to what the camera can reach from Scrooge's
+ * side of the nearest wall on each side, never cutting the guest's view. A
+ * column with a tile edit is not a wall: the edit may have opened it. */
+static void reach_bounds(const NwFrame *f, NwResult *r)
+{
+    uint16_t walls[WORLD_PAGES] = { 0 };
+    for (int page = r->room.page_first; page <= r->room.page_last && page < WORLD_PAGES; page++) {
+        walls[page] = nw_world_walls(&f->game, r->room.row, page);
+        if (f->edits) {
+            walls[page] &= (uint16_t)~nw_edits_columns(f->edits, &f->game, r->room.row, page);
+        }
+    }
+    const uint8_t *ram = f->game.ram;
+    int x = ram[DT_ROW_POS_PAGE] * NW_PAGE_PIXELS + ram[DT_ROW_POS_X];
+    NwReach reach = nw_world_reach(walls, r->room.page_first, r->room.page_last, x);
+    r->bound_left = reach.left < r->view_x ? reach.left : r->view_x;
+    r->bound_right = reach.right > r->view_x + NV_WIDTH ? reach.right : r->view_x + NV_WIDTH;
+}
+
+static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const NvSegment **pf)
+{
+    if (!nw_world_room(&f->game, &r->room, &r->why)) {
+        return false;
+    }
+    if (!(*pf = playfield(f->video, &r->why))) {
+        return false;
+    }
+    r->view_x = view_x(*pf, r->room.camera_x);
+    if (r->view_x < r->room.bound_left || r->view_x + NV_WIDTH > r->room.bound_right) {
+        r->why = "view outside the room";
+        return false;
+    }
+    r->playfield_top = (*pf)->first_line;
+    reach_bounds(f, r);
+    r->span = nw_slide(r->view_x, r->bound_left, r->bound_right, plan->picture_w, plan->budget_left);
+    return true;
+}
+
+void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+{
+    memset(r, 0, sizeof *r);
+    const NvSegment *pf = NULL;
+    int width = plan->picture_w;
+    if (width > MAX_PICTURE_W || plan->picture_h != NV_HEIGHT) {
+        r->why = "picture too large";
+        native_picture(f, plan, picture);
+        return;
+    }
+    if (!wide_span(f, plan, r, &pf)) {
+        native_picture(f, plan, picture);
+        return;
+    }
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        s_strip[i] = 0;
+        s_strip_opaque[i] = 0;
+    }
+    int lo = r->span.world_x > r->bound_left ? r->span.world_x : r->bound_left;
+    int hi = r->span.world_x + width < r->bound_right ? r->span.world_x + width : r->bound_right;
+    for (int page = lo / NW_PAGE_PIXELS; page <= (hi - 1) / NW_PAGE_PIXELS && page < WORLD_PAGES; page++) {
+        draw_page(f, pf, &r->room, page, r->span.world_x, width, r);
+    }
+    seam(f, r, width, r);
+    if (r->seam_differ * 1000 > r->seam_checked * NW_SEAM_LIMIT_PERMILLE) {
+        r->why = "level data differs from the guest's background";
+        native_picture(f, plan, picture);
+        return;
+    }
+    if (f->actors) {
+        draw_actors(f, pf, width, r);
+    }
+    nv_to_argb(s_strip, s_strip_argb, width * NV_HEIGHT);
+    for (int y = 0; y < NV_HEIGHT; y++) {
+        for (int x = 0; x < width; x++) {
+            bool room = x >= r->span.room_x0 && x < r->span.room_x1;
+            picture[y * width + x] = room ? s_strip_argb[y * width + x] : BLACK;
+        }
+    }
+    if (f->hud_guest) {
+        fill_hud_band(f, plan, r->span.guest_x, r->playfield_top, picture);
+        r->hud.state = NW_HUD_GUEST;
+    }
+    place_guest(plan, r->span.guest_x, f->argb, picture);
+    if (!f->hud_guest) {
+        NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, r->playfield_top, r->span.guest_x, width };
+        NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
+        nw_hud_band(&band, &hud, picture, &r->hud);
+    }
+    if (f->actors && f->resident_count) {
+        draw_residents_over_guest(f, pf, width, r, picture);
+    }
+    r->wide = true;
+}
+
+static void blit(const NwPlan *plan, int picture_w, int origin_x, int w, int h, const uint32_t *picture,
+                 uint32_t *window)
+{
+    long long k = plan->scale, num = plan->aspect_num, den = plan->aspect_den;
+    for (int y = 0; y < h; y++) {
+        int py = y - plan->origin_y;
+        int row = py >= 0 ? (int)(py / k) : -1;
+        for (int x = 0; x < w; x++) {
+            int px = x - origin_x;
+            int column = px >= 0 ? (int)(px * den / (k * num)) : -1;
+            bool in = row >= 0 && row < plan->picture_h && column >= 0 && column < picture_w;
+            window[(long long)y * w + x] = in ? picture[row * picture_w + column] : BLACK;
+        }
+    }
+}
+
+void nw_window(const NwPlan *plan, int w, int h, const uint32_t *picture, uint32_t *window)
+{
+    blit(plan, plan->picture_w, plan->origin_x, w, h, picture, window);
+}
+
+void nw_window_native(const NwPlan *plan, int w, int h, const uint32_t *guest, uint32_t *window)
+{
+    long long shown = (long long)NV_WIDTH * plan->scale * plan->aspect_num / plan->aspect_den;
+    blit(plan, NV_WIDTH, (int)((w - shown) / 2), w, h, guest, window);
+}

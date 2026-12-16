@@ -136,6 +136,14 @@ void Decomp_FrameEnd(void);
 int Decomp_RaiseEvent(int event);
 /* The same for an event about the object in slot (Events_RaiseSlot). */
 void Decomp_RaiseSlotEvent(int event, uint8_t slot);
+/* The step at the frame loop's site after the object spawner ($DBE4, the
+ * Widescreen actors' site in config/game.toml), for the decompiled
+ * FrameLoop_AfterSpawn that runs in place of the original there: step(ram)
+ * runs on the C's image before the routine's own work (replace mode only, as
+ * for events). None by default; the host that owns the site sets it while the
+ * site is enabled. */
+void Decomp_OnAfterSpawn(void (*step)(uint8_t *ram));
+void Decomp_RaiseAfterSpawn(void);
 /* dt.ai's call at slot's turn in the decompiled dispatch, before (after
  * false) or after the kind's code (Ai_Run; replace mode only, as for
  * events): true skips the kind's code. The bytes it changes are kept for

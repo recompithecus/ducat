@@ -14,6 +14,8 @@
  *                        [--sound-request FRAME:IDS]
  *                        [--save-state F:FILE] [--load-state FILE]
  *                        [--decomp off|replace]
+ *                        [--wide-window WxH ... (native_wide_dump.c)]
+ *                        [--wide-residents KIND ... (native_wide_residents.c)]
  *
  * --input takes the cycle host's route format (tests/routes): one
  * "<frame> BUTTONS" line per change, buttons joined by +, "-" releases, "2:"
@@ -45,7 +47,9 @@
  * if the game had queued them in it (tools/audio_record.py does the same to a
  * save state), so the next NMI hands them to the driver; it changes the
  * machine and is for audio measurements only. --save-state F:FILE
- * (repeatable) writes the machine (native_state_save) after frame F;
+ * (repeatable) writes the machine (native_state_save) after frame F, and
+ * with a --wide-window the Hor+ tile edit model's section after it, and
+ * with --wide-residents the resident pool's (native_wide_sections.h);
  * --load-state FILE starts from one: the run continues at the frame after it,
  * with the route's input from there and the frame numbers of every log
  * continuing the saved run's (tests/quick_verify.py --from-state). The lag
@@ -61,6 +65,9 @@
 #include "native/native_route.h"
 #include "native/native_runtime.h"
 #include "native/native_state.h"
+#include "native/native_wide_dump.h"
+#include "native/native_wide_residents.h"
+#include "native/native_wide_sections.h"
 
 #include "cpu6502.h"
 #include "cyc_recomp.h"
@@ -76,6 +83,8 @@
 #define MAX_STATE_SAVES 256
 
 static NativeRoute route;
+static NwDump wide = { .range_first = 1 };
+static NwResidentsOptions residents = { .shadow_record = -1, .full_first = -1, .full_last = -1 };
 
 static struct {
     long frame;
@@ -150,15 +159,16 @@ static uint8_t *read_file(const char *path, size_t *size)
 
 static bool write_state(const char *path, long next_frame)
 {
-    size_t size = native_state_save(NULL, 0);
-    uint8_t *blob = (uint8_t *)malloc(size);
+    size_t size = native_state_save(NULL, 0), wide = nw_sections_save(NULL, 0);
+    uint8_t *blob = (uint8_t *)malloc(size + wide);
     FILE *f = blob ? fopen(path, "wb") : NULL;
     bool ok = false;
     if (f) {
         uint32_t head[4] = { STATE_VERSION, native_prg_hash(), (uint32_t)size, (uint32_t)next_frame };
         native_state_save(blob, size);
+        nw_sections_save(blob + size, wide);
         ok = fwrite(STATE_MAGIC, 1, 8, f) == 8 && fwrite(head, sizeof head, 1, f) == 1 &&
-             fwrite(blob, 1, size, f) == size;
+             fwrite(blob, 1, size + wide, f) == size + wide;
         ok = fclose(f) == 0 && ok;
     }
     free(blob);
@@ -173,8 +183,10 @@ static long read_state(const char *path)
     long frame = -1;
     if (data && size >= 8 + sizeof head && !memcmp(data, STATE_MAGIC, 8)) {
         memcpy(head, data + 8, sizeof head);
-        if (head[0] == STATE_VERSION && head[1] == native_prg_hash() && head[2] == size - 8 - sizeof head &&
-            native_state_load(data + 8 + sizeof head, head[2])) {
+        size_t machine = 8 + sizeof head + head[2];
+        if (head[0] == STATE_VERSION && head[1] == native_prg_hash() && head[2] <= size - 8 - sizeof head &&
+            nw_sections_fit(data + machine, size - machine) && native_state_load(data + 8 + sizeof head, head[2])) {
+            nw_sections_load(data + machine, size - machine);
             frame = (long)head[3];
         }
     }
@@ -249,6 +261,9 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--decomp") && i + 1 < argc && Decomp_ParseMode(argv[i + 1], &decomp) &&
                    decomp != DECOMP_CHECK) {
             i++;
+        } else if (!strncmp(argv[i], "--wide-residents", 16) && nw_residents_arg(&residents, argc, argv, &i)) {
+        } else if (!strncmp(argv[i], "--wide-", 7) && nw_dump_arg(&wide, argc, argv, &i)) {
+            continue;
         } else if (argv[i][0] != '-' && !rom) {
             rom = argv[i];
         } else {
@@ -304,6 +319,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "--decomp replace needs --lag none\n");
         return 2;
     }
+    if (!nw_dump_open(&wide) || !nw_residents_open(&residents)) {
+        return 2;
+    }
+    if (nw_residents_on() && !wide.windows) {
+        fprintf(stderr, "--wide-residents needs a --wide-window\n");
+        return 2;
+    }
     native_power_on();
     native_set_lag_mode(lag_mode);
     Decomp_SetMode(decomp);
@@ -336,7 +358,19 @@ int main(int argc, char **argv)
         native_set_controller(1, held[1]);
         cyc_trace_enabled = trace_f && frame == trace_frame;
         cyc_trace_file = cyc_trace_enabled ? trace_f : NULL;
+        nw_residents_before_frame(frame);
         native_run_frame();
+        if (!nw_dump_frame(&wide, frame)) {
+            return 2;
+        }
+        if (nw_residents_on()) {
+            static NwActorSprite shown[NW_ACTOR_SPRITES_MAX];
+            int n = 0, exits = 0;
+            if (nw_residents_after_frame(shown, NW_ACTOR_SPRITES_MAX, &n, &exits)) {
+                nw_dump_set_residents(shown, n, exits);
+            }
+            nw_residents_set_edge(&wide.edge);
+        }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {
                 native_poke((uint16_t)(0xC8 + k), k < request_count ? requests[k] : 0x88);
@@ -398,6 +432,8 @@ int main(int argc, char **argv)
         }
     }
     double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+    nw_dump_close(&wide);
+    nw_residents_close();
     if (lag_f) {
         fclose(lag_f);
     }

@@ -26,6 +26,12 @@
  *      vertical factor whole; 8:7 widens each pixel by 8/7.
  *
  * A picture is made once per machine frame, drawable size and setting.
+ *
+ * [Game] Widescreen and its sub-setting WidescreenActors are kept here with
+ * the other picture keys, and the guest
+ * frame it starts from (app_present_guest: steps 1 only, no crop, no
+ * scaling); the native window composes and scales the wide picture itself
+ * (native/native_wide_window.h).
  */
 #include "app_present.h"
 
@@ -38,13 +44,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE };
+static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0, 0 };
+static int s_widescreen_run = -1, s_widescreen_actors_run = -1;
 
 static const char *const PACING[] = { "auto", "vsync", "steady" };
 static const char *const SPLIT[] = { "original", "clean" };
 static const char *const OVERSCAN[] = { "off", "top-bottom", "all" };
 static const char *const PIXELS[] = { "nearest", "sharp", "smooth" };
 static const char *const ASPECT[] = { "square", "8:7" };
+static const char *const WIDESCREEN[] = { "off", "on" };
 
 static const struct {
     const char *key;
@@ -57,6 +65,8 @@ static const struct {
     { "Overscan", OVERSCAN, APP_OVERSCAN_COUNT, offsetof(AppPresentation, overscan) },
     { "Pixels", PIXELS, APP_PIXELS_COUNT, offsetof(AppPresentation, pixels) },
     { "PixelAspect", ASPECT, APP_ASPECT_COUNT, offsetof(AppPresentation, aspect) },
+    { "Widescreen", WIDESCREEN, 2, offsetof(AppPresentation, widescreen) },
+    { "WidescreenActors", WIDESCREEN, 2, offsetof(AppPresentation, widescreen_actors) },
 };
 
 #define KEY_COUNT (sizeof KEYS / sizeof KEYS[0])
@@ -103,6 +113,31 @@ void app_present_write(FILE *f)
     for (size_t k = 0; k < KEY_COUNT; k++) {
         fprintf(f, "%s = %s\n", KEYS[k].key, KEYS[k].names[*field(&s_p, k)]);
     }
+}
+
+bool app_present_widescreen(void)
+{
+    return s_widescreen_run >= 0 ? s_widescreen_run != 0 : s_p.widescreen != 0;
+}
+
+void app_present_override_widescreen(int on)
+{
+    s_widescreen_run = on < 0 ? -1 : on != 0;
+}
+
+bool app_present_widescreen_actors_choice(void)
+{
+    return s_widescreen_actors_run >= 0 ? s_widescreen_actors_run != 0 : s_p.widescreen_actors != 0;
+}
+
+bool app_present_widescreen_actors(void)
+{
+    return app_present_widescreen() && app_present_widescreen_actors_choice();
+}
+
+void app_present_override_widescreen_actors(int on)
+{
+    s_widescreen_actors_run = on < 0 ? -1 : on != 0;
 }
 
 bool app_present_vsync_for(int pacing, int refresh_hz)
@@ -415,4 +450,22 @@ const uint32_t *app_present_picture(int out_w, int out_h, bool integer_scale, in
     s.h = *h = ph;
     s.exact = *exact = at_drawable;
     return pic;
+}
+
+const uint32_t *app_present_guest(void)
+{
+    static uint32_t *guest;
+    static size_t cap;
+    int sw = 0, sh = 0;
+    const uint32_t *src = cyc_render_present(&sw, &sh);
+    if (!src || sw != 256 || sh != 240 || !s_p.clean_split) {
+        return src;
+    }
+    if (!grow(&guest, &cap, (size_t)sw * sh)) {
+        return src;
+    }
+    memcpy(guest, src, (size_t)sw * sh * sizeof *src);
+    clean_split(guest, sw, sh);
+    app_mods_keep_overlay(guest, src, sw, sh);
+    return guest;
 }

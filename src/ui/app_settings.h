@@ -15,15 +15,17 @@ typedef struct SDL_Window SDL_Window;
 
 /* ---- display and sound (config.ini [Display] / [Audio]) ---- */
 typedef struct {
-    int fullscreen;    /* 0 windowed, 1 borderless, 2 exclusive */
-    int window_scale;  /* 1..8 */
-    int integer_scale; /* bool */
-    int pixels;        /* AppPixels (app_present.h) */
-    int aspect;        /* AppAspect */
-    int overscan;      /* AppOverscan */
-    int clean_split;   /* bool */
-    int pacing;        /* AppPacing; applies at the next launch */
-    int volume;        /* 0..100 */
+    int fullscreen;        /* 0 windowed, 1 borderless, 2 exclusive */
+    int window_scale;      /* 1..8 */
+    int integer_scale;     /* bool */
+    int pixels;            /* AppPixels (app_present.h) */
+    int aspect;            /* AppAspect */
+    int overscan;          /* AppOverscan */
+    int clean_split;       /* bool */
+    int pacing;            /* AppPacing; applies at the next launch */
+    int volume;            /* 0..100 */
+    int widescreen;        /* bool: the one in force (app_present_widescreen) */
+    int widescreen_actors; /* bool: its choice (app_present_widescreen_actors_choice) */
 } AppDisplay;
 
 void app_display_get(AppDisplay *out);

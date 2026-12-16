@@ -244,6 +244,20 @@ void Decomp_RaiseSlotEvent(int event, uint8_t slot)
     }
 }
 
+static void (*dc_after_spawn)(uint8_t *ram);
+
+void Decomp_OnAfterSpawn(void (*step)(uint8_t *ram))
+{
+    dc_after_spawn = step;
+}
+
+void Decomp_RaiseAfterSpawn(void)
+{
+    if (dc_mode == DECOMP_REPLACE && dc_after_spawn) {
+        dc_after_spawn(gRam);
+    }
+}
+
 bool Decomp_Ai(uint8_t slot, bool after)
 {
     if (dc_mode != DECOMP_REPLACE || !Ai_Active()) {
