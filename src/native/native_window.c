@@ -44,7 +44,12 @@
  *                 too (or --widescreen-actors on), the resident pool at
  *                 that picture's edges (native_wide_window_actors.h), run
  *                 after every machine frame on the drawable's size then; at
- *                 exit a line reports its counts and audit
+ *                 exit a line reports its counts and audit. [Game] HudMode
+ *                 (or --hud) Compact or Hidden draws the HUD's plates over
+ *                 the band instead (native_wide_window.h); the RAM before
+ *                 each machine frame and Hidden's reveal model after it are
+ *                 kept while the picture is in force, and forgotten when a
+ *                 state loads or the picture turns on
  *   pacing        each frame at its deadline (1 / 60.0988 s); VSync as
  *                 [Display] VSync says (FramePacing resolves it at launch),
  *                 off while fast-forwarding or --uncapped
@@ -136,7 +141,7 @@ static char s_pad_guid[CYC_INPUT_MAX_PADS][40];
 static int s_pad_count;
 static bool s_fullscreen_chord;
 static char s_note_title[64], s_note_body[128];
-static long s_wide_shown, s_wide_frames;
+static long s_wide_shown, s_wide_frames, s_wide_plates;
 static uint64_t s_note_until;
 
 static void save_settings(void)
@@ -261,6 +266,7 @@ static void load_state(void)
     if (!why[0]) {
         nw_sections_load(data + machine, size - machine);
         nw_window_actors_loaded();
+        nw_window_hud_reset();
     }
     free(data);
     if (!why[0]) {
@@ -415,11 +421,13 @@ static bool wide_picture(int ow, int oh, NwShown *wide)
         return false;
     }
     bool tall = wide_tall();
+    nw_window_set_hud(app_present_hud_mode());
     if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide)) {
         return false;
     }
     s_wide_shown++;
     s_wide_frames += wide->result.wide;
+    s_wide_plates += wide->result.plates != 0;
     return true;
 }
 
@@ -590,10 +598,23 @@ static void SDLCALL window_message(void *data, void *hwnd, unsigned int message,
  * change applies from the next frame). */
 static void run_frame(uint8_t pad0, uint8_t pad1)
 {
-    nw_watch_enable(app_present_widescreen());
+    static bool wide_was;
+    bool wide = app_present_widescreen();
+    if (wide && !wide_was) {
+        nw_window_hud_reset();
+    }
+    wide_was = wide;
+    nw_watch_enable(wide);
     nw_window_actors_enable(app_present_widescreen_actors());
     nw_window_actors_before_frame();
+    if (wide) {
+        nw_window_set_hud(app_present_hud_mode());
+        nw_window_before_frame();
+    }
     player_run_frame(pad0, pad1);
+    if (wide) {
+        nw_window_after_frame();
+    }
     if (nw_window_actors_on()) {
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(s_ren, &ow, &oh);
@@ -776,6 +797,8 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
     app_ui_set_menu_tick(NULL);
     if (s_wide_shown) {
         printf("[ducktales] Widescreen: %ld of %ld shown frames wide\n", s_wide_frames, s_wide_shown);
+        printf("[ducktales] HUD: %s, plates on %ld of %ld shown frames\n", app_present_hud_mode_name(), s_wide_plates,
+               s_wide_shown);
         fflush(stdout);
     }
     nw_window_actors_report();

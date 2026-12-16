@@ -26,6 +26,7 @@ typedef struct {
     int volume;            /* 0..100 */
     int widescreen;        /* bool: the one in force (app_present_widescreen) */
     int widescreen_actors; /* bool: its choice (app_present_widescreen_actors_choice) */
+    int hud_mode;          /* AppHudMode: its choice (app_present_hud_mode) */
 } AppDisplay;
 
 void app_display_get(AppDisplay *out);

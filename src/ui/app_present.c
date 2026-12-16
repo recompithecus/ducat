@@ -27,8 +27,8 @@
  *
  * A picture is made once per machine frame, drawable size and setting.
  *
- * [Game] Widescreen and its sub-setting WidescreenActors are kept here with
- * the other picture keys, and the guest
+ * [Game] Widescreen, its sub-setting WidescreenActors and the HUD setting
+ * HudMode are kept here with the other picture keys, and the guest
  * frame it starts from (app_present_guest: steps 1 only, no crop, no
  * scaling); the native window composes and scales the wide picture itself
  * (native/native_wide_window.h).
@@ -44,8 +44,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0, 0 };
-static int s_widescreen_run = -1, s_widescreen_actors_run = -1;
+static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0, 0,
+                               APP_HUD_ORIGINAL };
+static int s_widescreen_run = -1, s_widescreen_actors_run = -1, s_hud_run = -1;
 
 static const char *const PACING[] = { "auto", "vsync", "steady" };
 static const char *const SPLIT[] = { "original", "clean" };
@@ -53,6 +54,7 @@ static const char *const OVERSCAN[] = { "off", "top-bottom", "all" };
 static const char *const PIXELS[] = { "nearest", "sharp", "smooth" };
 static const char *const ASPECT[] = { "square", "8:7" };
 static const char *const WIDESCREEN[] = { "off", "on" };
+static const char *const HUD[] = { "original", "compact", "hidden" };
 
 static const struct {
     const char *key;
@@ -67,6 +69,7 @@ static const struct {
     { "PixelAspect", ASPECT, APP_ASPECT_COUNT, offsetof(AppPresentation, aspect) },
     { "Widescreen", WIDESCREEN, 2, offsetof(AppPresentation, widescreen) },
     { "WidescreenActors", WIDESCREEN, 2, offsetof(AppPresentation, widescreen_actors) },
+    { "HudMode", HUD, APP_HUD_COUNT, offsetof(AppPresentation, hud_mode) },
 };
 
 #define KEY_COUNT (sizeof KEYS / sizeof KEYS[0])
@@ -138,6 +141,32 @@ bool app_present_widescreen_actors(void)
 void app_present_override_widescreen_actors(int on)
 {
     s_widescreen_actors_run = on < 0 ? -1 : on != 0;
+}
+
+int app_present_hud_mode(void)
+{
+    return s_hud_run >= 0 ? s_hud_run : s_p.hud_mode;
+}
+
+const char *app_present_hud_mode_name(void)
+{
+    return HUD[app_present_hud_mode()];
+}
+
+bool app_present_parse_hud_mode(const char *name, int *mode)
+{
+    for (int m = 0; m < APP_HUD_COUNT; m++) {
+        if (!strcmp(name, HUD[m])) {
+            *mode = m;
+            return true;
+        }
+    }
+    return false;
+}
+
+void app_present_override_hud_mode(int mode)
+{
+    s_hud_run = mode < 0 || mode >= APP_HUD_COUNT ? -1 : mode;
 }
 
 bool app_present_vsync_for(int pacing, int refresh_hz)

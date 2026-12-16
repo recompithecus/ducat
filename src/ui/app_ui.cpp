@@ -206,6 +206,16 @@ void page_graphics(SDL_Window *win)
                    "NES picture. Changes only the picture.")) {
         d.widescreen = widescreen;
     }
+    static const char *const HUD[] = { "Original", "Compact", "Hidden" };
+    ImGui::BeginDisabled(!wide);
+    ui::combo("HUD", &d.hud_mode, HUD, APP_HUD_COUNT, nullptr,
+              "With Widescreen on, choose how the HUD sits over the level. Original: the game's HUD band across "
+              "the top, with its boxes moved to the picture's edges. Compact: money and HP in a small box at the "
+              "top left, time and lives at the top right, with the level behind and between them; pause to see "
+              "TOTAL. Hidden: no HUD while you play; HP shows when it changes, the time when under 30 seconds, "
+              "lives after a death, and everything when you pause. Title, menus, boss fights and transitions keep "
+              "the NES HUD. Changes only the picture.");
+    ImGui::EndDisabled();
     bool actors = d.widescreen_actors != 0;
     ImGui::BeginDisabled(!wide);
     if (ui::toggle("Widescreen actors", &actors,
