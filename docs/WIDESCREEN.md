@@ -980,7 +980,7 @@ record spawn or an unexplained despawn whose whole sprite extent is inside the p
 | Determinism | offline: two runs equal in RAM hash and objects log on 18 of 18; window: act-a = act-b in pixels, RAM hash and objects log on 9 of 9 cases |
 | F8/F9, actors on (`amazon-f1600`, 2688x1216) | frames after F9 equal the run without it, 100 of 100 in pixels and RAM; the file holds `DTNWIDE1` (5,296 bytes) then `DTNWOBJ1` (296) |
 | Decompiled code on against off (window) | pixels identical on 9 of 9 cases (240-400 frames); RAM hash differs (the modes are not RAM-identical on the native runtime) |
-| Decompiled code on against off (offline, `--lag none`, the same buttons strobe by strobe) | the same spawns and despawns (slot, kind, record, X, sprite extent) in the same order on 4 of 4 routes (205, 241, 171 and 89 events; Himalayas' replace run gets one event further in the same frames: its loads are shorter); the place column differs only on death frames |
+| Decompiled code on against off (offline, `--lag none`, the same buttons strobe by strobe) | the same spawns and despawns (slot, kind, record, X, sprite extent) in the same order on 4 of 4 routes (205, 241, 171 and 89 events; Himalayas' replace run has one event more at its end, inferred: its loads take fewer frames, so it gets further in the same frames); the place column differs on a few frames where the two modes' frames end differently (inferred: deaths) |
 | Owners | 0 frames with one record in two slots or in a slot and the park list, in every run |
 | Unit test | `wide_objects_test` ok; `wide_actors_test`, `wide_world_test`, `wide_edits_test`, `wide_plan_test`, `wide_hud_test` ok |
 | Wrapped tile edits | 0 in every run (`wide edits: wrapped=0`) |
@@ -1036,10 +1036,12 @@ pressure some avg10 near 20 at their start. The same case rerun twice per build:
 identical in pixels and RAM, both builds against each other and themselves. With Widescreen off
 nothing of Widescreen actors runs.
 
-Gameplay differences recorded (not failures): objects act earlier and farther from Scrooge; in the
-Amazon the snake, the plants and the bees are on screen 30-100 frames earlier at 2688x1216; a hidden
-block Scrooge broke returns only after the picture's wider window has passed it (Transylvania row
-6: blocks 95-101); with the console's slowdown the C at the window's sites takes no time.
+Gameplay differences recorded (not failures): objects act earlier and farther from Scrooge (the
+RAM hash leaves the option-off run at frame 362-540 of each route, the land's first wide steps);
+in the Amazon the snake, the plants and the bees are on screen before the guest's columns reach
+them; a hidden block Scrooge broke returns only after the picture's wider window has passed it
+(Transylvania row 6: blocks 95-101); with the console's slowdown the C at the window's sites takes
+no time.
 
 Not verified: Windows (MSVC, D3D), the phone (the ARM64 target) and its shape by hand, the cycle
 host's check and replace modes (`decomp_test.py`, `verify_routes.py`; the C changes are inert
