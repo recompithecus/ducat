@@ -73,7 +73,8 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   boss fights, deaths, transitions, a refused seam) is the guest frame unchanged in the middle on
   black, so the guest frame never changes size or position between kinds of frames.
 - The in-game menu draws the normal picture behind it (`app_ui_picture`), not the wide one.
-- Widescreen actors: a sub-setting, in force only while Widescreen is ("Window actors"). Off, the
+- Widescreen actors: a sub-setting, in force only while Widescreen is ("Actors at the picture's
+  edge"; the setting itself in "Window actors"). Off, the
   window composes exactly the picture above.
 
 ## Room and bounds
@@ -1446,9 +1447,11 @@ higher, on every frame of that window size, so the picture never moves.
 Positions are picture columns and lines (a negative line lies on the black rows above). The purse
 and the clock cover at most 7.5 % of the picture on the ladder (640x480), 0 % in portrait.
 
-**In front.** The band's gameplay pixels stay in front of the plates: the guest's pixels the fill
-keeps (Scrooge, objects whose `$0600` bit 4 lets them into the band) and the band sprites it
-redraws, in the guest's columns and in the margins. **Split sprite.** Sprite 0, the split sprite, reaches under the split onto line 47: the
+**In front, behind.** The guest's gameplay pixels the fill keeps in the band (Scrooge, objects whose
+`$0600` bit 4 lets them into the band) stay in front of the plates. Every sprite the picture draws
+in the band itself stays behind them: the band sprites the fill redraws in the guest's columns and
+the band sprites in the margins (below). The console's HUD covers the band sprites the builder
+deletes there, so the plates do too. **Split sprite.** Sprite 0, the split sprite, reaches under the split onto line 47: the
 fill now takes its pixels there for the HUD's and draws the world (before, an 8-pixel dark dash
 stayed at its place in the band; this changes `--wide-band-fill` too).
 
@@ -1456,7 +1459,7 @@ stayed at its place in the band; this changes `--wide-band-fill` too).
 the objects on the camera's page in the guest's columns. With actors the margins show objects too,
 so a filled band also draws, from the same RAM and with the same rules (only on pixels that show
 background, behind-background sprites under opaque background, never over a sprite another pass drew
-there, in front of the plates on the band's lines):
+there, behind the plates on the band's lines):
 
 - in the margins, the sprites the builder deletes in the band of every live object, on the page or
   off it, and of every parked object (`nw_objects_parked_band`), in the builder's order with the
@@ -1632,9 +1635,8 @@ parked object had band sprites on these runs: the fix's new pixels equal the pro
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
-  margins. With it on, five kinds enter at the picture's edges ("Window actors"); every other kind
-  stays native and still pops at the guest's edge, for the reasons in "Blockers for actors that
-  enter at the picture's edge" and "Resident kinds".
+  margins. With it on, every object kind enters and leaves at the picture's edges as the game's
+  own object ("Actors at the picture's edge"). Boss fights stay native (not wide).
 - **Tile edits after a state without the model.** Turning Widescreen on in a room, or loading a
   state saved with it off, shows the level data for blocks edited before, until the game draws them
   again.
