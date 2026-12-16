@@ -158,6 +158,9 @@ LevelCell Level_EditCell(uint8_t x, uint8_t page, uint8_t y, const uint8_t metat
     uint8_t attr = gAttrShadow[cell] = (gAttrShadow[cell] & keep) | c.palette;
     q[13] = cell < 0x10 ? attr & 0xF0 : attr;
     q[14] = 0xFF;
+    if (gLevelWatch) {
+        gLevelWatch->edited(gRam, x, page, y, metatile);
+    }
     return c;
 }
 

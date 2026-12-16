@@ -36,3 +36,15 @@ typedef struct {
 } LevelCell;
 
 LevelCell Level_EditCell(uint8_t x, uint8_t page, uint8_t y, const uint8_t metatile[5]);
+
+/* A watcher of the background the level code writes, for presentation only
+ * (the Hor+ picture's tile edits, native/native_wide_watch.c): told as
+ * Level_DecodeBlock starts a block and as Level_EditCell queues a metatile,
+ * with the RAM image the C works on. It must not change the game. None by
+ * default; the original 6502 routines are watched at their sites instead. */
+typedef struct {
+    void (*decoding)(const uint8_t *ram);
+    void (*edited)(const uint8_t *ram, uint8_t x, uint8_t page, uint8_t y, const uint8_t metatile[5]);
+} LevelWatch;
+
+void Level_Watch(const LevelWatch *watch);
