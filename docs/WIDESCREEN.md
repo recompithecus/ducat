@@ -138,6 +138,43 @@ stays the guest frame, HUD included, centred on black.
 - **Off.** `--wide-hud off` in `ducktales_native` keeps the HUD with the guest frame (the picture
   before this change), for comparison. With Widescreen off nothing here runs.
 
+## Results: HUD (2026-12-16, unzen, `full_amazon`, 9,600 frames, ROMLESS builds on Linux)
+
+aka had an owner session, so the builds and runs moved to unzen with the same harness (Nix
+toolchain, `--builders ''`, low-priority units). Three offline runs of `ducktales_native` at
+1920x1080 and 2688x1216: this change, this change with `--wide-hud off`, and 68e03e8.
+
+| Check | Result |
+|---|---|
+| `wide_hud_test` | ok: plan shifts, group cuts, a HUD fixed while the guest slides, gameplay in front and behind, covered HUD pixels, records in the OAM and over Scrooge, a record changed after the builder ran, the split line, two unsafe frames |
+| `wide_plan_test`, `wide_edits_test`, `wide_actors_test` | ok |
+| RAM hash, all three runs | 535f3dfc...4c50, identical |
+| `--wide-log` without the `hud=` and `band=` fields | identical to 68e03e8's, this change and `--wide-hud off` |
+| Window PNGs with `--wide-hud off` against 68e03e8 | 36 of 36 identical (9 frames, 2 shapes, wide and normal) |
+| Wide frames with the HUD docked | 6,596 of 6,596 at each shape; 0 kept whole (no unsafe frame) |
+| Wide frames with gameplay in the band | 29: Scrooge's hat at the split line (frames 923-934, 1411-1412) and Scrooge up the vine (1363-1391), 4,714 pixels kept with the guest; 128 HUD pixels under him drawn from the HUD's render (frames 1371-1380) |
+| Slide to the right bound, frames 1850-2060 at 1920x1080 | the guest's column moves 112 -> 151; the HUD boxes' outer edges stay at columns 9 and 470 on all 211 frames |
+
+Two defects were found by these runs and fixed before the numbers above. The split line's
+playfield in the right margin was painted over by the right group's backdrop (the unit test). The
+HUD's sprite records were matched to the RAM after the frame, so on frame 6738 the HP dots and
+four TIME sprites stayed with the guest. Records are now taken from the OAM as the builder copies
+them (the HUD block while the band fetches sprites from `$1000`), or by their Y and X.
+
+Window (Linux player in Xvfb, software rendering, state of frame 1900, compositor on):
+
+| Check | Result |
+|---|---|
+| On at 2688x1216, guest at the left bound | left box at the picture's left edge, TOTAL and lives at the centre, TIME box at the right edge; 68e03e8 shows the whole HUD over the guest at the left |
+| On at 1920x1080 and 2688x1216 | 441 and 466 of 700 shown frames wide (68e03e8 at 2688x1216: 463) |
+| `config.ini` | `Widescreen` keeps its value in all runs |
+| Off at 1920x1080 against 68e03e8 | not proven by the run: the harness times F9 by the wall clock, and 68e03e8 against itself matched 0 of 300 shots (a stray strip above the picture in one run). Off returns before any changed code (`wide_picture` in `native_window.c`) |
+
+Not verified: the Windows build, other lands and rows (the anchor table comes from the Amazon),
+a frame that keeps the HUD whole (none on this route; the unit test covers it), palette or tile
+mods over the HUD (a covered pixel comes from the native palette), a band object other than
+Scrooge with the compositor (the records go behind it), `--decomp replace`, and live resize.
+
 ## Tile edits
 
 A broken block or an opened passage changes the screen, not the map: the tile edit `$F574`

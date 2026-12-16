@@ -710,6 +710,15 @@ despawns in a margin came at dx -1 or -2, so actors do not enter at the picture'
 130,177 of 130,438 rebuilt guest sprites match the shown OAM (the rest follow a spawn by one
 frame). No route check ran: the change reads the machine only and is off unless asked for.
 
+## Widescreen HUD (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD". On `full_amazon` the HUD was
+docked on 6,596 of 6,596 wide frames at 1920x1080 and 2688x1216, and kept its place while the guest
+slid to the right bound. The RAM hash and the log without the HUD fields equal 68e03e8's, and with
+`--wide-hud off` the window PNGs are identical to 68e03e8's (36 of 36). The window run could not
+prove Widescreen off identical: its noise floor was 0 of 300 shots. No route check ran: the change
+reads the machine only.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

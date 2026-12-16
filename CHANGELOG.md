@@ -16,6 +16,10 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 - The Hor+ margins keep the game's tile edits (docs/WIDESCREEN.md "Tile edits"): a block Scrooge
   broke stays broken there while the nametables hold it, from read-only watches of the block decoder
   and the tile edit, and save states carry it while Widescreen is on.
+- The Hor+ HUD stays in place while the world slides against a room's bound (docs/WIDESCREEN.md
+  "HUD"): the money and HP box docks to the picture's left edge, the TIME box to its right edge, and
+  TOTAL and lives stay at the centre, at the game's own pixel size. Scrooge and other gameplay over
+  the HUD band stay with the playfield. `ducktales_native --wide-hud off` draws the HUD as before.
 - A Hor+ actors spike (docs/WIDESCREEN.md "Actors"), offline only: `ducktales_native --wide-actors
   on` draws the live objects the game keeps in the margins at their world X, and
   `tools/wide_actors.py` measures where objects spawn and despawn against the picture. The game
