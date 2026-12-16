@@ -44,6 +44,16 @@ bool nw_world_room(const NwGame *game, NwRoom *room, const char **why);
  * cell holds no screen. */
 bool nw_world_page(const NwGame *game, int row, int page, uint8_t nametable[0x400]);
 
+/* The byte at addr with PRG bank `bank` at $8000 (the last bank at $C000). */
+uint8_t nw_world_prg(const NwGame *game, unsigned bank, uint16_t addr);
+
+/* The screen id in map cell (row, page), 0xFF when there is none. */
+int nw_world_cell(const NwGame *game, int row, int page);
+
+/* The game's screen index of map cell (row, page): row * stride + page, as
+ * the streamer counts its screen ($24). */
+int nw_world_screen_index(const NwGame *game, int row, int page);
+
 #ifdef __cplusplus
 }
 #endif

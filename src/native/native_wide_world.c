@@ -26,7 +26,7 @@
 #define BOSS_BIT      0x80
 #define SCENE_CAMERA  0x02
 
-static uint8_t prg_at(const NwGame *g, unsigned bank, uint16_t addr)
+uint8_t nw_world_prg(const NwGame *g, unsigned bank, uint16_t addr)
 {
     size_t banks = g->prg_size / PRG_BANK;
     if (!banks) {
@@ -42,7 +42,7 @@ static uint8_t ram(const NwGame *g, uint16_t addr)
     return g->ram[addr & 0x7FF];
 }
 
-static int map_cell(const NwGame *g, int row, int page)
+int nw_world_cell(const NwGame *g, int row, int page)
 {
     uint16_t grid = (uint16_t)(ram(g, DT_ADDR_MAP_GRID) | ram(g, DT_ADDR_MAP_GRID + 1) << 8);
     int stride = ram(g, DT_ADDR_MAP_STRIDE);
@@ -50,7 +50,12 @@ static int map_cell(const NwGame *g, int row, int page)
         page >= stride) {
         return CELL_NONE;
     }
-    return prg_at(g, 0, (uint16_t)(grid + row * stride + page));
+    return nw_world_prg(g, 0, (uint16_t)(grid + row * stride + page));
+}
+
+int nw_world_screen_index(const NwGame *g, int row, int page)
+{
+    return row * ram(g, DT_ADDR_MAP_STRIDE) + page;
 }
 
 bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
@@ -72,7 +77,7 @@ bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
         reason = "scripted camera";
     }
     int row = ram(g, DT_ADDR_MAP_ROW), page = ram(g, DT_ADDR_CAMERA_PAGE);
-    if (!reason && map_cell(g, row, page) == CELL_NONE) {
+    if (!reason && nw_world_cell(g, row, page) == CELL_NONE) {
         reason = "no screen";
     }
     if (why) {
@@ -82,10 +87,10 @@ bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
         return false;
     }
     int first = page, last = page;
-    while (first > 0 && map_cell(g, row, first - 1) != CELL_NONE) {
+    while (first > 0 && nw_world_cell(g, row, first - 1) != CELL_NONE) {
         first--;
     }
-    while (last + 1 < MAP_PAGES && map_cell(g, row, last + 1) != CELL_NONE) {
+    while (last + 1 < MAP_PAGES && nw_world_cell(g, row, last + 1) != CELL_NONE) {
         last++;
     }
     room->row = row;
@@ -128,27 +133,27 @@ static void put_metatile(uint8_t *nt, int tile_row, int tile_col, const NwGame *
     for (int k = 0; k < 4; k++) {
         int r = tile_row + (k >> 1), c = tile_col + (k & 1);
         if (r < TILE_ROWS) {
-            nt[r * 32 + c] = prg_at(g, bank, (uint16_t)(DT_METATILE_TILES + k * 0x100 + metatile));
+            nt[r * 32 + c] = nw_world_prg(g, bank, (uint16_t)(DT_METATILE_TILES + k * 0x100 + metatile));
         }
     }
 }
 
 bool nw_world_page(const NwGame *g, int row, int page, uint8_t nt[0x400])
 {
-    int id = map_cell(g, row, page);
+    int id = nw_world_cell(g, row, page);
     memset(nt, 0, 0x400);
     if (id == CELL_NONE) {
         return false;
     }
-    int screen_index = row * ram(g, DT_ADDR_MAP_STRIDE) + page;
+    int screen_index = nw_world_screen_index(g, row, page);
     uint16_t screen = (uint16_t)(DT_SCREEN_BASE + id * SCREEN_BYTES);
     unsigned tiles = ram(g, DT_ADDR_TILESET_BANK);
     for (int r = 0; r < BLOCK_ROWS; r++) {
-        uint8_t ninth = prg_at(g, DT_SCREEN_BANK, (uint16_t)(screen + DT_SCREEN_NINTH_BITS + r));
+        uint8_t ninth = nw_world_prg(g, DT_SCREEN_BANK, (uint16_t)(screen + DT_SCREEN_NINTH_BITS + r));
         for (int c = 0; c < BLOCK_COLUMNS; c++) {
             int cell = r * BLOCK_COLUMNS + c;
-            unsigned block = prg_at(g, DT_SCREEN_BANK, (uint16_t)(screen + cell));
-            if (ninth & prg_at(g, 0, (uint16_t)(DT_CODE_NINTH_BIT_MASK + c))) {
+            unsigned block = nw_world_prg(g, DT_SCREEN_BANK, (uint16_t)(screen + cell));
+            if (ninth & nw_world_prg(g, 0, (uint16_t)(DT_CODE_NINTH_BIT_MASK + c))) {
                 block |= 0x100;
             }
             uint16_t entry = (uint16_t)(DT_BLOCK_BASE + block * 4);
@@ -157,8 +162,8 @@ bool nw_world_page(const NwGame *g, int row, int page, uint8_t nt[0x400])
                 if (q >= 2 && r == BLOCK_ROWS - 1) {
                     continue;
                 }
-                uint8_t metatile = prg_at(g, tiles, (uint16_t)(entry + q));
-                attr |= (uint8_t)((prg_at(g, tiles, (uint16_t)(DT_METATILE_ATTR + metatile)) & 3) << 2 * q);
+                uint8_t metatile = nw_world_prg(g, tiles, (uint16_t)(entry + q));
+                attr |= (uint8_t)((nw_world_prg(g, tiles, (uint16_t)(DT_METATILE_ATTR + metatile)) & 3) << 2 * q);
                 metatile = substitute(g, screen_index, cell, q, metatile, &attr);
                 put_metatile(nt, r * 4 + (q >> 1) * 2, c * 4 + (q & 1) * 2, g, tiles, metatile);
             }
