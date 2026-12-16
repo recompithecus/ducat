@@ -16,14 +16,17 @@ console's spawn window).
   pops      a record spawn or a despawn with its whole extent inside the picture, except a
             despawn the game made on purpose: the record consumed, the slot beaten (kind $0B) or
             after its kind changed (kind 0), Scrooge within 48 pixels (a contact), an object that
-            fell out of the bottom. A visible object parked for a slot is a pop ('parked'). Spawns in the first 2 frames of a land or
+            fell out of the bottom, or one parked for a slot (the window draws it where it waits). A
+            parked object's return ('unpark') is not a spawn pop either Spawns in the first 2 frames of a land or
             row, after a frame without a wide picture, after a camera jump (a respawn, a warp) or after a
             frame with no live record object (the game cleared them: a respawn) are
             'start' and not pops, as are despawns in such a frame or in a frame that leaves no live
             record object (the game clears the slots)
   owners    frames with one record in two live slots, or in a slot and the park list
   lost      a visit of a record (frames its X stays inside the window, in a land, no boss fight)
-            in which no slot held it and it was not consumed: a spawn the window should have made
+            in which no slot held it and it was not consumed: a spawn the window should have made.
+            A hidden block or dropper (spawned in the guest's columns) is due only once its X was
+            in the guest's columns during the visit
   slots     live slots 1-15 per frame, by land; the spawner's waits for a free slot (full=)
 """
 
@@ -157,7 +160,7 @@ def report(args):
                              'fell' if prev[Y + n] >= FELL_Y else 'parked' if rec in entry['parked'] else
                              'effect' if kind == 0 else 'other')
                     despawns[kind][where] += 1
-                    if where == 'inside' and cause in ('other', 'parked') and since_start > 0 and not cleared_now:
+                    if where == 'inside' and cause == 'other' and since_start > 0 and not cleared_now:
                         pops.append((f, 'despawn/' + cause, n, kind, rec, world_x(prev, n), ext,
                                      window_of(prev_entry, args.window)))
                     if events:
@@ -168,7 +171,7 @@ def report(args):
                     ext = entry['slots'].get(n, (0, 0, 0, None))[3]
                     where = place(ext, win)
                     rec = ram[RECORD + n]
-                    origin = 'record' if rec != 0xFF else 'other'
+                    origin = 'unpark' if rec in prev_entry['parked'] else 'record' if rec != 0xFF else 'other'
                     spawns[kind][(where, origin)] += 1
                     if where == 'inside' and origin == 'record' and since_start >= START:
                         pops.append((f, 'spawn', n, kind, rec, world_x(ram, n), ext, win))
@@ -180,22 +183,22 @@ def report(args):
         current = set()
         if in_land and win is not None and not (ram[BOSS] & 0x80) and (args.window == 'guest' or entry['active']):
             for y, x, hidden, kind, sprites in row_records(ram, rom):
-                w = (entry['cam'], entry['cam'] + 255) if hidden and kind in NATIVE_KINDS else win
-                if w[0] <= x <= w[1]:
+                if win[0] <= x <= win[1]:
                     key = (ram[LAND], ram[ROW], y)
                     current.add(key)
                     v = visits.setdefault(key, {'first': f, 'held': False, 'consumed': False, 'kind': kind, 'x': x,
-                                                'frames': 0})
+                                                'frames': 0, 'due': not (hidden and kind in NATIVE_KINDS)})
                     v['frames'] += 1
+                    v['due'] |= entry['cam'] <= x <= entry['cam'] + 255
                     v['held'] |= y in held
                     v['consumed'] |= bool(consumed(ram, y))
         for key in [k for k in visits if k not in current]:
             v = visits.pop(key)
-            if not v['held'] and not v['consumed'] and v['frames'] > 2:
+            if not v['held'] and not v['consumed'] and v['due'] and v['frames'] > 2:
                 lost.append((v['first'], f) + key + (v['kind'], v['x']))
         prev, prev_entry = ram, entry
     for key, v in visits.items():
-        if not v['held'] and not v['consumed'] and v['frames'] > 2:
+        if not v['held'] and not v['consumed'] and v['due'] and v['frames'] > 2:
             lost.append((v['first'], None) + key + (v['kind'], v['x']))
     print('window: %s' % args.window)
     print('per kind: spawns (place/origin) | despawns (place)')

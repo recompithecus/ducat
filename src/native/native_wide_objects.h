@@ -20,7 +20,8 @@
  *            margins from the RAM the shown OAM was built from
  *            (native_wide_actors.h); the parts of them that reach into the
  *            guest's 256 columns are listed for the guest's background
- *            pixels (nw_objects_crossing)
+ *            pixels (nw_objects_crossing). Parked objects are drawn as they
+ *            were parked (nw_objects_parked)
  *   log      --wide-objects-log FILE: per frame the camera, the window and
  *            every live object slot with its sprites' world extent, for
  *            tools/wide_objects.py
@@ -50,6 +51,14 @@ void nw_objects_set_edge(const NwResidentsEdge *edge);
 /* The sprites of the live world objects off the camera's page in ram (the RAM
  * the shown OAM was built from), for the guest's columns. */
 int nw_objects_crossing(const uint8_t *ram, NwActorSprite *out, int cap);
+/* The sprites of the parked objects (decomp/wide.h "parking") as they were
+ * parked, at the camera of ram: the margins draw them where they wait, so a
+ * parked object does not vanish (it is not stepped). */
+int nw_objects_parked(const uint8_t *ram, NwActorSprite *out, int cap);
+/* The list a picture draws over the guest's background and in the margins:
+ * the crossing sprites of ram, then the parked ones; *crossing gets their
+ * number. */
+int nw_objects_list(const uint8_t *ram, NwActorSprite *out, int cap, int *crossing);
 
 bool nw_objects_open_log(const char *path);
 /* After machine frame `frame`, the RAM after it. */

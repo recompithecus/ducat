@@ -4,7 +4,9 @@
  * picture's edges (native_wide_objects.h). The live objects are drawn in the
  * margins from the RAM the shown OAM was built from, and the parts of those
  * off the camera's page that reach into the guest's columns over the
- * guest's background. Owns no setting.
+ * guest's background; parked objects where they wait. The list is made
+ * before the frame, with the RAM and the park list the shown OAM goes with.
+ * Owns no setting.
  */
 #include "native/native_wide_window_actors.h"
 
@@ -18,7 +20,7 @@
 static bool s_on;
 static uint8_t s_before[0x800];
 static NwActorSprite s_list[NW_ACTOR_SPRITES_MAX];
-static int s_count;
+static int s_count, s_crossing;
 static long s_frames;
 
 void nw_window_actors_enable(bool on)
@@ -41,6 +43,7 @@ void nw_window_actors_before_frame(void)
 {
     if (s_on) {
         memcpy(s_before, native_cpu_ram(), sizeof s_before);
+        s_count = nw_objects_list(s_before, s_list, NW_ACTOR_SPRITES_MAX, &s_crossing);
     }
 }
 
@@ -50,8 +53,7 @@ void nw_window_actors_after_frame(int drawable_w, int drawable_h, int aspect_num
     if (!s_on) {
         return;
     }
-    s_count = nw_objects_crossing(s_before, s_list, NW_ACTOR_SPRITES_MAX);
-    NwWindowActors now = { s_before, s_list, s_count, s_count };
+    NwWindowActors now = { s_before, s_list, s_count, s_crossing };
     nw_window_set_actors(&now);
     NwShown shown;
     NwResidentsEdge edge = { false, 0, 0, 0, 0 };
@@ -69,7 +71,7 @@ void nw_window_actors_loaded(void)
 {
     if (s_on) {
         memcpy(s_before, native_cpu_ram(), sizeof s_before);
-        s_count = nw_objects_crossing(s_before, s_list, NW_ACTOR_SPRITES_MAX);
+        s_count = nw_objects_list(s_before, s_list, NW_ACTOR_SPRITES_MAX, &s_crossing);
     }
 }
 

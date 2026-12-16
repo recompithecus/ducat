@@ -391,9 +391,9 @@ int main(int argc, char **argv)
             nw_residents_set_edge(&wide.edge);
         }
         if (objects) {
-            static NwActorSprite crossing[NW_ACTOR_SPRITES_MAX];
-            int n = nw_objects_crossing(native_cpu_ram(), crossing, NW_ACTOR_SPRITES_MAX);
-            nw_dump_set_residents(crossing, n, n);
+            static NwActorSprite list[NW_ACTOR_SPRITES_MAX];
+            int crossing = 0, n = nw_objects_list(native_cpu_ram(), list, NW_ACTOR_SPRITES_MAX, &crossing);
+            nw_dump_set_residents(list, n, crossing);
         }
         if (objects || objects_log) {
             nw_objects_set_edge(&wide.edge);

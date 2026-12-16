@@ -146,6 +146,33 @@ int nw_objects_crossing(const uint8_t *ram, NwActorSprite *out, int cap)
     return k;
 }
 
+int nw_objects_parked(const uint8_t *ram, NwActorSprite *out, int cap)
+{
+    const WideSpawner *sp = Wide_Spawner();
+    if (!s_on || !sp->parks) {
+        return 0;
+    }
+    static uint8_t image[0x800];
+    memcpy(image, ram, sizeof image);
+    for (int s = 1; s < WORLD_SLOTS; s++) {
+        image[DT_ROW_STATUS + s] = 0;
+    }
+    for (int i = 0; i < sp->parks && 1 + i < WORLD_SLOTS; i++) {
+        for (int f = 0; f < WIDE_FIELDS; f++) {
+            image[DT_OBJ_BASE + f * WORLD_SLOTS + 1 + i] = sp->park[i][f];
+        }
+    }
+    NwGame g = game_of(image);
+    return nw_actors_build(&g, out, cap);
+}
+
+int nw_objects_list(const uint8_t *ram, NwActorSprite *out, int cap, int *crossing)
+{
+    int n = nw_objects_crossing(ram, out, cap);
+    *crossing = n;
+    return n + nw_objects_parked(ram, out + n, cap - n);
+}
+
 bool nw_objects_open_log(const char *path)
 {
     s_log = fopen(path, "w");
@@ -204,6 +231,14 @@ void nw_objects_log_frame(long frame)
     if (!sp->parks) {
         fputc('-', s_log);
     }
+    fputs(" wait=", s_log);
+    for (int i = 0; i < sp->waits; i++) {
+        fprintf(s_log, "%s%d", i ? "," : "", sp->wait[i]);
+    }
+    if (!sp->waits) {
+        fputc('-', s_log);
+    }
+    fprintf(s_log, " idx=%d-%d", ram[DT_ADDR_SPAWN_LEFT], ram[DT_ADDR_SPAWN_RIGHT]);
     fputs(" slots=", s_log);
     for (int s = 1; s < WORLD_SLOTS; s++) {
         uint8_t status = ram[DT_ROW_STATUS + s];

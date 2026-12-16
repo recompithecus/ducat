@@ -237,9 +237,10 @@ static uint16_t Distance(uint16_t a, uint16_t b)
 
 /* A slot for an object at world X `want`: the record object outside the
  * guest's columns that is least needed, parked. A hidden one (it draws
- * nothing) goes first, the farthest from Scrooge; a visible one only when
- * it is farther from Scrooge than `want` by PARK_MARGIN, so the slots go to
- * the objects nearest him. False when none qualifies or the list is full. */
+ * nothing) goes first, the farthest from Scrooge; a visible one only on the
+ * side the camera moves away from and when it is farther from Scrooge than
+ * `want` by PARK_MARGIN, so the slots go to the objects nearest him. False
+ * when none qualifies or the list is full. */
 static bool Park_One(WideSpawner *s, uint16_t want)
 {
     if (s->parks == WIDE_PARK_MAX) {
@@ -260,7 +261,8 @@ static bool Park_One(WideSpawner *s, uint16_t want)
         }
         uint16_t d = Distance(wx, scrooge);
         bool hidden = st & OBJ_STATUS_HIDDEN;
-        if (!hidden && d < Distance(want, scrooge) + PARK_MARGIN) {
+        bool trailing = (gSpawnSide & 1) ? wx < scrooge : (gSpawnSide & 2) ? wx > scrooge : true;
+        if (!hidden && (!trailing || d < Distance(want, scrooge) + PARK_MARGIN)) {
             continue;
         }
         long score = d + (hidden ? 0x10000L : 0);
