@@ -802,6 +802,19 @@ margin 42 frames early on a scripted left route. Unit tests `wide_world_test`, `
 `wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
 only, option off by default.
 
+## Widescreen actors in the window (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: window actors". Window player (Linux,
+Xvfb) by frame against 0ca95b0, on five states at 1920x1080 and 2688x1216: Widescreen off, and
+Widescreen on with actors off, identical in pixels and RAM hash on 240 of 240 frames in 10 of 10
+cases; actors on twice identical; audit 0 violations, 0 duplicates, 0 misses. A walker enters at the
+window's right edge (window frame 183 at 2688x1216, 202 at 1920x1080) and a talker at the left; F8
+then F9 replays the pool frame for frame (100 of 100); with actors off the state files are the
+control's byte for byte; a live resize session with actors on is deterministic; `--widescreen` and
+`--widescreen-actors` are not saved. Offline, the five full routes keep the resident kinds slice's
+RAM hashes. Unit tests ok. No route check ran: the pool runs only with the option or the setting,
+off by default.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

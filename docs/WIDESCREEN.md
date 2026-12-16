@@ -874,6 +874,50 @@ native player's window on the edges of the picture it shows. Every other kind st
   violations= misses= misses_full= failed=`: the pool's counts and the audit (violations are
   two slots, pool and slot, and steals).
 
+## Results: window actors (2026-12-16, aka, Linux player in Xvfb)
+
+aka had headroom and no owner session (CPU pressure some avg10 0.00-2.33 at each start). Control:
+0ca95b0 (the window as it was). Candidate: 04aab5f (dd698cc changes only comments). Both ROMLESS
+Release builds of the window player (GCC, SDL2, Xvfb, software rendering) with the frame harness's
+test hooks outside the repository (`DUCKTALES_PROOF_HOOKS`: the state loaded before window frame
+151, F8 and F9 at window frames, input from a route by window frame, `SDL_SetWindowSize` at window
+frames, the RAM hash and the pool's counts after every frame). Every run: a fresh `config.ini`, a
+`ducktales_native` state (no pool section, so the pool starts empty), 240 frames after the load (400
+with F8/F9), a readback of every frame. Proof: `proof/2026-12-16-hor-plus-window-actors/` in the main
+checkout (ignored).
+
+States: `amazon-f1600` and `transyl-left-f1300` with the route's input from there (`full_amazon`
+walking right toward the walker, record 148; `full_transylvania` then Left held from route frame
+1310, toward the talker, record 109), and `amazon-f1900`, `transylvania-f2500`, `moon-f4000` with no
+input.
+
+| Check | Result |
+|---|---|
+| Widescreen off (`WidescreenActors = on` in the file) against the control, off | 10 of 10 cases (5 states, 1920x1080 and 2688x1216): 240 of 240 frames identical in pixels and RAM hash |
+| Widescreen on, actors off, against the control, on | 10 of 10 cases: 240 of 240 identical; also under live resize (below) |
+| Actors on, twice | 10 of 10 cases: 240 of 240 identical (pixels and RAM) |
+| Audit, actors on | every run: 0 violations (two slots, pool and slot, steals), 0 duplicates, 0 misses, 0 failed calls |
+| Pool at work | `amazon-f1600`: the walker activates at window frame 183 (route frame 1633, as offline at dx 396) at 2688x1216 and at 202 at 1920x1080 (as offline, 19 frames later); spawner handoffs at 277 and 288. `transyl-left-f1300`: the talker activates in the left margin at frame 160 (route frame 1310, as offline) and is handed at 203 (route 1353). The other three states: 4, 2 and 1 activations of hidden items and doors (no sprites), no handoff, so picture and RAM equal Widescreen on without actors |
+| Edge entry (media) | at 2688x1216 the walker's first frame (184) shows it cut by the window's right edge; it walks in through the margin to Scrooge (frames 200-260). With actors off the margin is empty |
+| F8/F9, actors on (`amazon-f1600`, 2688x1216) | F8 before frame 201 (the walker in the pool), F9 before frame 301: frames 301-400 equal frames 201-300 of the run without F8/F9, pixels and RAM, 100 of 100; frames 151-300 equal that run, 150 of 150. The file holds `DTNWIDE1` (5,296 bytes) then `DTNWRES1` (684) |
+| F8, actors off | the files of Widescreen off and of Widescreen on without actors are byte for byte the control's (12,828 and 18,136 bytes) |
+| Live resize, actors on | Xvfb 5120x1440, window 1920x1080, then at window frames 170, 200, 230, 260, 290, 320: 2688x1216, 1280x720, 5120x1440, 1240x1080, 1080x1920, 1920x1080. The readback follows on the next frame (171, 201, 231, 261, 291, 321). Two runs identical (240 of 240); the walker activates at 183, as at a fixed 2688x1216 (at a fixed 1920x1080: 202), so activation follows the window's size at the time. Audit 0. Without actors: candidate equals control, 240 of 240 |
+| Overrides not saved | `--widescreen on --widescreen-actors on` with both keys off: the pool runs, `config.ini` after: `off`, `off`. `--widescreen-actors off` with both on: no pool, after: `on`, `on`. No key: `WidescreenActors = off` written |
+| Menu (Xvfb, 1920x1080) | Settings, Graphics: Widescreen actors right under Widescreen; greyed with Widescreen off (its check kept), live with it on |
+| Offline, the five full routes (`ducktales_native`, 2688x1216 and 1920x1080, actors on) | without `--wide-residents` and with `02,14,1E,2F,35`: the RAM hash equals the resident kinds slice's (6f47de4) on every route and frame; audit 0 violations, 0 misses. The land and row rule never changed a run there |
+| Unit tests | `wide_actors_test`, `wide_world_test`, `wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok |
+
+Media: `media/edge-walker-2688x1216-actors-off-top-on-bottom-f151-390-half-speed.mp4` and
+`media/edge-walker-right-third-off-top-on-bottom-2688x1216.png` (window frames 184, 200, 230, 260),
+`media/live-resize-actors-on-f151-390-half-speed.mp4` and `media/live-resize-actors-on-sheet.png`,
+`media/menu-graphics-wide-*.png`.
+
+Not verified: the Windows build (MSVC, D3D, DPI), full screen, a real 15-slot pressure in the
+window, a death or a land change with residents or handed objects (the forget rule ran on no case
+in the window), F9 of a state without the section while residents exist, `ducktales_native
+--load-state` with the section, input by hand, frame rate and the cost of composing a picture after
+every machine frame, the 8:7 pixel aspect with actors, and the African Mines.
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
