@@ -187,10 +187,9 @@ bool nw_dump_frame(NwDump *d, long frame)
     const uint8_t *prg = native_prg(&prg_size);
     NwGame before = { s_prev_ram, prg, prg_size };
     bool actors = d->actors && s_prev_frame == frame - 1;
-    NwFrame f = {
-        &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size }, nw_watch_edits(), actors ? &before : NULL,
-        false,    d->hud_guest
-    };
+    NwFrame f = { &s_video,         cyc_frame_argb(),        { native_cpu_ram(), prg, prg_size },
+                  nw_watch_edits(), actors ? &before : NULL, false,
+                  d->hud_guest };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {

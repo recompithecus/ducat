@@ -16,7 +16,12 @@
 #define HUD_SPRITES_MAX (3 * GROUP_RECORDS + 1)
 #define PARKED_Y        0xEF
 
-enum { KIND_HUD, KIND_FRONT, KIND_BEHIND, KIND_WORLD };
+enum {
+    KIND_HUD,
+    KIND_FRONT,
+    KIND_BEHIND,
+    KIND_WORLD
+};
 
 /* Columns where the centre and the right group begin on each HUD tile row
  * (probe of the Amazon, frame 1900: docs/WIDESCREEN.md "HUD"). Row 3 holds

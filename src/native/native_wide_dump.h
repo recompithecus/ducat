@@ -23,8 +23,8 @@ typedef struct {
     long range_first, range_last;
     const char *out_dir, *canvas_dir, *log_path;
     FILE *log;
-    bool no_edits; /* --wide-edits off */
-    bool actors;   /* --wide-actors on */
+    bool no_edits;  /* --wide-edits off */
+    bool actors;    /* --wide-actors on */
     bool hud_guest; /* --wide-hud off */
 } NwDump;
 
