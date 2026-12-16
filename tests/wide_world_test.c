@@ -26,8 +26,13 @@ static int failures;
 #define ID_OPEN  4
 #define LAND     1
 
-enum { MT_EMPTY, MT_SOLID, MT_WALK }; /* metatiles: class 0, 1, 3 */
-enum { B_EMPTY, B_SOLID, B_LEFT, B_TOP, B_WALK };
+#define MT_EMPTY 0 /* metatiles of class 0, 1 and 3 */
+#define MT_SOLID 1
+#define MT_WALK  2
+#define B_SOLID  1 /* blocks; block 0 is all MT_EMPTY */
+#define B_LEFT   2
+#define B_TOP    3
+#define B_WALK   4
 
 static uint8_t s_prg[BANKS * 0x4000];
 static uint8_t s_ram[0x800];
