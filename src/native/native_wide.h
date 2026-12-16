@@ -19,10 +19,14 @@
  *              over the level data and the nametables still hold (a broken
  *              block, an opened passage of the tile edit), from the run's
  *              model (native_wide_edits.h), by world block
- *   actors     none: sprites stay the guest's, clipped to its 256 columns
+ *   actors     by default none: sprites stay the guest's, clipped to its 256
+ *              columns. With NwFrame.actors (the spike's offline render) the
+ *              live objects the game keeps are drawn in the margins at their
+ *              world X (native_wide_actors.h)
  */
 #pragma once
 #include "native/native_render.h"
+#include "native/native_wide_actors.h"
 #include "native/native_wide_edits.h"
 #include "native/native_wide_plan.h"
 #include "native/native_wide_world.h"
@@ -40,6 +44,7 @@ typedef struct {
     const uint32_t *argb; /* the guest's picture, 256x240 */
     NwGame game;
     const NwEdits *edits; /* the run's tile edits; NULL: the level data alone */
+    const NwGame *actors; /* the RAM the shown OAM was built from (the frame before); NULL: no actors */
 } NwFrame;
 
 typedef struct {
@@ -51,7 +56,9 @@ typedef struct {
     int playfield_top; /* first line drawn from the level data */
     long seam_checked; /* guest pixels compared with the decode */
     long seam_differ;
-    int edits_drawn; /* edited 16x16 quadrants drawn from the model */
+    int edits_drawn;                  /* edited 16x16 quadrants drawn from the model */
+    long actor_pixels;                /* sprite pixels drawn in the margins */
+    int actor_checked, actor_matched; /* the guest's sprites in the list, and those its OAM holds */
 } NwResult;
 
 /* Compose the picture (plan->picture_w x plan->picture_h ARGB). */

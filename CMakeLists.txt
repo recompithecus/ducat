@@ -348,6 +348,12 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
     target_include_directories(wide_edits_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Hor+ actor list and margin drawing (pure C, made-up tables, no ROM).
+    add_executable(wide_actors_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_actors_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_actors_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
 endif()
 
 # The native runtime (docs/NATIVE-RUNTIME.md): the same generated C as the
@@ -412,6 +418,7 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
@@ -440,6 +447,7 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"

@@ -14,6 +14,9 @@
 
 static NvVideo s_page_video;
 static uint16_t s_page_index[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_page_opaque[NV_WIDTH * NV_HEIGHT];
+static uint8_t s_strip_opaque[MAX_PICTURE_W * NV_HEIGHT];
+static NwActorSprite s_actors[NW_ACTOR_SPRITES_MAX];
 static uint16_t s_guest_bg[NV_WIDTH * NV_HEIGHT];
 static uint16_t s_strip[MAX_PICTURE_W * NV_HEIGHT];
 static uint32_t s_strip_argb[MAX_PICTURE_W * NV_HEIGHT];
@@ -89,7 +92,7 @@ static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room,
     v->segment[0] = (NvSegment){ 0, pf->ctrl, (uint8_t)(pf->mask | NV_MASK_BG_LEFT), 0, 0, NV_NO_SPLIT, 0, 0 };
     static const NvSprite none[1];
     NvRenderOptions bg_only = { 0, none, 0 };
-    nv_render(v, &bg_only, s_page_index, NULL);
+    nv_render(v, &bg_only, s_page_index, s_page_opaque);
     int page_x = page * NW_PAGE_PIXELS;
     for (int x = 0; x < NV_WIDTH; x++) {
         int sx = page_x + x - strip_x0;
@@ -98,6 +101,7 @@ static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room,
         }
         for (int y = 0; y < NV_HEIGHT; y++) {
             s_strip[y * width + sx] = s_page_index[y * NV_WIDTH + x];
+            s_strip_opaque[y * width + sx] = s_page_opaque[y * NV_WIDTH + x];
         }
     }
 }
@@ -114,6 +118,17 @@ static void seam(const NwFrame *f, const NwResult *r, int width, NwResult *out)
             out->seam_differ += s_strip[y * width + r->span.guest_x + x] != s_guest_bg[y * NV_WIDTH + x];
         }
     }
+}
+
+/* The live objects in the margins, from the RAM the shown OAM was built from
+ * (native_wide_actors.h). */
+static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResult *r)
+{
+    int n = nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX);
+    NwActorCanvas c = { f->video,        pf->ctrl,         pf->mask, r->span.world_x, r->span.guest_x, r->span.room_x0,
+                        r->span.room_x1, r->playfield_top, width };
+    r->actor_pixels = nw_actors_draw(s_actors, n, &c, s_strip, s_strip_opaque);
+    r->actor_matched = nw_actors_check(s_actors, n, r->view_x, f->video->oam, &r->actor_checked);
 }
 
 static void fill_hud_band(const NwFrame *f, const NwPlan *plan, int guest_x, int top, uint32_t *picture)
@@ -164,6 +179,7 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
     }
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         s_strip[i] = 0;
+        s_strip_opaque[i] = 0;
     }
     int lo = r->span.world_x > r->room.bound_left ? r->span.world_x : r->room.bound_left;
     int hi = r->span.world_x + width < r->room.bound_right ? r->span.world_x + width : r->room.bound_right;
@@ -175,6 +191,9 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         r->why = "level data differs from the guest's background";
         native_picture(f, plan, picture);
         return;
+    }
+    if (f->actors) {
+        draw_actors(f, pf, width, r);
     }
     nv_to_argb(s_strip, s_strip_argb, width * NV_HEIGHT);
     for (int y = 0; y < NV_HEIGHT; y++) {

@@ -18,6 +18,10 @@
  *       wide edits: decodes= unbinds= edits= unbound= wrapped= forgets= overflows=
  *   --wide-edits off        draw the level data alone (the spike's picture),
  *                           without the tile edit model, to compare
+ *   --wide-actors on        draw the live objects in the margins
+ *                           (native_wide_actors.h), from the RAM after the
+ *                           frame before; each log line then ends with
+ *       actors=<sprite pixels in the margins> check=<in OAM>/<guest sprites>
  *
  * It reads the machine and writes files only: the run's RAM, cycles and
  * hashes are the same with and without it. With a window size the tile edit
@@ -43,6 +47,8 @@
 #define MAX_FRAMES_LISTED 64
 
 static NvVideo s_video;
+static uint8_t s_prev_ram[0x800];
+static long s_prev_frame = -2;
 
 static bool parse_size(const char *s, int *w, int *h)
 {
@@ -80,6 +86,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->log_path = v;
     } else if (!strcmp(a, "--wide-edits") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->no_edits = !strcmp(v, "off");
+    } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->actors = !strcmp(v, "on");
     } else {
         return false;
     }
@@ -146,9 +154,13 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (!r->wide && r->why) {
         fprintf(d->log, " why=\"%s\"", r->why);
     }
-    fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d\n", r->view_x, r->span.world_x,
+    fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d", r->view_x, r->span.world_x,
             r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
             r->edits_drawn);
+    if (d->actors) {
+        fprintf(d->log, " actors=%ld check=%d/%d", r->actor_pixels, r->actor_matched, r->actor_checked);
+    }
+    fputc('\n', d->log);
 }
 
 bool nw_dump_frame(NwDump *d, long frame)
@@ -161,7 +173,11 @@ bool nw_dump_frame(NwDump *d, long frame)
     nv_cycle_fill(&s_video);
     size_t prg_size = 0;
     const uint8_t *prg = native_prg(&prg_size);
-    NwFrame f = { &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size }, nw_watch_edits() };
+    NwGame before = { s_prev_ram, prg, prg_size };
+    bool actors = d->actors && s_prev_frame == frame - 1;
+    NwFrame f = {
+        &s_video, cyc_frame_argb(), { native_cpu_ram(), prg, prg_size }, nw_watch_edits(), actors ? &before : NULL
+    };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
@@ -180,6 +196,8 @@ bool nw_dump_frame(NwDump *d, long frame)
             ok = cyc_write_png(path, picture, d->plan[k].picture_w, d->plan[k].picture_h) && ok;
         }
     }
+    memcpy(s_prev_ram, native_cpu_ram(), sizeof s_prev_ram);
+    s_prev_frame = frame;
     return ok;
 }
 

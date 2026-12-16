@@ -24,6 +24,7 @@ typedef struct {
     const char *out_dir, *canvas_dir, *log_path;
     FILE *log;
     bool no_edits; /* --wide-edits off */
+    bool actors;   /* --wide-actors on */
 } NwDump;
 
 /* argv[*i] is a --wide-* option: take it (and its value) and return true. */
