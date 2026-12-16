@@ -23,7 +23,8 @@ console's spawn window).
             'start' and not pops, as are despawns in such a frame or in a frame that leaves no live
             record object (the game clears the slots)
   owners    frames with one record in two live slots, or in a slot and the park list
-  lost      a visit of a record (frames its X stays inside the window, in a land, no boss fight)
+  lost      a visit of a record (frames its X stays inside the window, in a land with a wide picture of its row, no
+            boss fight)
             in which no slot held it and it was not consumed: a spawn the window should have made.
             A hidden block or dropper (spawned in the guest's columns) is due only once its X was
             in the guest's columns during the visit. A visit still open at the end of the log counts
@@ -232,7 +233,7 @@ def report(args):
         # lost: visits of records inside the window
         held = {ram[RECORD + n] for n in live} | entry['parked']
         current = set()
-        if in_land and win is not None and not (ram[BOSS] & 0x80) and (args.window == 'guest' or entry['active']):
+        if in_land and win is not None and not (ram[BOSS] & 0x80) and entry['pic'] is not None and (args.window == 'guest' or entry['active']):
             for y, x, hidden, kind, sprites in row_records(ram, rom):
                 if win[0] <= x <= win[1]:
                     key = (ram[LAND], ram[ROW], y)
