@@ -772,6 +772,20 @@ before) and through 18 deferred frames with no free slot (none drawn before). 0 
 `wide_actors_test` (with the guest-background rule), `wide_edits_test`, `wide_plan_test`,
 `wide_hud_test`: ok. No route check ran: `ducktales_native` only, option off by default.
 
+## Widescreen resident exit (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident exit". Without the option the
+RAM hash, `--wide-log` and 580 canvases (frames 1820-2399) equal cf7d11d's on `cut1705`, and the RAM
+hash and `--wide-log` on `full_amazon`. With `--wide-residents 02` the RAM hash, RAM dump and event
+log equal cf7d11d's on `cut1705` (with and without the slot-full harness) and on `full_amazon`;
+`--wide-log` on `cut1705` equal but for the residents' counts. The walker that leaves the guest's page after a
+handoff is drawn whole: at 2688x1216, frames 1855-1868 show 256-2 walker pixels in the guest's
+columns (0 before). 54 exit lines (91 with the harness run): each one the record's only slot, off
+the page, not in the pool, and none of its sprites in the shown OAM. Margins unchanged on every
+compared frame. Unit tests `wide_world_test`, `wide_actors_test` (with `nw_actors_found`),
+`wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
+only, option off by default.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

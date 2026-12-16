@@ -635,14 +635,55 @@ What it shows and does not show:
 - **Continuity.** The walker is drawn whole on every frame from its activation through the edge
   handoff, and through a deferral with no free slot. A deferred walker is drawn but not in the
   game: it touches nothing and Scrooge cannot touch it.
-- **Exit cut (not changed).** After a handoff the walker is a game object, and when its X walks off
-  the guest's page the game's builder stops drawing it while its sprites still reach into the
+- **Exit cut (not changed here).** After a handoff the walker is a game object, and when its X walks
+  off the guest's page the game's builder stops drawing it while its sprites still reach into the
   guest's columns (frames 1855-1861 at 2688x1216: 0 guest pixels, 256 at 1855 in the harness run
-  where it is still a resident). Removing that cut means drawing a live slot the guest's OAM left
-  out: not done here.
+  where it is still a resident). See "Results: resident exit".
 - **Not shown.** A resident over a guest sprite (none overlapped in these frames; the unit test
   covers the rule), behind-background residents on a real route, the left edge, and the window
   (the window draws no actors).
+
+## Results: resident exit (2026-12-16, aka, ROMLESS headless build)
+
+The picture draws the part of a handed walker that the game's builder leaves out when the walker
+walks off the guest's page. Base: cf7d11d. aka had headroom and no owner session (CPU pressure some
+avg10 0.6-2.6 at the builds, 0.00-1.14 at each run's start). Proof:
+`proof/2026-12-16-hor-plus-resident-exit/` in the main checkout (ignored).
+
+Rule (presentation only): after each frame, an object the pool handed to the game is an **exit**
+when the game still holds it (its record in its handoff slot, live, not beaten), its world X is off
+the camera's page (dx outside 0-255, `$0600` bit 7 clear: the builder drew none of it), and its
+sprites reach into the guest's columns. Its sprites come from that live slot's bytes after the frame,
+the bytes the next picture's margins draw it from as a live object. They are drawn in the guest's
+columns alone, on the pixels where the guest shows its background, in front of the residents; the
+margins draw only the live object, as before. Each picture counts the exit sprites that the shown OAM
+holds (`found=`). When the game culls the walker (dx 320), the pool owns it again and draws it as a
+resident; no frame lacks an owner to draw from.
+
+| Check | Result |
+|---|---|
+| Without `--wide-residents` (default) | RAM hash, `--wide-log` and 580 canvases (frames 1820-2399, 2688x1216) identical to cf7d11d on `cut1705`; RAM hash and `--wide-log` identical on `full_amazon` (9,600 frames); audit alone identical too |
+| Machine with the pool | RAM hash, RAM dump and event log (without `show` lines) identical to cf7d11d on `cut1705` (both shapes, and the slot-full harness) and on `full_amazon`; `--wide-log` identical but for the residents' counts (`cut1705`, 2688x1216); the guests' own pictures (`-native.png`, 12 frames) identical |
+| Exit at 2688x1216 | walker pixels in the guest's columns, 1855-1868: cf7d11d 0 on every frame; now 256, 232, 205, 175, 139, 116, 96, 77, 58, 29, 19, 9, 5, 2 (the part still on the guest's side of the edge). The later passes (from 2030, 2206 and 2380) gain 2-256 pixels in the guest's columns on each exit frame |
+| Exit at 1920x1080 | the same 19 frames later (1874-1887) |
+| Identity | 54 exit lines (`cut1705`) and 37 (slot-full harness): each from the RAM dump the record's only live slot (15 or 14), world coordinates, off the page by the logged dx, bit 7 clear, not in the pool |
+| No second drawing | `found=0` on every one of the 129 pictures with exits (both shapes); new against cf7d11d differs in the margins on 0 of 429 compared frames, and in the guest's columns only on frames with exits |
+| Owners | record 148 in the pool 511 frames, slot 15 144, slot 14 112 (1633-2399), never two owners (RAM dump) |
+| Determinism | two runs: RAM hash, RAM dump, `--wide-log`, resident log and canvases identical |
+| `full_amazon` | no exits: the spawner's handoff at 1727 and the record passed at 1728 |
+
+What it shows and does not show:
+
+- **Exit continuity.** The walker stays whole from its activation through the handoff and out of
+  the guest's page; nothing of it is cut at the guest's right edge in either direction on this
+  route.
+- **The guest frame.** Changed only on the exit pixels that show the guest's background. A
+  behind-background sprite and an exit over a guest sprite follow the unit-tested rule; neither
+  happened on this route.
+- **Not shown.** An exit at the left edge, an object the spawner placed (its record is passed at
+  once, so it is the game's own and keeps the console's cut), a handler that frees its own slot
+  off the page (kinds 6, 7, 8 and others: no state survives the removal, so no exit; the pool's
+  demotion covers only its own kind), other kinds and routes, and the window.
 
 ## Not built (follow-ups)
 

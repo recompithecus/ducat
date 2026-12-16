@@ -38,6 +38,8 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   The picture draws each resident from its own bytes, so a walker waiting for a slot stays
   visible, and over the guest's background where it reaches into the guest's columns before the
   game draws it; the guest's own sprites and the machine are unchanged.
+  A walker handed to the game stays whole when it walks off the guest's page: the picture draws the
+  part the game's builder leaves out from the game's own slot, over the guest's background.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and
