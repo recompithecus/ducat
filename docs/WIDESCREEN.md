@@ -27,7 +27,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tools/wide_actors.py` | Read-only measure of the actors against the picture: activation, culling, slot pressure |
 | `src/native/native_wide_hud.[ch]` | The HUD band: the HUD placed by the picture's width with its groups docked, the gameplay over it kept with the guest frame |
 | `tests/wide_hud_test.c` | Unit test of the HUD plan, groups and layers on a made-up frame (no ROM) |
-| `src/native/native_wide_residents.[ch]` | Resident pool experiment: one object kind activated at the picture's right edge and run in isolated calls, then handed to a game slot (offline only) |
+| `src/native/native_wide_residents.[ch]` | Resident pool experiment: the object kinds the survey proved, activated at the picture's edges and run in isolated calls, then handed to a game slot (offline only) |
+| `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
+| `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
 
 ## Window solver
 
@@ -468,27 +470,32 @@ the native slots in an isolated guest context and hands them to native slots nea
 
 ## Actors: resident pool experiment (spike, offline)
 
-Status: experiment, one route, one kind. It answers whether the viewport policy of SMB
-Recompiled (residents outside the native slots, run by the original routines in an isolated
-context, handed to a native slot near the player) works for DuckTales. It is not a design for the
+Status: experiment, offline, the kinds of "Resident kinds". It answers whether the viewport
+policy of SMB Recompiled (residents outside the native slots, run by the original routines in an
+isolated context, handed to a native slot near the player) works for DuckTales. It is not a design for the
 window, it owns no setting and no save-state section, and nothing runs without its option.
 
-`ducktales_native --wide-actors on --wide-residents 02` (object kind 2, the walker) after each
-frame, for the first `--wide-window`:
+`ducktales_native --wide-actors on --wide-residents 02,14,1E,2F,35` (the kinds "Resident kinds"
+proves; one kind, `02`, is the first experiment) after each frame, for the first `--wide-window`:
 
-- **Trigger.** A land record of the kind that the spawner has not reached (index at or past
-  `$4C`) and whose X is in the picture's right margin (past camera + 255, before the picture's
-  right edge and its room bound), not consumed, held by no live slot, while the camera moved right
-  (`$4B` bit 0). The record is spawned by the game's own `$AF2B` in an isolated call
-  (`native_isolate_begin`, the decompiled code's mechanism) and its 32 slot bytes are kept in the
-  pool, outside the 15 slots.
+- **Trigger.** A land record of a taken kind that is outside the spawner's window on the side the
+  camera moved, not consumed and held by no live slot. Right (`$4B` bit 0): index at or past `$4C`,
+  X in the picture's right margin (past camera + 255, before the picture's right edge and its room
+  bound). Left (`$4B` bit 1): index below `$4D` and at or above the row's first record `$4E`, X in
+  the left margin (left of the camera, at or right of the picture's left edge and its room bound).
+  The record is spawned by the game's own `$AF2B` in an isolated call (`native_isolate_begin`, the
+  decompiled code's mechanism; a left record with the window's left end at its own X, which `$AF2B`
+  needs) and its 32 slot bytes are kept in the pool, outside the 15 slots.
 - **Step.** In an isolated call per frame: the resident in a free slot of the copy, gravity and
   `$4A` set as `$8000` sets them, the kind's handler from `$802C`/`$806F` (bank 6), then the
   builder's slot routine `$80BE` (bank 5) with the camera moved so the slot is on its page, so the
   animation advances. The copy's `$0580` gets the level data's collision (`nw_world_collision`)
   for the resident's page and the neighbour its probes reach, except for each 32x32 block the game
   holds there (the tile edit model's slot bound to that page's screen): those keep the game's bytes
-  and its edits. The copy is then dropped.
+  and its edits. Scrooge is put 160 pixels from the resident on his side first (the contact guard,
+  `nw_step_guard_x`): `$F436` compares only the low byte of the X distance, and the moved camera
+  sets `$0600` bit 7, so a handler's own contact test would pass for a resident 256 pixels from him
+  (natively such a slot is off the page and touches nothing). The copy is then dropped.
 - **Picture.** After each frame the pool lists the builder's sprites of each resident's own 32
   bytes, made in an image of the RAM where the resident is the only live object, so a resident
   needs no free slot to be drawn. An object handed off at the edge in that frame is listed too: the
@@ -499,17 +506,22 @@ frame, for the first `--wide-window`:
   transparent. The guest's own sprites, the machine frame and every hash stay as they are.
 - **Handoff.** When the spawner takes the record (the game's own spawn window reached it) the
   resident's bytes replace that slot's, or, when its X comes onto the camera's page first, it goes
-  to the highest free slot (a deferral without one). From then on the game's code alone runs it.
+  to the highest free slot while another slot stays free for the game's spawner (a deferral
+  otherwise). From then on the game's code alone runs it.
   A handoff takes only a free slot or the slot the spawner gave the record. If the game removes a
   handed object off its page (the builder's `$40` cull), it goes back to the pool with its bytes of
-  the frame before (a demotion) and the pool releases it outside the picture. If the game removes it
+  the frame before (a demotion), with `$0600` bit 7 set as every resident step leaves it (a handler
+  that frees an off-page slot would free it again), and the pool releases it outside the picture
+  (more than `$40` past either margin). The spawner passes the record when its window's end on the
+  record's side reaches it (`$4C` past it on the right, `$4D` at or below it on the left). If the
+  game removes it
   on its page (beaten, taken), a second spawn of its record is removed until the spawner passes the
   record (`$4C` past it). A spawn the builder would cull (more than `$40` past the page) is removed
   and the resident kept.
 - **Audit** (after every frame inside a land; `--wide-residents-audit on` runs it alone and writes
   nothing): no record in two live slots or in the pool and a slot, no handoff into a slot that is
-  neither free nor the record's (a steal), and each record the spawner passed with no slot holding
-  it (a miss), with the free slots at that frame.
+  neither free nor the record's (a steal), and each record the spawner passed at either end with no
+  slot holding it (a miss), with the free slots at that frame.
 - **Slot-full harness** (`--wide-residents-full A:B`): in frames A to B the pool's slot chooser sees
   no free slot, so the deferral and the borrowed isolation slot run as with 15 live slots. The
   machine is not written.
@@ -685,11 +697,136 @@ What it shows and does not show:
   off the page (kinds 6, 7, 8 and others: no state survives the removal, so no exit; the pool's
   demotion covers only its own kind), other kinds and routes, and the window.
 
+## Resident kinds (survey)
+
+Which object kinds can be residents? `--wide-residents-survey FILE` (`native_wide_survey.[ch]`,
+offline, writes nothing) answers it from the game itself. After each frame in a land, every live
+slot that holds a land record is stepped in isolated calls on that frame's end RAM, as a resident is
+stepped, and compared with the game's slot after the next frame:
+
+- **Real:** the real camera and the machine's collision. **Margin:** the camera moved so the slot is
+  on its page and the level data's collision, as a resident runs; compared on frames the slot is on
+  the page before and after. **Guarded:** the margin step with the contact guard, on those frames
+  while Scrooge is not within 64 pixels (a contact there is the player code's). The screen X and
+  `$0600` bit 7 are left out of every comparison (the builder's, from a camera the step does not
+  know).
+- **Player:** the margin step again with Scrooge 160 pixels away on his side (far), on the other
+  side (side) and 256 pixels away at the slot's Y (alias); a changed result reads his distance, his
+  side, or has a contact test that the 8-bit distance of `$F436` would pass. **Others:** the step
+  again with every other slot not live.
+- **Effects:** the handler's writes outside the slot (the stack aside), slots it makes live, its own
+  removal; and the game's spawns and removals by side, with who removed the slot (the handler, the
+  builder's `$40` cull, or neither).
+- **Census:** the land's records by kind, from the spawn tables (`$60`-`$69`).
+
+Five full routes, 2688x1216; frames are slot frames summed over the routes. `full_african_mines`
+plays Transylvania (land 1: its census and its kinds are Transylvania's), so land 1's kinds count
+twice. The real step's counts are in the proof's table, not here. In the decompiled handlers
+(`src/decomp/objects/`), kinds `$14`, `$1E`, `$2F` and `$35` call `Obj_TouchScrooge` themselves:
+the alias test changes the slot's own bytes for `$14` (revealed) and `$35` (a message), and for
+`$1E` and `$2F` a contact writes only outside the slot (Scrooge's knock-back, a warp request; `$1E`
+is beaten by it while the power-up runs). Kind 2 does not: its contact is the player code's.
+
+| Kind | Census (land:records) | Frames | Margin equal (on page) | Mismatch near / far | Guarded equal | Writes outside the slot | Children | Scrooge far / side / alias | Others | Native removal off page: left, right (by) | Decision |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `$02` walker | 0:2 | 75 | 74 / 75 | 1 / 0 | 59 / 59 | `$10`, `$12`, `$40`-`$44` (probe scratch) | 0 | 0 / 1 / 0 | 0 | none (beaten on the page) | **resident** |
+| `$14` hidden item | 0:26 1:25 3:26 4:22 | 25,636 | 25,572 / 25,595 | 23 / 0 | 19,624 / 19,624 | none | 0 | 0 / 0 / 9,691 | 0 | 28, 12 (handler) | **resident** (guard needed) |
+| `$1E` ledge walker | 4:6 | 312 | 222 / 222 | 0 / 0 | 176 / 176 | `$10`, `$12`, `$40`-`$42` | 0 | 0 / 0 / 0 | 0 | none | **resident** (contact test in handler) |
+| `$2F` door | 0:1 1:6 | 4,107 | 3,871 / 3,871 | 0 / 0 | 2,937 / 2,937 | none | 0 | 0 / 0 / 0 | 0 | 4, 0 (builder) | **resident** (contact test in handler; no sprites) |
+| `$35` talker | 0:3 1:2 3:2 4:4 | 1,252 | 1,166 / 1,168 | 2 / 0 | 470 / 470 | none | 0 | 0 / 0 / 334 | 0 | 2, 0 (builder) | **resident** (guard needed) |
+| `$05` watcher | 0:2 | 987 | 732 / 811 | 41 / 38 | 372 / 410 | random `$C2`, sound ring `$C6`-`$CB` | 0 | 0 / 589 / 0 | 0 | 1, 0 (builder) | native: unequal far from Scrooge, sound writes |
+| `$07` snapper | 0:12 | 1,237 | 1,152 / 1,235 | 76 / 7 | 743 / 751 | random, sound ring, slot 13's bytes | 1 | 1 / 1 / 734 | 0 | 2, 0 (handler) | native: child slot, writes another slot |
+| `$08` block | 0:82 1:68 3:56 4:120 | 54,252 | 54,109 / 54,117 | 5 / 3 | 37,669 / 37,672 | tile edit queue `$0440`-`$044D`, `$5B`-`$5C`, collision `$05A9` | 0 | 0 / 0 / 17 | 0 | 94, 26 (handler) | native: other objects test against it (`Obj_FindBlock`), tile edits, unequal |
+| `$10` charger | 1:10 | 1,144 | 1,060 / 1,060 | 0 / 0 | 712 / 712 | sound, tile edit queue | 0 | 0 / 6 / 0 | 2 | 2, 0 (builder) | native: tile edits and sound, reads other slots |
+| `$12` block dweller | 1:9 | 4,889 | 3,096 / 4,603 | 1,099 / 408 | 1,672 / 2,080 | other slots' bytes, sound | 738 | 0 / 2 / 0 | 736 | 4, 0 (builder) | native: children, unequal |
+| `$15` chest | 0:5 1:21 | 9,896 | 9,148 / 9,884 | 372 / 364 | 5,415 / 5,779 | none | 0 | 0 / 0 / 469 | 0 | 12, 0 (handler) | native: hitbox unequal far from Scrooge |
+| `$1C` leaper | 3:12 | 5,862 | 4,742 / 4,950 | 0 / 208 | 3,589 / 3,797 | other slots' bytes, sound, `$22`-`$23` | 36 | 0 / 0 / 336 | 2 | 5, 1 (builder, other) | native: children, unequal |
+| `$20` bobber | 4:14 | 2,672 | 2,027 / 2,588 | 365 / 196 | 573 / 769 | none | 0 | 0 / 1 / 0 | 0 | 2, 0 (builder) | native: unequal far from Scrooge |
+| `$26` Transylvania boss | 1:1 | 5,054 | 4,862 / 5,054 | 48 / 144 | 4,376 / 4,520 | other slots, sound, `$05EF` | 10 | 0 / 12 / 0 | 0 | 2, 0 (other) | native: boss, children |
+| `$00`, `$09`, `$0B`, `$13` | none (a record's slot after a change of kind) | 16,444; 60; 360; 2,130 | | | | `$09`, `$13`: sound ring, other slots, the power-up `$74`-`$77`, `$0326` | | | | | native: not a record's kind; `$00` is moved by other code (93 far mismatches), `$13` reads Scrooge by alias (1,376) |
+| `$06`, `$0A`, `$0C`, `$0E`, `$1F`, `$21`, `$23`, `$24`, `$29`, `$2A`, `$2C`, `$2E`, `$30`, `$39`, `$3C`, `$3D`, `$3E`, `$40`, `$41` | 0:5 3:7, 0:33 3:5, 0:1, 0:1, 4:5, 1:3, 3:1, 3:1, 4:1, 3:1, 4:1, 0:1, 1:1 3:1, 4:1, 1:2, 3:1, 4:1, 1:1, 4:1 | 0 | | | | | | | | | native: never live on the five routes, no evidence |
+
+Rule for a resident kind: a record's kind with frames on the routes; margin and guarded steps equal
+to the game on every on-page frame where Scrooge is not near (the near mismatches are his contacts,
+which the player code makes); writes outside the slot only to the probe scratch; no child slots; no
+read of other slots; no read of Scrooge's distance past contact. A read of his side only (kind 2's
+`Obj_FaceScrooge` on its first step) is kept: the guard keeps his side. `--wide-residents` refuses
+every other kind.
+
+Left and right edges, natively (the survey) and with the pool (the runs below):
+
+| Kind | Native spawns, left / right half of the page | Native removal off the page | Pool activations, left / right margin (five routes) | Visible |
+|---|---|---|---|---|
+| `$02` | 0 / 1 | none | 0 / 1 (no left case on the routes: the Amazon camera stops 15 pixels past record 148, and the walker's 1660-1764 never reaches the cull) | yes |
+| `$14` | 16 / 57 | handler, 1-3 pixels past either edge | 23 / 59 | no (hidden until touched) |
+| `$1E` | 1 / 1 | none | 0 / 1 (Moon, an edge handoff) | yes |
+| `$2F` | 0 / 12 | builder, `$40` past the left edge | 2 / 8 | no (no sprites) |
+| `$35` | 0 / 2 | builder, `$40` past the left edge | 0 / 2, and 1 left on the scripted left route | yes |
+
+The kind's step is the same on both sides: the margin and guarded comparisons hold for slots
+facing left and right (`$02`: 38 of 38 and 36 of 37; `$1E`: 127 of 127 and 95 of 95; the other
+three face left only). The pool's left edge is the same code for every kind; it is exercised by
+`$14`, `$2F` and `$35`.
+
+Defects found by the survey and fixed before the numbers below:
+
+- **8-bit contact.** `$F436` compares the low byte of the X distance. A resident has `$0600` bit 7
+  set, so its handler's contact test passed for Scrooge 256 pixels away (the hidden item revealed
+  itself 9,691 times in the alias test, the talker 334 times). The contact guard puts Scrooge 160
+  pixels from the resident on his side for its step.
+- **Demotion of a self-removing kind.** A hidden item handed to the game and removed off the page
+  by its own handler came back to the pool with bit 7 clear and freed itself at its first resident
+  step. A demotion now sets bit 7, as every resident step leaves it.
+- **Slot displacement.** On `full_transylvania` the slots were full when the spawner passed record
+  126 (a hidden item; the console misses it at frame 1330). The pool handed its resident 126 into
+  the one slot that freed at frame 1331, and the game then missed block record 127 at frame 1341,
+  which it spawns natively. An edge handoff now leaves one slot free for the spawner: 126 waits
+  (31 deferrals) and 127 spawns as on the console.
+
+## Results: resident kinds (2026-12-16, aka, ROMLESS headless build)
+
+Base e5c3487. Code a66396e, 6f47de4 (the runs) and 64d46ce (the kind check: argument parsing only;
+`02,14,1E,2F,35` gives the run's RAM hash at frame 1799, `05` and `02,08` are refused). aka had
+headroom and no owner session (CPU pressure some avg10 0.00 at the build). Proof:
+`proof/2026-12-16-hor-plus-resident-kinds/` in the main checkout (ignored). Both shapes (2688x1216
+and 1920x1080) unless named.
+
+| Check | Result |
+|---|---|
+| Without `--wide-residents` (default) | RAM hash and `--wide-log` identical to e5c3487 on all five full routes |
+| `--wide-residents-audit on` alone | RAM hash and `--wide-log` identical to e5c3487 on all five; 0 violations; 1 miss on `full_transylvania` and `full_african_mines` (record 126 at frame 1330, no free slot: the console's own) |
+| `--wide-residents-survey` alone | RAM hash identical to e5c3487 on all five (2688x1216); the kind table above, the same on two builds |
+| `--wide-residents 02` against e5c3487 | RAM hash, RAM dump, `--wide-log` and event log identical on `cut1705`, `cut1705` with the slot-full harness (1830-1860) and `full_amazon`: the walker is unchanged by the generalisation and the guard |
+| Pool `02,14,1E,2F,35`, five routes | audit 0 violations (two slots, pool and slot, steal), 0 duplicates, 0 misses on every route |
+| Owners from the RAM dump (independent) | every route: 0 frames with a record in two slots, 0 in the pool and a slot, 0 steals; 64 handoffs (3 edge, 61 spawner) |
+| Activations | `full_amazon` 24 (6 left), `full_transylvania` 24 (7 left), `full_african_mines` 24 (7 left), `full_himalayas` 11 (3 left), `full_moon` 13 (2 left) |
+| Determinism | two runs of each route: RAM hash, RAM dump, `--wide-log` and event log identical |
+| Left edge, scripted (`full_transylvania` to 1309, then Left held; 2,000 frames) | the talker (record 109, world X 648) activates in the left margin at frame 1310 (dx -64) and is drawn there from the next picture; the spawner reaches it at frame 1353 (dx 0) and the pool hands it into the spawner's slot 11; natively it appears at frame 1353. 0 violations, 0 misses; owners from the RAM dump: 0 two-slot, 0 pool-and-slot, 0 steals |
+
+Media: `media/left-edge-talker-off-left-pool-right-2688x1216-f1310-1356.png` (canvas columns
+0-199, rows 60-124, x3, red: the guest's left edge; frames 1310, 1320, 1330, 1340, 1350, 1353,
+1354, 1356; left without the pool, right with it).
+
+What it shows and does not show:
+
+- **Shown.** Five kinds step as the game does on every compared frame of the routes, and the pool
+  runs them at both edges with one owner per record; a non-walker (the talker) enters from the left
+  margin, is drawn there for 42 frames before the console would show it (the canvases without the
+  pool differ on frames 1311-1353 only, of 1300-1360), and becomes the game's object at the frame
+  the spawner reaches it, with one identity.
+- **Gameplay change.** A spawner handoff gives the game the resident's bytes, so the RAM hash
+  differs from the run without the pool from the first one (Transylvania, Himalayas, Moon; the
+  Amazon's runs equal the kind-2 run). It stays an offline experiment.
+- **Not shown.** Kind 2 and kind `$1E` at the left edge (no case on the routes), the African Mines'
+  own records (no route reaches the land), the 19 kinds never live on the routes, a kind whose
+  handler reads Scrooge's side in a way the guard changes (none of the five), the reserve rule with
+  two spawns in one frame, `--decomp replace`, and the window.
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** The window shows no sprites in the margins, and the offline
   drawing shows only the few objects the game keeps alive there. The resident pool experiment
-  ("Actors: resident pool experiment") activates one kind offline. Activation at the picture's edges
+  ("Actors: resident pool experiment") activates five kinds offline ("Resident kinds"). Activation at the picture's edges
   is blocked as "Blockers for actors that enter at the picture's edge" says.
 - **Tile edits after a state without the model.** Turning Widescreen on in a room, or loading a
   state saved with it off, shows the level data for blocks edited before, until the game draws them

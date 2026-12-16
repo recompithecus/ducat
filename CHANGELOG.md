@@ -40,6 +40,11 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   game draws it; the guest's own sprites and the machine are unchanged.
   A walker handed to the game stays whole when it walks off the guest's page: the picture draws the
   part the game's builder leaves out from the game's own slot, over the guest's background.
+  `--wide-residents-survey FILE` steps every live record slot next to the game and reports, by
+  kind, whether its handler steps as the game does, what it writes, and how it leaves the page.
+  The pool now takes the five kinds it proved (`--wide-residents 02,14,1E,2F,35`: walker, hidden
+  item, ledge walker, door, talker) at both edges, keeps Scrooge out of their handlers' 8-bit
+  contact test, leaves one free slot to the game's spawner, and refuses every other kind.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

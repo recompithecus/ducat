@@ -786,6 +786,22 @@ compared frame. Unit tests `wide_world_test`, `wide_actors_test` (with `nw_actor
 `wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
 only, option off by default.
 
+## Widescreen resident kinds (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Resident kinds" and "Results: resident kinds".
+The kind survey stepped every live record slot next to the game on the five full routes: kinds
+`$02`, `$14`, `$1E`, `$2F` and `$35` step as the game does on every compared frame where Scrooge is
+not near, write only probe scratch, make no child slots and read no other slot; every other kind
+stays native, and `--wide-residents` refuses it. Without the option, with the audit alone and with
+the survey alone, the RAM hash (and `--wide-log`) equals e5c3487's on all five routes. With
+`--wide-residents 02` the RAM hash, RAM dump, wide log and event log equal e5c3487's on `cut1705`,
+its slot-full harness and `full_amazon`. With the five kinds: 0 audit violations, 0 duplicates and
+0 misses on every route; from the RAM dumps 0 two-slot, 0 pool-and-slot and 0 steals over 64
+handoffs; two runs identical; left-edge activations on four routes and a talker drawn from the left
+margin 42 frames early on a scripted left route. Unit tests `wide_world_test`, `wide_actors_test`,
+`wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
+only, option off by default.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
