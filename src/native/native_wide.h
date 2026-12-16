@@ -33,6 +33,12 @@
  *              the guest shows its background (behind-background sprites:
  *              where that background is transparent). The guest's own
  *              sprites and the machine frame are never changed
+ *   exits      the first NwFrame.exit_count of the residents are a live
+ *              slot the pool handed to the game, off the camera's page:
+ *              the builder drew none of it, and the margins already draw
+ *              it as a live object. They are drawn in the guest's columns
+ *              alone, by the same background rule, in front of the
+ *              residents
  */
 #pragma once
 #include "native/native_render.h"
@@ -59,7 +65,8 @@ typedef struct {
     bool hud_records;     /* argb draws the HUD's sprite records whatever Scrooge's Y (the sprite compositor) */
     bool hud_guest;       /* the HUD stays with the guest frame (--wide-hud off) */
     const NwActorSprite *residents; /* sprites the shown OAM does not hold, front first; NULL: none */
-    int resident_count;
+    int resident_count;             /* including the exits */
+    int exit_count;                 /* the first residents: live slots off the page, guest's columns only */
 } NwFrame;
 
 typedef struct {
@@ -77,6 +84,7 @@ typedef struct {
     long actor_pixels;                /* sprite pixels drawn in the margins */
     int actor_checked, actor_matched; /* the guest's sprites in the list, and those its OAM holds */
     long resident_pixels;             /* residents' pixels drawn in the guest's columns */
+    int exit_found;                   /* exit sprites that the shown OAM holds (0: no second drawing) */
     NwHudResult hud;                  /* where the HUD went */
 } NwResult;
 

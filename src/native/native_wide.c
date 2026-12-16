@@ -133,7 +133,7 @@ static void seam(const NwFrame *f, const NwResult *r, int width, NwResult *out)
 static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResult *r)
 {
     int n = nw_actors_build(f->actors, s_actors, NW_ACTOR_SPRITES_MAX), all = n;
-    for (int i = 0; i < f->resident_count && all < NW_ACTOR_SPRITES_MAX; i++) {
+    for (int i = f->exit_count; i < f->resident_count && all < NW_ACTOR_SPRITES_MAX; i++) {
         s_actors[all++] = f->residents[i];
     }
     NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
@@ -168,6 +168,7 @@ static void draw_residents_over_guest(const NwFrame *f, const NvSegment *pf, int
     NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask,         r->span.world_x, r->span.guest_x,
                         r->span.room_x0, r->span.room_x1, r->playfield_top, width,           s_guest_under };
     r->resident_pixels = nw_actors_draw(f->residents, f->resident_count, &c, s_over, NULL);
+    r->exit_found = nw_actors_found(f->residents, f->exit_count, r->view_x, f->video->oam);
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             nv_to_argb(&s_over[i], &picture[i], 1);

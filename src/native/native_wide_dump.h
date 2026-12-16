@@ -39,8 +39,9 @@ bool nw_dump_open(NwDump *dump);
 bool nw_dump_frame(NwDump *dump, long frame);
 void nw_dump_close(NwDump *dump);
 /* The resident pool's sprites the next frame's picture draws with the
- * actors (native_wide.h, NwFrame.residents). */
-void nw_dump_set_residents(const NwActorSprite *list, int n);
+ * actors (native_wide.h, NwFrame.residents); the first `exits` are live
+ * slots off the page (NwFrame.exit_count). */
+void nw_dump_set_residents(const NwActorSprite *list, int n, int exits);
 
 #ifdef __cplusplus
 }

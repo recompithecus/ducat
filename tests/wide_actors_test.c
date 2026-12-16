@@ -202,6 +202,10 @@ static void test_check(void)
     memcpy(&oam[12], entry, 4);
     int checked = 0;
     CHECK(nw_actors_check(list, 3, 0x200, oam, &checked) == 1 && checked == 2);
+    CHECK(nw_actors_found(list + 2, 1, 0x200, oam) == 0);
+    const uint8_t off_page[4] = { 0x80, TILE, 0x01, 0xF8 };
+    memcpy(&oam[20], off_page, 4);
+    CHECK(nw_actors_found(list + 2, 1, 0x100, oam) == 1 && nw_actors_found(list, 3, 0x200, oam) == 1);
 }
 
 int main(void)

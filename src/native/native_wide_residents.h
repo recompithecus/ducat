@@ -42,7 +42,12 @@
  *             resident is drawn without a slot. An object handed off at the
  *             edge in this frame is listed too: the OAM of the next picture
  *             was built before the handoff. The next picture draws them in
- *             the margins and over the guest's background (native_wide.h)
+ *             the margins and over the guest's background (native_wide.h).
+ *             An object handed to the game whose slot is off the camera's
+ *             page (the builder drew none of it) but whose sprites reach
+ *             into the guest's columns is listed first, as an exit, from
+ *             its live slot's bytes: the picture draws it in the guest's
+ *             columns alone (the margins draw the live slot already)
  *
  * The handoff writes object slots: it changes the run (RAM hash) from the
  * first handoff on. Without --wide-residents nothing here runs.
@@ -77,8 +82,9 @@ bool nw_residents_open(const NwResidentsOptions *o);
 bool nw_residents_on(void);
 /* After frame `frame` ran and was composed: step, hand off, trigger. Fills
  * shown (up to cap, front first) with the sprites the next picture draws for
- * the residents and returns their count. */
-int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap);
+ * the residents and returns their count; the first *exits of them are the
+ * exits. */
+int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap, int *exits);
 void nw_residents_close(void);
 
 #ifdef __cplusplus

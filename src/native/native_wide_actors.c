@@ -155,6 +155,18 @@ long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, ui
     return drawn;
 }
 
+static bool in_oam(const NwActorSprite *s, int view_x, const uint8_t oam[256])
+{
+    int x = s->x - view_x;
+    for (int e = 0; e < 64; e++) {
+        const uint8_t *o = &oam[e * 4];
+        if (o[0] == s->y && o[1] == s->tile && o[2] == s->attr && o[3] == x) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int nw_actors_check(const NwActorSprite *list, int n, int view_x, const uint8_t oam[256], int *checked)
 {
     int matched = 0;
@@ -165,14 +177,16 @@ int nw_actors_check(const NwActorSprite *list, int n, int view_x, const uint8_t 
             continue;
         }
         ++*checked;
-        int x = s->x - view_x;
-        for (int e = 0; e < 64; e++) {
-            const uint8_t *o = &oam[e * 4];
-            if (o[0] == s->y && o[1] == s->tile && o[2] == s->attr && o[3] == x) {
-                matched++;
-                break;
-            }
-        }
+        matched += in_oam(s, view_x, oam);
     }
     return matched;
+}
+
+int nw_actors_found(const NwActorSprite *list, int n, int view_x, const uint8_t oam[256])
+{
+    int found = 0;
+    for (int i = 0; i < n; i++) {
+        found += in_oam(&list[i], view_x, oam);
+    }
+    return found;
 }

@@ -365,7 +365,8 @@ int main(int argc, char **argv)
         }
         if (nw_residents_on()) {
             static NwActorSprite shown[NW_ACTOR_SPRITES_MAX];
-            nw_dump_set_residents(shown, nw_residents_frame(frame, &wide.edge, shown, NW_ACTOR_SPRITES_MAX));
+            int exits = 0, n = nw_residents_frame(frame, &wide.edge, shown, NW_ACTOR_SPRITES_MAX, &exits);
+            nw_dump_set_residents(shown, n, exits);
         }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {

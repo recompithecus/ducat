@@ -23,8 +23,9 @@
  *       <frame> demote rec= slot= dx=  (the game removed it off its page: back
  *                                       to the pool)
  *       <frame> lost rec= slot= kind=  (removed on its page: beaten or taken)
- *       <frame> show rec= why=pool|deferred|handed dx= sprites=
- *               (what the next picture draws of it: native_wide.h)
+ *       <frame> show rec= why=exit|pool|deferred|handed dx= sprites= [slot=]
+ *               (what the next picture draws of it: native_wide.h; exit:
+ *               a handed slot off the page, slot= the game's slot)
  *       <frame> shadow rec= slot= mode=real|margin diff=<field:shadow/game,...>
  *       <frame> violation what=two-slots|pool-and-slot|steal rec= ...
  *       <frame> miss rec= kind= free= handed=   (the spawner passed a record
@@ -111,7 +112,7 @@ static struct {
     Shadow shadow;
     long spawns, borrowed, steps, handoffs_edge, handoffs_spawner, defers, releases, duplicates, passes;
     long coll_patched, coll_steps, guest_sprites, failed_calls;
-    long shown, shown_deferred, shown_handed, shown_empty;
+    long shown, shown_deferred, shown_handed, shown_empty, shown_exit;
     long violations, misses, misses_full, full_frames, demotes, kills;
     bool coll_detail;
     long coll_held;
@@ -774,11 +775,41 @@ static int show(long frame, const char *why, int record, const uint8_t b[FIELDS]
     return n;
 }
 
-/* The pool's residents, and each object handed off at the edge this frame
- * (the OAM the next picture shows was built before the handoff). */
-static int shown_sprites(long frame, NwActorSprite *out, int cap)
+/* The objects handed to the game that it still holds in their slot, off the
+ * camera's page, with sprites in the guest's columns: the builder drew none
+ * of them, so the guest's OAM has none. Listed from the live slot's bytes of
+ * this frame, the bytes the next picture's margins draw it from. */
+static int exit_sprites(long frame, NwActorSprite *out, int cap)
 {
-    int n = 0;
+    const uint8_t *ram = native_cpu_ram();
+    int cam = camera(ram), n = 0;
+    for (int i = 0; i < POOL; i++) {
+        const Handed *h = &s.handed[i];
+        if (!h->used || h->lost || !(ram[DT_ROW_STATUS + h->slot] & LIVE) ||
+            ram[DT_ROW_RECORD + h->slot] != h->record) {
+            continue;
+        }
+        uint8_t b[FIELDS];
+        get_slot(ram, h->slot, b);
+        int dx = world_x(b) - cam;
+        if ((dx >= 0 && dx < 256) || (b[F_FLAGS] & ON_PAGE) || !guest_sprites(b, cam)) {
+            continue;
+        }
+        int k = sprites_of(b, out + n, cap - n);
+        say(frame, "show rec=%d why=exit dx=%d sprites=%d slot=%d", h->record, dx, k, h->slot);
+        s.shown++;
+        s.shown_exit += k > 0;
+        n += k;
+    }
+    return n;
+}
+
+/* The pool's residents, and each object handed off at the edge this frame
+ * (the OAM the next picture shows was built before the handoff), after the
+ * exits. */
+static int shown_sprites(long frame, NwActorSprite *out, int cap, int *exits)
+{
+    int n = *exits = exit_sprites(frame, out, cap);
     for (int i = 0; i < POOL; i++) {
         const Resident *r = &s.pool[i];
         if (r->used) {
@@ -800,8 +831,9 @@ static int shown_sprites(long frame, NwActorSprite *out, int cap)
 
 /* ---- the frame ---- */
 
-int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap)
+int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap, int *exits)
 {
+    *exits = 0;
     if (!s.on) {
         return 0;
     }
@@ -813,7 +845,7 @@ int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *s
     step_pool(frame, edge);
     trigger(frame, edge);
     audit_owners(frame, native_cpu_ram());
-    return shown_sprites(frame, shown, cap);
+    return shown_sprites(frame, shown, cap, exits);
 }
 
 static void top(const char *what, const uint32_t *counts)
@@ -844,8 +876,8 @@ void nw_residents_close(void)
            "duplicates=%ld passes=%ld coll_steps=%ld coll_cells=%ld coll_held=%ld guest_sprites=%ld failed=%ld\n",
            s.spawns, s.borrowed, s.steps, s.handoffs_edge, s.handoffs_spawner, s.defers, s.releases, s.duplicates,
            s.passes, s.coll_steps, s.coll_patched, s.coll_held, s.guest_sprites, s.failed_calls);
-    printf("wide residents: shown=%ld shown_deferred=%ld shown_handed=%ld shown_empty=%ld\n", s.shown, s.shown_deferred,
-           s.shown_handed, s.shown_empty);
+    printf("wide residents: shown=%ld shown_deferred=%ld shown_handed=%ld shown_empty=%ld shown_exit=%ld\n", s.shown,
+           s.shown_deferred, s.shown_handed, s.shown_empty, s.shown_exit);
     printf("wide residents: audit violations=%ld misses=%ld misses_full=%ld full_frames=%ld demotes=%ld lost=%ld\n",
            s.violations, s.misses, s.misses_full, s.full_frames, s.demotes, s.kills);
     if (s.shadow_record >= 0) {

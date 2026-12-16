@@ -25,6 +25,10 @@
  *            columns, matched against the shown frame's OAM: evidence that
  *            the list and its world X are the ones the guest drew
  *
+ *   found    the list's sprites, wherever their anchor, that are an entry
+ *            of the shown OAM: evidence that the guest drew none of the
+ *            sprites the resident pool lists for an object off its page
+ *
  * Only objects the game keeps alive are drawn. It activates nothing: an
  * object spawns at the guest's edge and most kinds remove themselves the
  * frame they leave the guest's page (docs/WIDESCREEN.md "Actors").
@@ -81,6 +85,10 @@ long nw_actors_draw(const NwActorSprite *list, int n, const NwActorCanvas *c, ui
 /* Of the sprites the builder kept (anchor_on and x_fits) at view_x, how many
  * are an entry of oam (Y, tile, attribute and X equal); *checked counts them. */
 int nw_actors_check(const NwActorSprite *list, int n, int view_x, const uint8_t oam[256], int *checked);
+
+/* How many of the list's sprites are an entry of oam at view_x, whatever
+ * their anchor. */
+int nw_actors_found(const NwActorSprite *list, int n, int view_x, const uint8_t oam[256]);
 
 #ifdef __cplusplus
 }
