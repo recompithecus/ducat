@@ -82,24 +82,17 @@ static int records(const uint8_t *ram, NvSprite *out)
     return n;
 }
 
-/* How many OAM entries from entry 1 on are records: the builder copies the
- * records first, so an entry is one while its Y and X are a record's. The
+/* An OAM entry is one of the records when its Y and X are a record's. The
  * RAM is the one after the frame, so a record may have changed since the
  * builder ran (a time digit, a dot, a life): each entry is matched alone. */
-static int records_in_oam(const uint8_t *oam, const NvSprite *rec, int n)
+static bool is_record(const uint8_t *e, const NvSprite *rec, int n)
 {
-    int found = 0;
-    for (int i = 1; i < 64; i++, found++) {
-        const uint8_t *e = &oam[i * 4];
-        int k = 0;
-        while (k < n && (e[0] != rec[k].y || e[3] != rec[k].x)) {
-            k++;
-        }
-        if (k == n) {
-            break;
+    for (int k = 0; k < n; k++) {
+        if (e[0] == rec[k].y && e[3] == rec[k].x) {
+            return true;
         }
     }
-    return found;
+    return false;
 }
 
 static NvSprite oam_sprite(const uint8_t *oam, int i)
@@ -119,21 +112,20 @@ static Lists lists(const NwHudBand *b)
     const uint8_t *oam = b->video->oam;
     static NvSprite rec[HUD_SPRITES_MAX];
     int n = hud_allowed(b->ram) ? records(b->ram, rec) : 0;
-    int in_oam = records_in_oam(oam, rec, n);
+    int in_oam = 0;
     Lists l = { 0, 0, 0 };
     s_hud[l.hud++] = oam_sprite(oam, 0);
     s_all[l.all++] = oam_sprite(oam, 0);
-    for (int i = 1; i <= in_oam; i++) {
-        s_hud[l.hud++] = oam_sprite(oam, i);
-        s_all[l.all++] = oam_sprite(oam, i);
-    }
-    for (int i = in_oam + 1; i < 64; i++) {
+    for (int i = 1; i < 64; i++) {
         NvSprite s = oam_sprite(oam, i);
         if (s.y >= PARKED_Y || s.y + 1 >= b->top) {
             continue;
         }
         s_all[l.all++] = s;
-        if (s.attr & 0x20) {
+        if (is_record(&oam[i * 4], rec, n)) {
+            s_hud[l.hud++] = s;
+            in_oam++;
+        } else if (s.attr & 0x20) {
             s_behind[l.behind++] = s;
         }
     }
