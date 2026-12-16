@@ -727,6 +727,16 @@ lands (`full_amazon`, `full_transylvania`, `full_himalayas`, `full_moon`) at 192
 2688x1216, b182d27 against itself and 943a628 with Widescreen off against b182d27 were identical
 on 240 of 240 frames, in pixels and in the CPU RAM hash. No route check ran: no code changed.
 
+## Widescreen room bounds (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: room bounds". The rooms shown behind
+walls in Transylvania and on the Moon in the frame proof's media are connected to Scrooge's side
+(a walk-through wall, open ground), and stay. A full-height solid wall now bounds the picture at
+the camera's reach: on the five full routes the RAM hash is unchanged and the picture moved on
+53, 87 and 177 frames at 2688x1216, 2560x1080 and 5120x1440 (Moon row 2), none at 1920x1080. In the
+window, Widescreen off was identical to the build before on 240 of 240 frames. No route check ran:
+the change reads the machine only.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

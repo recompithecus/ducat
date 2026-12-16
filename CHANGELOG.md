@@ -20,6 +20,10 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   "HUD"): the money and HP box docks to the picture's left edge, the TIME box to its right edge, and
   TOTAL and lives stay at the centre, at the game's own pixel size. Scrooge and other gameplay over
   the HUD band stay with the playfield. `ducktales_native --wide-hud off` draws the HUD as before.
+- The Hor+ picture stops where the game's camera cannot reach past a wall (docs/WIDESCREEN.md
+  "Room and bounds"): a column that is solid from the top of the row to the bottom bounds the
+  margins at 128 pixels past its near face, never inside the guest's view. Rooms behind walls that
+  Scrooge can walk through, such as Transylvania's, still show.
 - A Hor+ actors spike (docs/WIDESCREEN.md "Actors"), offline only: `ducktales_native --wide-actors
   on` draws the live objects the game keeps in the margins at their world X, and
   `tools/wide_actors.py` measures where objects spawn and despawn against the picture. The game

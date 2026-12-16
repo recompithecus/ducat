@@ -65,6 +65,14 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   changes) is the guest frame, centred on black.
 - The room is the run of map cells in row `$F1` around the camera page whose cells hold a screen.
   `$FF` ends the run, as it stops the game's camera (`$EFE2`). The bounds are that run's pages.
+- Walls: a 16-pixel column of a page whose 15 metatile rows are all collision class 1 (solid,
+  `$BF00` bits 4-5, with `$CD24`'s Himalayas passage cleared as the game clears it) is a wall.
+  Nothing walks through it, the probe above the row is solid and below it is the next row, and
+  the camera (`$EFE2`) keeps Scrooge at screen X `$80`. So from Scrooge's side, the camera never
+  shows more than 128 pixels past the near face of the nearest wall. The picture's bounds are the
+  room's, narrowed to that reach on each side (`nw_world_reach`), and never inside the guest's
+  view. A class 3 metatile is not solid for this: kinds 4-7 draw Scrooge behind the background and
+  let him through (the Transylvania wall below). A column with a tile edit is not a wall.
 - Slide: the picture follows the guest's view. Near a bound it stops at the bound, and the margin
   goes to the other side. When the room is narrower than the picture (a one-screen shaft), the
   room is centred on black.
@@ -202,6 +210,46 @@ of 240 frames, so the comparison sees a picture change.
 
 Not verified: the African Mines (no sampled frame of its routes reached it), frames before the
 load, input, scrolling and live resize in these runs, full screen, the Windows build.
+
+## Results: room bounds (2026-12-16, unzen, ROMLESS builds on Linux)
+
+The question: the frame proof's media showed rooms behind walls in the margins of Transylvania
+(left) and the Moon (right). Are they rooms the player cannot see from there, or level data the
+original shows too? Evidence from the ROM's maps (`tools/world_maps.py`), the collision classes of
+the level data (checked against the game's `$0580`: 0 of 64 blocks differ on the resident pages),
+the camera code and full frames of `ducktales_native` (state frames as in "Results: window
+identity by frame"):
+
+| Case | Map | What is in the margin | Verdict |
+|---|---|---|---|
+| Transylvania f2620, left margin at 2688x1216 | row 4, pages 1-7, view 1653 | a curtained room (world 1511-1567) past a stone wall (world 1568-1695) | Connected. The wall's two lower metatile rows (Y 160-191) are `$79`/`$7A`, class 3 kind 7 (`$D16B`: drawn behind, not solid). Holding Left from the state, Scrooge walks into the wall at frame 2675 (`$0600` bit 2 set while inside), comes out at world X 1571 at frame 2760, and the camera follows to 1413; the guest frame then shows the room |
+| Moon f4120, right margin at 2688x1216 | row 4, pages 0-7, view 0 | open ground, a green overhang (page 1 columns 14-15, rows 0-3) and a background ship at world 515-537 | Connected. No wall column in pages 0-2: walking right brings the guest's view over them |
+| Moon f2007, right margin | row 2, pages 0-6, view 768 after a row change | a 96-pixel wall (page 4 columns 0-5, world 1024-1119) and the room past it | Separate from Scrooge's side: the camera can reach world 1152 at most, and the picture showed to 1165 (2688x1216), 1216 (2560x1080), 1323 (5120x1440) |
+
+With the walls (this change), at 1920x1080, 2688x1216, 2560x1080 and 5120x1440, on the five full
+routes (`full_amazon`, `full_transylvania`, `full_african_mines`, `full_himalayas`, `full_moon`;
+24,237 wide frames per shape):
+
+| Check | Result |
+|---|---|
+| `wide_world_test` | ok: wall columns, the half block row, a class 3 metatile, the 9th block bit, the Himalayas passage open and closed, the reach both ways, Scrooge in a wall, outside the room, at the room's ends |
+| `wide_edits_test`, `wide_plan_test`, `wide_actors_test`, `wide_hud_test` | ok |
+| RAM hash, every route, before (57d1ef2's code) and after | identical |
+| `--wide-log` without `bounds=`, before against after | identical on 4 routes; on `full_moon` 53 lines at 2688x1216, 87 at 2560x1080, 177 at 5120x1440 differ (frames 2001-2177, Moon row 2 after the row change above), 0 at 1920x1080. Each is the slide: world X lower, the guest further right |
+| Transylvania f2620 and the Moon f4120 | unchanged: the bounds are 416-2048 and 0-2048, past the picture |
+| Frame 2007, 2688x1216 | the picture shows world 615-1151 (was 628-1164): 13 columns past the camera's reach gone, 13 more on the left |
+| Window, Moon state f2005 (header frame 2006), 2688x1216, 240 frames | Widescreen off against the build before: 240 of 240 identical (pixels, RAM). On, twice: 240 of 240 identical. On against the build before: RAM 240 of 240 identical; the picture slid by 13 columns, and at frame 270 the guest's playfield and the 524 world columns both show are identical pixel for pixel |
+| The same at 5120x1440 | off 240 of 240 identical; on twice 240 of 240; on against before: RAM 240 of 240, the picture slid by 171 columns and the 682 columns both show are identical at frame 270 |
+| Window, Transylvania state f2500, 2688x1216 | off 240 of 240 identical; on against the build before: 240 of 240 identical in pixels and RAM (the curtained room stays) |
+
+The slide never cut a guest pixel: the bounds are clamped to the guest's view, and the seam fields
+of the logs are unchanged.
+
+Not verified: the Windows build; frames where a wall is in reach on routes other than these (the
+routes reach no part of the African Mines); a wall opened by a tile edit while in reach (no route
+edits a wall column; the unit test covers the edit mask); a state loaded without the tile model
+next to a broken wall (the level data then says wall); the exact Scrooge probe offsets (the reach
+is taken from his centre, so the picture may show up to his half width more than the camera can).
 
 ## Tile edits
 
