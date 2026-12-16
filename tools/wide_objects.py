@@ -26,7 +26,8 @@ console's spawn window).
   lost      a visit of a record (frames its X stays inside the window, in a land, no boss fight)
             in which no slot held it and it was not consumed: a spawn the window should have made.
             A hidden block or dropper (spawned in the guest's columns) is due only once its X was
-            in the guest's columns during the visit
+            in the guest's columns during the visit. A visit still open at the end of the log counts
+            only after 60 frames
   slots     live slots 1-15 per frame, by land; the spawner's waits for a free slot (full=)
 """
 
@@ -49,6 +50,7 @@ FELL_Y = 0xC8  # an object this low left the screen at the bottom (Obj_Fall desp
 NATIVE_KINDS = (0x08, 0x0A)  # hidden records of these spawn in the guest's columns (decomp/wide.h)
 NEAR = 48
 START = 2
+OPEN_VISIT = 60  # a visit still open when the log ends counts as lost only after this many frames
 JUMP = 8  # pixels the camera moves in one frame at most while scrolling; more is a respawn or a warp
 
 
@@ -257,7 +259,7 @@ def report(args):
                 lost.append((v['first'], f) + key + (v['kind'], v['x']))
         prev, prev_entry = ram, entry
     for key, v in visits.items():
-        if not v['held'] and not v['consumed'] and v['due'] and v['frames'] > 2:
+        if not v['held'] and not v['consumed'] and v['due'] and v['frames'] > OPEN_VISIT:
             lost.append((v['first'], None) + key + (v['kind'], v['x']))
     print('window: %s; log frames whose camera is not the RAM dump\'s: %d' % (args.window, misaligned))
     print('per kind: spawns (place/origin) | despawns (place)')
