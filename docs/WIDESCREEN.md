@@ -18,7 +18,10 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide.[ch]` | The picture: the decoded pages drawn by the native renderer, the guest frame placed on top, the seam check |
 | `src/native/native_wide_dump.[ch]` | `ducktales_native --wide-*`: window PNGs, game-pixel PNGs for a video, a per-frame log |
 | `src/native/native_wide_window.[ch]` | The player's window: the plan for this frame's drawable, the picture of the last machine frame, the rectangle it is drawn to |
+| `src/native/native_wide_edits.[ch]` | The tile edit model: what the nametables hold beyond the level data, by world block |
+| `src/native/native_wide_watch.[ch]` | The run's model, told by the game's block decoder and tile edit (6502 sites and decompiled C), and its save-state section |
 | `tests/wide_plan_test.c` | Unit test of the solver (no ROM) |
+| `tests/wide_edits_test.c` | Unit test of the tile edit model on a made-up map (no ROM) |
 
 ## Window solver
 
@@ -69,11 +72,57 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   9th bit -> 16x16 metatiles -> tiles and the attribute byte (tileset bank `$F7`), with the two
   opened-passage substitutions of `$CD24`. It is then drawn by `nv_render` with the frame's CHR,
   palette, control and mask, and with no sprites. Palette fades and emphasis follow the guest.
+- Each decoded page then gets the tile edits its nametable blocks still hold (see "Tile edits").
 - The guest frame is copied unchanged into its columns, so it keeps its HUD, sprites and split
   line. Above the playfield, the margins repeat the HUD's edge column (black in every land seen).
 - The seam check: inside the guest's columns the decoded background is drawn too, and is compared
   with the guest's own background on each playfield line below the first one. When more than 2 %
   (`NW_SEAM_LIMIT_PERMILLE`) of those pixels differ, the frame falls back to the guest frame.
+
+## Tile edits
+
+A broken block or an opened passage changes the screen, not the map: the tile edit `$F574`
+(RENDERING.md "Tile edits") queues the new metatile in `$0440`, and the original keeps it until its
+column streamer draws that 32x32 block of the nametable again (MODS.md "Editing the level" says the
+same of `dt.level.set`). The margins show what the nametables hold for each world block, without
+reading the nametables, and keep nothing the game would not:
+
+- **Model** (`native_wide_edits.h`). The two nametables are 128 slots of 32x32 (page parity, block
+  row x 8 + column). A slot is bound to the screen index (`$24`) of the map block the game last
+  decoded into it, and carries the metatiles (four tiles and the palette, by 16x16 quadrant) that
+  the tile edit queued over it since. A page of the room gets the edits of the slots of its parity
+  bound to its own screen index, so an edit is keyed by world block and a reused slot cannot leak
+  into another page.
+- **Watch** (`native_wide_watch.h`). The block decoder `$CCBD` and the tile edit `$F574` tell the
+  model as they run: in the original 6502 code at two read-only `[[mod_function_hook]]` sites
+  (`ducktales.widescreen.*`; the edit's comes after the decompiled routine's, so the C runs first in
+  replace mode), in the decompiled C through `Level_Watch` (`decomp/level.h`), which also sees
+  `dt.level.set`. The only JSRs to `$CCBD` are in `$C830`, `$CAA1` and `$CB94`, and to `$F574` in
+  `$F4D8` and `$F506`, all decompiled (byte search of the ROM). A decode is bound only when `($22)`
+  points at the screen of map cell (`$24` - `$2C`) / stride, page `$2C`; a decode of the row
+  scroll (`$E9`) unbinds its slot.
+- **Timing.** Uploads follow the NMI (RENDERING.md "Frame structure"): at a frame end that is not
+  blanked, the decodes are handed over when `$19` is set, then the edits when `$1A` is set, and they
+  apply to the next frame's picture, the frame the NMI that uploads them begins. While blanked
+  (`$E8`) a decode is a direct draw and applies at once.
+- **Reuse.** A decode into a slot (the streamer reusing it 512 pixels away, or drawing the same block
+  again) drops its edits, as the nametable loses them. A wrapped edit (an object on another page of
+  the same parity) lands on the block the slot shows, as on the console, and is counted.
+- **Unknown.** At the start of each blank (the nametables may be cleared there, `$C203`), a change
+  of land, leaving the lands, power-on, turning the watch on and a save state without the model,
+  every slot becomes unknown. An unknown slot adds nothing: its world block shows the level data
+  until the game decodes it again. A full pending list (64) does the same.
+- **Save states.** F8 in the window and `--save-state` of `ducktales_native` write a section after
+  the machine (`DTNWIDE1`, its size, the model) only while the watch is on; F9 and `--load-state`
+  restore it, or forget it when it is absent. With Widescreen off the files are as before.
+- **On and off.** The watch runs only while the Hor+ picture is in force: in the window with
+  Widescreen on, in `ducktales_native` with a `--wide-window` (`--wide-edits off` draws the level
+  data alone, the spike's picture). It reads the routines' inputs and returns; the RAM hash of a run
+  is the same with it.
+
+The block draw `$D068` (message box, the Moon's path opener) writes fixed nametable addresses
+through `$0400` and is not watched: its frames blank or the decoder's opened-passage substitution
+already draws its result.
 
 ## Results (2026-12-15, `full_amazon`, 9,600 frames, unzen, ROMLESS headless build on Linux)
 
@@ -86,9 +135,52 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | Seam: decoded background = guest background | 6,061 of 6,596 wide frames with 0 differing pixels. The other 535 differ by 18 to 412 of about 49,200 pixels (under 0.9 %), and no frame passed the 2 % limit |
 
 The differing frames come in runs while the view stands still or moves slowly, for example frames
-1749-1849 at view 1481 (206 pixels) and 6627-6977 around view 406 (206 to 412). They are probably
-tile edits (`$0440` queue: an opened chest or a broken block) that the room's map does not hold
-(hypothesis). Outside the guest columns, such an edit shows the original tile.
+1749-1849 at view 1481 (206 pixels) and 6627-6977 around view 406 (206 to 412). "Results: tile
+edits" below measures them.
+
+## Results: tile edits (2026-12-15, aka, `full_amazon`, 9,600 frames, ROMLESS headless build)
+
+Measurement first, with a scratch build (not committed) that logged, for every frame, the differing
+seam pixels by 16x16 world cell, the `$0440` queue at the frame end and the streamer's state. Of the
+535 frames with a seam difference (157,256 pixels):
+
+| Class | Frames | Pixels | Where | What it is |
+|---|---|---|---|---|
+| Tile edit | 452 | 151,977 | cell (101, 11) frames 1749-1849; (34, 11) 6627-6977; (35, 11) 6687-6977 | Actual mutation: the queue held an edit of that cell at the frame end before (1748, 6626, 6686: tiles 66 67 76 77, a rock block become grass), and the difference starts on the next frame and lasts while the cell is in the guest's columns |
+| HUD band | 83 | 5,279 | cell row 2 (lines 32-47) only, in even pages (cells 4-15, 44-47, 64-79) | Not a mutation and not the edit timing: in nametable 0 the streamer leaves tile rows 4-5 to the HUD (RENDERING.md "HUD guard"), and the seam compares them on the frames whose split falls above line 47 (hypothesis for the split line) |
+
+No difference was a one-frame timing offset. The route queues 24 edits on 19 frames, every one
+inside the guest's columns (its world X from the queue's PPU address and the camera); the other 21
+change no pixel of the guest's background.
+
+With the model (`--wide-window 1920x1080 --wide-window 2688x1216`):
+
+| Check | Before (`--wide-edits off`, = eb30f21) | After |
+|---|---|---|
+| Frames with a seam difference | 535 (157,256 pixels) | 83 (5,279 pixels: the HUD band only) |
+| Model counts (decomp off) | - | 1,145 decodes, 24 edits, 0 on an unknown slot, 0 wrapped, 0 overflows |
+| Model counts (`--decomp replace`, the C path) | - | 1,145 decodes, 24 edits, 0 unknown, 0 wrapped; 83 frames with a seam difference |
+| RAM hash with and without the watch | 535f3dfc...4c50 | the same, decomp off; replace mode also equal with and without (2393585...9af) |
+| Frames 1850, 1900, 1950 (the broken rock at world X 1616 in the left margin) | the rock | grass, as the nametable holds it; frames 1749 and 6700 (edit inside the guest) unchanged |
+| `--save-state 1799` with the model, then `--load-state` to frame 1999 | - | 400 of 400 log lines and 12 of 12 PNGs identical to the continuous run |
+| The same from a state without the model | - | every slot unknown: the margin shows the rock (seam 206 pixels at frame 1800) |
+| `wide_edits_test` | - | ok: upload timing, placement, reuse, same-frame decode and edit, blanks, lands, row scroll, a wrong `($22)`, overflow, wrapped edit, save and load |
+
+Window (Linux build of the player in Xvfb, the harness of "Results: window", Decompiled code on, so
+the C path):
+
+| Check | Result |
+|---|---|
+| Widescreen off (no key), drawable 1920x1080, state f1800: eb30f21 and this change | the last 300 of 700 frame shots identical |
+| Widescreen off, F8 | state file 12,828 bytes, no `DTNWIDE1` section, as before |
+| On at 2688x1216, F9 of a frame 1900 state with the model | the left margin shows the broken rock as grass |
+| The same state without the model | the left margin shows the rock |
+| On, F8 then F9 | the file has the section (18,136 bytes); after F9 the left margin (900x816 drawable pixels) is the picture it had at F8, and its sequence of pictures after that repeats the one after F8 |
+
+Not verified: the Windows build, `tests/quick_verify.py --runtime cycle` (the two new sites change
+the ROM build's generated code; with them disabled it runs as before by construction, not by a run),
+other lands, chests and the Himalayas and Moon passages, a message box over an edit, and a run that
+leaves a block and comes back to it 512 pixels later.
 
 ## Results: window (2026-12-15, aka, Linux build of the native player in Xvfb)
 
@@ -118,8 +210,9 @@ past the first room of the Amazon.
   page. Enemies, items and Scrooge's cane sprites appear only inside the 256 guest columns and are
   cut at its edges. The spawn window has to be staged at the visible picture's edges, and the
   object-slot pressure has to be measured. No actor coverage is claimed.
-- **Tile edits outside the guest frame (candidate blocker).** Keep a per-room cache of the edits the guest frame
-  showed, as Mario's widescreen does.
+- **Tile edits after a state without the model.** Turning Widescreen on in a room, or loading a
+  state saved with it off, shows the level data for blocks edited before, until the game draws them
+  again.
 - **Vertical expansion (candidate blocker).** The extra rows (30 at 1920x1080, 3 at 2688x1216) are black. The
   neighbouring map row could fill them, but row changes are whole-screen scrolls.
 - **Responsive HUD (candidate blocker).** The HUD stays with the guest frame, so it slides off centre near a bound.

@@ -13,6 +13,9 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 - Widescreen in the native player's window (docs/WIDESCREEN.md "Window"), a spike, off by default:
   `[Game] Widescreen` in Settings, Graphics, or `--widescreen on|off` for one run. The picture
   follows the window's drawable size frame by frame. No actors in the margins yet.
+- The Hor+ margins keep the game's tile edits (docs/WIDESCREEN.md "Tile edits"): a block Scrooge
+  broke stays broken there while the nametables hold it, from read-only watches of the block decoder
+  and the tile edit, and save states carry it while Widescreen is on.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

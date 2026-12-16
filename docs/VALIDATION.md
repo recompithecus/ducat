@@ -691,6 +691,16 @@ run are in [WIDESCREEN.md](WIDESCREEN.md) "Results: window". With the setting of
 compared frames at a 1920x1080 drawable were identical to the build before the change. No route
 check ran: the change touches presentation only.
 
+## Widescreen tile edits (2026-12-15)
+
+The Hor+ margins keep the game's tile edits: results, measurement and what was not run are in
+[WIDESCREEN.md](WIDESCREEN.md) "Results: tile edits". On `full_amazon` the frames whose decoded
+background differs from the guest's went from 535 to 83 (the HUD band, not an edit); the RAM hash
+is the same with and without the watch, decomp off and replace. With Widescreen off, 300 of 300
+compared window frames were identical to the build before and F8 writes the same file format.
+No route check ran: the new `$CCBD` and `$F574` sites are disabled unless Widescreen is on, which a
+`tests/quick_verify.py --runtime cycle` run on Windows has to confirm.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
