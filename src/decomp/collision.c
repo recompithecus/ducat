@@ -12,11 +12,13 @@
  * point's position the probe left in $06/$07.
  *
  * The metatile lookup ($CDE2, level/map.c) switches banks and restores them, so
- * the probe's contract has OUT_HW.
+ * the probe's contract has OUT_HW. In the Widescreen actors window a probe of
+ * a block $0580 does not hold reads the level data's class (decomp/wide.h).
  */
 #include "decomp/collision.h"
 #include "decomp/decomp.h"
 #include "decomp/level.h"
+#include "decomp/wide.h"
 
 #include "ducktales/game.h"
 #include "ducktales/level.h"
@@ -79,7 +81,7 @@ static uint8_t Bg_ClassAt(int slot, uint8_t point, bool *carry)
     uint8_t row = (uint8_t)(gProbeY >> 2);
     gProbeCell |= (uint8_t)((row & 0x38) | rom((uint16_t)(DT_CODE_PROBE_PAGE_BIT + (gProbePage & 1))));
     gProbeQuadrant |= row >> 1 & 2;
-    uint8_t classes = gCollisionMap[gProbeCell];
+    uint8_t classes = Wide_Collision(gProbePage, gProbeCell, gCollisionMap[gProbeCell]);
     *carry = gProbeQuadrant ? classes >> (2 * gProbeQuadrant - 1) & 1 : row & 1;
     return classes >> 2 * gProbeQuadrant & 3;
 }

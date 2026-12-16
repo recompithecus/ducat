@@ -5,9 +5,11 @@
  * (native_main.c). In this order, each only while its owner runs:
  *
  *   DTNWIDE1   the tile edit model (native_wide_watch.h), while the watch is on
- *   DTNWRES1   the resident pool (native_wide_residents.h), while it runs
+ *   DTNWRES2   the resident pool (native_wide_residents.h), while it runs
+ *   DTNWOBJ1   Widescreen actors' window and spawner (native_wide_objects.h),
+ *              while it is on
  *
- * A state with neither is the machine alone, as before Widescreen. Loading
+ * A state with none is the machine alone, as before Widescreen. Loading
  * restores each section whose owner runs and forgets the others' state.
  * Owns no setting.
  */

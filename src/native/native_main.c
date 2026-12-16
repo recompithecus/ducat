@@ -16,6 +16,7 @@
  *                        [--decomp off|replace]
  *                        [--wide-window WxH ... (native_wide_dump.c)]
  *                        [--wide-residents KIND ... (native_wide_residents.c)]
+ *                        [--wide-objects on|off] [--wide-objects-log FILE]
  *
  * --input takes the cycle host's route format (tests/routes): one
  * "<frame> BUTTONS" line per change, buttons joined by +, "-" releases, "2:"
@@ -49,7 +50,10 @@
  * machine and is for audio measurements only. --save-state F:FILE
  * (repeatable) writes the machine (native_state_save) after frame F, and
  * with a --wide-window the Hor+ tile edit model's section after it, and
- * with --wide-residents the resident pool's (native_wide_sections.h);
+ * with --wide-residents the resident pool's, with --wide-objects the
+ * window's (native_wide_sections.h); --wide-objects on runs Widescreen
+ * actors as the game's own objects on the first --wide-window's edges
+ * (native_wide_objects.h), --wide-objects-log writes its per-frame log;
  * --load-state FILE starts from one: the run continues at the frame after it,
  * with the route's input from there and the frame numbers of every log
  * continuing the saved run's (tests/quick_verify.py --from-state). The lag
@@ -66,6 +70,7 @@
 #include "native/native_runtime.h"
 #include "native/native_state.h"
 #include "native/native_wide_dump.h"
+#include "native/native_wide_objects.h"
 #include "native/native_wide_residents.h"
 #include "native/native_wide_sections.h"
 
@@ -85,6 +90,8 @@
 static NativeRoute route;
 static NwDump wide = { .range_first = 1 };
 static NwResidentsOptions residents = { .shadow_record = -1, .full_first = -1, .full_last = -1 };
+static bool objects;
+static const char *objects_log;
 
 static struct {
     long frame;
@@ -261,6 +268,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--decomp") && i + 1 < argc && Decomp_ParseMode(argv[i + 1], &decomp) &&
                    decomp != DECOMP_CHECK) {
             i++;
+        } else if (!strcmp(argv[i], "--wide-objects") && i + 1 < argc) {
+            objects = !strcmp(argv[++i], "on");
+        } else if (!strcmp(argv[i], "--wide-objects-log") && i + 1 < argc) {
+            objects_log = argv[++i];
         } else if (!strncmp(argv[i], "--wide-residents", 16) && nw_residents_arg(&residents, argc, argv, &i)) {
         } else if (!strncmp(argv[i], "--wide-", 7) && nw_dump_arg(&wide, argc, argv, &i)) {
             continue;
@@ -326,9 +337,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "--wide-residents needs a --wide-window\n");
         return 2;
     }
+    if ((objects || objects_log) && (!wide.windows || nw_residents_on())) {
+        fprintf(stderr, "--wide-objects needs a --wide-window and no --wide-residents\n");
+        return 2;
+    }
+    if (objects_log && !nw_objects_open_log(objects_log)) {
+        return 2;
+    }
     native_power_on();
     native_set_lag_mode(lag_mode);
     Decomp_SetMode(decomp);
+    nw_objects_enable(objects);
     if (step_f) {
         native_set_step_hook(dump_step);
     }
@@ -370,6 +389,15 @@ int main(int argc, char **argv)
                 nw_dump_set_residents(shown, n, exits);
             }
             nw_residents_set_edge(&wide.edge);
+        }
+        if (objects) {
+            static NwActorSprite list[NW_ACTOR_SPRITES_MAX];
+            int crossing = 0, n = nw_objects_list(native_cpu_ram(), list, NW_ACTOR_SPRITES_MAX, &crossing);
+            nw_dump_set_residents(list, n, crossing);
+        }
+        if (objects || objects_log) {
+            nw_objects_set_edge(&wide.edge);
+            nw_objects_log_frame(frame);
         }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {
@@ -434,6 +462,10 @@ int main(int argc, char **argv)
     double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
     nw_dump_close(&wide);
     nw_residents_close();
+    if (objects) {
+        nw_objects_report(stdout, "wide ");
+    }
+    nw_objects_close_log();
     if (lag_f) {
         fclose(lag_f);
     }

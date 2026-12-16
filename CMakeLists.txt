@@ -173,6 +173,7 @@ set(_ducktales_decomp
     "${CMAKE_SOURCE_DIR}/src/decomp/level/row_scroll.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/level/block.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/level/spawn.c"
+    "${CMAKE_SOURCE_DIR}/src/decomp/wide.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/collision.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/flow/flow_frame.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/flow/flow_title.c"
@@ -342,6 +343,11 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/tests/wide_plan_test.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
     target_include_directories(wide_plan_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Widescreen actors window in the game's code (pure C, made-up RAM, no ROM).
+    add_executable(wide_objects_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_objects_test.c"
+        "${CMAKE_SOURCE_DIR}/src/decomp/wide.c")
+    target_include_directories(wide_objects_test PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
     # Unit test of the Hor+ tile edit model (pure C, a made-up map, no ROM).
     add_executable(wide_edits_test
         "${CMAKE_SOURCE_DIR}/tests/wide_edits_test.c"
@@ -461,6 +467,7 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_band.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_objects.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_sections.c"
@@ -499,6 +506,7 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_objects.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_sections.c"

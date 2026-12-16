@@ -143,7 +143,7 @@ choose a cell and press the new key or button: Escape cancels and Delete clears.
 | | Pixels | Nearest, sharp, smooth | `[Game] Pixels` |
 | | Widescreen (native player only; spike, docs/WIDESCREEN.md) | Off (default), on | `[Game] Widescreen` |
 | | HUD (native player only, under Widescreen; spike) | Original (default), compact, hidden | `[Game] HudMode` |
-| | Widescreen actors (native player only, under Widescreen; spike, changes the game) | Off (default), on | `[Game] WidescreenActors` |
+| | Widescreen actors (native player only, under Widescreen; spike, changes the game: every object kind enters and leaves at the picture's edges) | Off (default), on | `[Game] WidescreenActors` |
 | | Pixel aspect | Square, 8:7 | `[Game] PixelAspect` |
 | | Crop overscan | Off, top and bottom, all edges | `[Game] Overscan` |
 | | HUD split line | Clean, original | `[Game] HudSplit` |

@@ -735,6 +735,11 @@ int dc_on_entry(uint16_t addr)
     return 0;
 }
 
+bool Decomp_SetWideSites(bool on)
+{
+    return !on;
+}
+
 bool Decomp_SetMode(DecompMode mode)
 {
     static bool registered;

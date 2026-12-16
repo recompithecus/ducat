@@ -15,12 +15,12 @@ static uint8_t HitboxWidth(uint8_t box)
 }
 
 /* How far a slot is from Scrooge as the contact tests measure it: the low
- * byte of the distance. Vertically a crouching Scrooge counts 8 px further
+ * byte of the distance (saturated in the Widescreen actors window,
+ * decomp/wide.h). Vertically a crouching Scrooge counts 8 px further
  * from a harmful hitbox. */
 static uint8_t Player_DistanceX(uint8_t slot)
 {
-    uint16_t a = Obj_GetWorldX(P_), b = Obj_GetWorldX(slot);
-    return (uint8_t)(a >= b ? a - b : b - a);
+    return Wide_DistanceX(Obj_GetWorldX(P_), Obj_GetWorldX(slot));
 }
 
 static uint8_t Player_DistanceY(uint8_t slot)

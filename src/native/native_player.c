@@ -48,6 +48,7 @@
 #include "native/native_player.h"
 #include "native/native_present.h"
 #include "native/native_runtime.h"
+#include "native/native_wide_objects.h"
 #include "native/native_wide_residents.h"
 #include "native/native_wide_watch.h"
 
@@ -117,6 +118,7 @@ void player_power_on(void)
     native_power_on();
     nw_watch_forget();
     nw_residents_forget();
+    nw_objects_forget();
     dt_sprites_forget();
     app_mods_reset();
     player_frame_mute = 0;
