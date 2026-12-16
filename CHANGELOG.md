@@ -53,6 +53,16 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   The pool now takes the five kinds it proved (`--wide-residents 02,14,1E,2F,35`: walker, hidden
   item, ledge walker, door, talker) at both edges, keeps Scrooge out of their handlers' 8-bit
   contact test, leaves one free slot to the game's spawner, and refuses every other kind.
+- The HUD setting for Widescreen (docs/WIDESCREEN.md "HUD modes"), a spike: `[Game] HudMode` in the
+  HUD row under Widescreen in Settings, Graphics (greyed while Widescreen is off), or `--hud
+  original|compact|hidden` for one run, not saved. Original (default) is the docked HUD band,
+  unchanged. Compact shows the level in the band and brings back the game's own money and HP box at
+  the top left and its TIME box, with the lives under TIME, at the top right, cut from the game's
+  HUD at its own pixel size, inside a 16:9 field, on the black rows above the picture when they
+  hold them. Hidden shows no HUD while you play: HP when it changes, the time under 30 seconds,
+  lives after a death and both boxes when a land starts, counted in frames of play. Pause shows the
+  game's own pause screen as Original does; boss fights, deaths and transitions keep the NES picture
+  with its HUD in both. `ducktales_native --wide-hud compact|hidden` renders them offline.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

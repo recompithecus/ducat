@@ -20,6 +20,7 @@ on 2026-11-21 on the development laptop (Windows 11, Intel UHD + RTX 3050, 1920x
 | Pixels | `Pixels` | `nearest`, `sharp`, `smooth` | `nearest` |
 | Pixel aspect | `PixelAspect` | `square`, `8:7` | `square` |
 | Widescreen (native player) | `Widescreen` | `off`, `on`; `--widescreen on\|off` for one run | `off` |
+| HUD (native player, under Widescreen) | `HudMode` | `original`, `compact`, `hidden`; `--hud original\|compact\|hidden` for one run | `original` |
 | Widescreen actors (native player, under Widescreen) | `WidescreenActors` | `off`, `on`; `--widescreen-actors on\|off` for one run | `off` |
 | Crop overscan | `Overscan` | `off`, `top-bottom` (8 lines each), `all` (also 8 columns each side) | `off` |
 | HUD split line | `HudSplit` | `clean`, `original` | `clean` |
@@ -29,8 +30,12 @@ The keys live in `[Game]` because the host rewrites `[Display]` from its own lis
 whenever it saves. Everything but Frame pacing applies at once. With Widescreen on, the native
 window draws the Hor+ picture of docs/WIDESCREEN.md at a whole scale of its own: Integer scaling,
 Pixels and Crop overscan do not apply to it (the menu greys them out), Pixel aspect and HUD split
-line do. Widescreen actors is greyed out while Widescreen is off and in force only with it; unlike
-the rest of this page it changes the game (docs/WIDESCREEN.md "Window actors").
+line do. HUD and Widescreen actors are greyed out while Widescreen is off and in force only with it.
+HUD chooses how the HUD sits over the wide picture: Original (the game's band, its boxes docked to
+the picture's edges), Compact or Hidden (the band shows the level and the game's own boxes come
+back as plates in the top corners, always or only when a value changes; docs/WIDESCREEN.md "HUD
+modes"). Widescreen actors, unlike the rest of this page, changes the game (docs/WIDESCREEN.md
+"Window actors").
 
 ## How it attaches to NESRecomp
 

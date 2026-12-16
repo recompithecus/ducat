@@ -846,6 +846,19 @@ frame's game-pixel picture identical to 35d3ba8 (5 of 5, both shapes). The band 
 of 20,414 wide frames and 237 row-scroll frames, 0 black pixels; 396 object-frames lose band
 sprites (3 kinds), none of them in the shown OAM.
 
+## HUD modes (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD modes". `[Game] HudMode` /
+`--hud` (Original, Compact, Hidden) against fb59284: offline RAM hashes identical with every mode on
+5 of 5 full routes, and Original's `--wide-log` and every frame's picture identical at 1920x1080 and
+2688x1216; in the window (Linux, Xvfb), Original equal to Widescreen on before and Widescreen off
+equal in its picture, pixels and RAM, 240 of 240 frames in 14 of 14 cases and under live resize;
+Compact and Hidden deterministic in 14 of 14 cases and under live resize, RAM equal to the control;
+paused frames equal Original's (95 of 95); two setting cycles in one session equal the single-mode
+runs frame for frame; `--hud` is not saved, also when another setting is saved during the run. Unit
+tests `wide_plates_test`, `wide_reveal_test` and the five wide tests ok. No route check ran: the
+plates draw only the picture, and the machine's RAM hash is unchanged with every mode.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
