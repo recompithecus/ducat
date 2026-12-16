@@ -737,6 +737,17 @@ the camera's reach: on the five full routes the RAM hash is unchanged and the pi
 window, Widescreen off was identical to the build before on 240 of 240 frames. No route check ran:
 the change reads the machine only.
 
+## Widescreen resident pool experiment (2026-12-16)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: resident pool". `full_amazon`,
+9,600 frames: without the option the RAM hash and wide log equal d03a103's; the shadow canary left
+the RAM hash unchanged and matched the game's walker in all 32 slot bytes on 74 of 74 frames before
+Scrooge's hit; the experiment activated record 148 at frame 1633 and handed it to the spawner's slot
+at frame 1727, with the RAM hash equal to d03a103's before that frame and two runs identical. Unit
+tests `wide_world_test` (with the collision bytes), `wide_actors_test`, `wide_edits_test`,
+`wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native` only, with the option off
+by default.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

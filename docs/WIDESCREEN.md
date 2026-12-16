@@ -27,6 +27,7 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tools/wide_actors.py` | Read-only measure of the actors against the picture: activation, culling, slot pressure |
 | `src/native/native_wide_hud.[ch]` | The HUD band: the HUD placed by the picture's width with its groups docked, the gameplay over it kept with the guest frame |
 | `tests/wide_hud_test.c` | Unit test of the HUD plan, groups and layers on a made-up frame (no ROM) |
+| `src/native/native_wide_residents.[ch]` | Resident pool experiment: one object kind activated at the picture's right edge and run in isolated calls, then handed to a game slot (offline only) |
 
 ## Window solver
 
@@ -465,10 +466,91 @@ this spike does not do), and its viewport policy runs the original routines for 
 the native slots in an isolated guest context and hands them to native slots near the player
 (blockers 1-4 at once).
 
+## Actors: resident pool experiment (spike, offline)
+
+Status: experiment, one route, one kind. It answers whether the viewport policy of SMB
+Recompiled (residents outside the native slots, run by the original routines in an isolated
+context, handed to a native slot near the player) works for DuckTales. It is not a design for the
+window, it owns no setting and no save-state section, and nothing runs without its option.
+
+`ducktales_native --wide-actors on --wide-residents 02` (object kind 2, the walker) after each
+frame, for the first `--wide-window`:
+
+- **Trigger.** A land record of the kind that the spawner has not reached (index at or past
+  `$4C`) and whose X is in the picture's right margin (past camera + 255, before the picture's
+  right edge and its room bound), not consumed, held by no live slot, while the camera moved right
+  (`$4B` bit 0). The record is spawned by the game's own `$AF2B` in an isolated call
+  (`native_isolate_begin`, the decompiled code's mechanism) and its 32 slot bytes are kept in the
+  pool, outside the 15 slots.
+- **Step.** In an isolated call per frame: the resident in a free slot of the copy, gravity and
+  `$4A` set as `$8000` sets them, the kind's handler from `$802C`/`$806F` (bank 6), then the
+  builder's slot routine `$80BE` (bank 5) with the camera moved so the slot is on its page, so the
+  animation advances. The copy's `$0580` gets the level data's collision (`nw_world_collision`)
+  for the resident's page and the neighbour its probes reach, except for each 32x32 block the game
+  holds there (the tile edit model's slot bound to that page's screen): those keep the game's bytes
+  and its edits. The copy is then dropped. The resident is drawn in the margins with the live
+  objects.
+- **Handoff.** When the spawner takes the record (the game's own spawn window reached it) the
+  resident's bytes replace that slot's, or, when its X comes onto the camera's page first, it goes
+  to the highest free slot (a deferral without one). From then on the game's code alone runs it.
+  Until the spawner passes the record (`$4C` past it) a second spawn of it is removed, and a spawn
+  the builder would cull (more than `$40` past the page) is removed and the resident kept.
+- **Shadow** (canary, `--wide-residents-shadow RECORD`): a copy of the record's live slot is
+  stepped the same way next to the game, with the real camera and with the margin settings, and
+  compared with the game's slot field by field after every frame. It writes nothing.
+
+## Results: resident pool (2026-12-16, unzen, `full_amazon`, 9,600 frames, ROMLESS headless build)
+
+aka had no owner session but carried other agents' builds; the Hor+ harness and ROM are on unzen,
+so the builds and runs went there (`nix develop --builders ''`, low-weight units). Base: d03a103.
+The walker is record 148 (world X 1704, row 5); the game spawns it at frame 1727 (dx 255) and
+Scrooge defeats it at frame 1802.
+
+| Check | Result |
+|---|---|
+| Without `--wide-residents` | RAM hash and `--wide-log` (1920x1080 and 2688x1216, actors on) identical to d03a103 |
+| Shadow of record 148, isolation | RAM hash and `--wide-log` identical to d03a103: the isolated calls leave the machine as it was |
+| Shadow, before the encounter | 74 of 74 frames (1728-1801) equal in all 32 slot bytes with the real camera, and equal with the margin settings (moved camera, collision) but for the screen X and the on-page bit |
+| Shadow, the encounter | from frame 1802 the game's slot has `$0690` = 1 and kind `$0B` (Scrooge's hit); the shadow is not hit. Contact is the player code's, on game slots only |
+| Kind 2 handler writes outside its slot | `$10`, `$12`, `$40`-`$44` only (probe scratch); no player, sound, event or consumed byte |
+| Experiment at 2688x1216: activation | frame 1633 at dx 396 (the margin's edge), 94 frames before the game's spawn |
+| Natural movement | the resident walks left from 1704 to 1660, turns at the stone pillar at frame 1670 (the game's walker turns at 1660 too, at frame 1764) and walks right |
+| Handoff | frame 1727, when the spawner reached the record: into the spawner's slot 8, at dx 279; spawner passed it at frame 1728; 0 duplicates, 0 deferrals, 0 isolation slots borrowed |
+| After the handoff | the game's code turns it at X 1764 (frame 1757), and Scrooge's hit defeats it (kind `$0B`) at frame 1803; without the pool, at frame 1802 |
+| Machine | RAM hash identical to d03a103 for frames 0-1726, different from 1727 (the handoff). At 17 sampled frames to 9,599 the land, row, camera, Scrooge's X, money and lives match d03a103; Scrooge's Y differs by 1 at frame 1850; `$C0`-`$C3`, stack and OAM bytes differ (not identified) |
+| Determinism | two runs: RAM hash, `--wide-log` and resident log identical |
+| Slots | peak 12 live slots in both runs; the pool used none before the handoff |
+| Collision | the resident's own page was held by the game on every step (5,652 cells kept); 3,988 cells of the page ahead, which the game does not hold, came from the level data |
+| Experiment at 1920x1080 | activation at frame 1652 (dx 367), handoff to the spawner's slot at frame 1727 (dx 257); on 38 frames (208 sprites) part of the resident overlapped the guest's columns |
+
+Defects found by the canaries before these numbers: the first collision rule wrote the level data
+over the game's own page, which would have made the rock Scrooge broke at frame 1748 (page 6 cell
+42, `$00` -> `$40`) solid again for the resident. The rule now keeps every block the game holds.
+
+What the experiment shows and does not show:
+
+- **Shown.** One real walker enters at the expanded edge, moves through the level with the game's
+  own handler and collision, animates, and becomes a game object at one deterministic frame with one
+  identity; the game's code then gives it its wall turn and Scrooge's hit.
+- **Edge cut (demonstrated).** A resident whose X is past the guest's page but whose sprites
+  reach into the guest's 256 columns shows only its margin part (38 frames at 1920x1080): the
+  guest's columns are the guest's, and the game's builder draws no object off its page. Natively the
+  object is not drawn at all there. Removing the cut needs a change to what the guest frame shows.
+- **Gameplay change.** The walker reaches Scrooge in another place and direction than on the
+  console, and the activation frame depends on the picture's width (94 frames early at 2688x1216, 75
+  at 1920x1080). It is an enhancement by the rules of AGENTS.md; the experiment uses frame-boundary
+  writes, not a `config/game.toml` hook site.
+- **Not exercised.** The edge handoff into a free slot and its deferral (the walker turned before
+  reaching the page), the left edge, other kinds (shot throwers, kinds that test contact in their
+  handler, blocks that other objects stand on), other routes and lands, `--decomp replace`, and the
+  window. The resident runs after the frame on the end-of-frame RAM, not in the middle of `$8000`:
+  equal for kind 2 (the shadow), not shown for kinds that read other slots.
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** The window shows no sprites in the margins, and the offline
-  drawing shows only the few objects the game keeps alive there. Activation at the picture's edges
+  drawing shows only the few objects the game keeps alive there. The resident pool experiment
+  ("Actors: resident pool experiment") activates one kind offline. Activation at the picture's edges
   is blocked as "Blockers for actors that enter at the picture's edge" says.
 - **Tile edits after a state without the model.** Turning Widescreen on in a room, or loading a
   state saved with it off, shows the level data for blocks edited before, until the game draws them

@@ -28,6 +28,10 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   on` draws the live objects the game keeps in the margins at their world X, and
   `tools/wide_actors.py` measures where objects spawn and despawn against the picture. The game
   spawns and removes almost every object at the guest's edge, so the window still shows no actors.
+- A Hor+ resident pool experiment (docs/WIDESCREEN.md "Actors: resident pool experiment"), offline
+  only: `ducktales_native --wide-residents 02` activates walkers at the picture's right edge, runs
+  them with the game's own routines in isolated calls and hands them to a game slot when the
+  spawner reaches them. It changes the run from the handoff on; without the option nothing runs.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and
