@@ -2,7 +2,8 @@
  * margin drawing on made-up sprite tables, no game and no ROM: signed world
  * X where the builder's 8-bit screen X would wrap, the builder's Y carry,
  * HUD band, hidden, skipped, screen and blinking slots, slot order, margin
- * columns only, sprite priority and the OAM check. */
+ * columns only, sprite priority and the OAM check; the band list: only the
+ * sprites the builder deletes in the HUD band. */
 #include "native/native_wide_actors.h"
 
 #include "game/ducktales_symbols.h"
@@ -124,6 +125,32 @@ static void test_builder_rules(void)
     CHECK(nw_actors_build(&G, s_list, NW_ACTOR_SPRITES_MAX) == 4 && s_list[0].slot == 9 && s_list[2].slot == 0);
 }
 
+/* nw_actors_build_band: the sprites with an OAM Y under $30 of slots other
+ * than Scrooge's and without $0600 bit 4, on the page and kept by the X
+ * carry; exactly those nw_actors_build leaves out for the band. */
+static void test_band(void)
+{
+    setup(0x200);
+    slot(9, 0xA0, 0x00, 0x220, 0x28);
+    int n = nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 1 && s_list[0].y == 0x28 && s_list[0].x == 0x220 - 8 && s_list[0].slot == 9 && s_list[0].anchor_on);
+    CHECK(nw_actors_build(&G, s_list, NW_ACTOR_SPRITES_MAX) == 1 && s_list[0].y == 0x30);
+    slot(9, 0xA0, 0x10, 0x220, 0x28);
+    CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+    slot(9, 0xA0, 0x00, 0x220, 0x10);
+    CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 2);
+    setup(0x200);
+    slot(0, 0xA0, 0x00, 0x240, 0x28);
+    CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+    slot(4, 0xA0, 0x00, 0x110, 0x28);
+    CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+    slot(4, 0xA0, 0x00, 0x200 + 250, 0x10);
+    n = nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 1 && s_list[0].x == 0x200 + 242 && s_list[0].x_fits);
+    slot(4, 0xA0, 0x02, 0x200 + 250, 0x10);
+    CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+}
+
 static NvVideo s_video;
 static uint16_t s_index[300 * NV_HEIGHT];
 static uint8_t s_opaque[300 * NV_HEIGHT];
@@ -212,6 +239,7 @@ int main(void)
 {
     test_signed_x();
     test_builder_rules();
+    test_band();
     test_draw();
     test_draw_over_guest();
     test_check();

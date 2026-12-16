@@ -359,10 +359,13 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
     target_include_directories(wide_actors_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
-    # Unit test of the Hor+ HUD band: its plan, groups and layers (pure C, a made-up frame, no ROM).
+    # Unit test of the Hor+ HUD band: its plan, groups and layers, and the band fill (pure C, a made-up frame, no ROM).
     add_executable(wide_hud_test
         "${CMAKE_SOURCE_DIR}/tests/wide_hud_test.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
     target_include_directories(wide_hud_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
     if(NOT MSVC)

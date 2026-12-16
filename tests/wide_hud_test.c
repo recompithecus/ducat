@@ -4,7 +4,9 @@
  * guest frame slides, gameplay sprites kept with the guest (in front and
  * behind the background), the HUD under them drawn from its own render, the
  * HUD's sprite records in the OAM and drawn over Scrooge, the split line's
- * playfield, and a frame whose HUD cannot part. */
+ * playfield, and a frame whose HUD cannot part; the band filled with the
+ * world (native_wide_fill.c) over the same layers. */
+#include "native/native_wide_fill.h"
 #include "native/native_wide_hud.h"
 
 #include "game/ducktales_symbols.h"
@@ -274,6 +276,60 @@ static void test_unsafe(void)
     CHECK(r.state == NW_HUD_WHOLE);
 }
 
+static uint32_t s_world[WIDTH * NV_HEIGHT];
+static uint8_t s_world_opaque[WIDTH * NV_HEIGHT];
+static uint8_t s_world_data[WIDTH * NV_HEIGHT];
+static uint8_t s_under[NV_WIDTH * NV_HEIGHT];
+
+#define PRESET 0xFF123456u
+
+static NwFillResult fill(int top, int view_x)
+{
+    guest();
+    for (int i = 0; i < WIDTH * NV_HEIGHT; i++) {
+        int x = i % WIDTH;
+        s_pic[i] = PRESET;
+        s_world[i] = argb(C_FIELD);
+        s_world_data[i] = x < 400;
+        s_world_opaque[i] = x < 200;
+    }
+    memset(s_under, 1, sizeof s_under);
+    s_under[46 * NV_WIDTH + 5] = 0;
+    NwFillBand b = { &s_v,   s_guest, s_ram,   false,          top,         40, WIDTH, 0, WIDTH,
+                     view_x, true,    s_world, s_world_opaque, s_world_data };
+    NwFillResult r = { 0 };
+    nw_fill_band(&b, s_pic, s_under, &r);
+    return r;
+}
+
+/* The band shows the world: the HUD's tiles and the margins become it
+ * (black where it has no data), a gameplay sprite in front stays (the
+ * picture keeps what it held: the guest frame), one
+ * behind stays only where the world is transparent; from top to line 47 an
+ * even page's playfield pixels get the world, an odd page's stay; below,
+ * nothing changes. */
+static void test_fill(void)
+{
+    setup();
+    hud_tile(4, 2);
+    oam(1, 15, SPRITE, 0, 16);
+    oam(2, 15, SPRITE, 0x20, 100);
+    oam(3, 15, SPRITE, 0x20, 220);
+    NwFillResult r = fill(46, 0);
+    CHECK(at(40 + 16, 20) == PRESET && s_under[20 * NV_WIDTH + 16] == 0);
+    CHECK(at(40 + 32, 20) == argb(C_FIELD) && s_under[20 * NV_WIDTH + 32] == 2);
+    CHECK(at(40 + 100, 20) == argb(C_FIELD) && s_under[20 * NV_WIDTH + 100] == 2);
+    CHECK(at(40 + 220, 20) == PRESET && s_under[20 * NV_WIDTH + 220] == 0);
+    CHECK(at(10, 20) == argb(C_FIELD) && at(450, 20) == 0xFF000000u && at(450, 45) == 0xFF000000u);
+    CHECK(at(40 + 250, 30) == argb(C_FIELD) && s_under[30 * NV_WIDTH + 250] == 1);
+    CHECK(at(40, 47) == argb(C_FIELD) && at(40 + 5, 46) == PRESET && at(10, 46) == PRESET);
+    CHECK(at(40, 48) == PRESET && s_under[48 * NV_WIDTH] == 1);
+    CHECK(r.kept == 8 * 8 * 2 && r.split_hud == 2 * NV_WIDTH - 1);
+    CHECK(r.black == 46 * (WIDTH - 400) && r.data == 46 * 400 - r.kept + r.split_hud);
+    r = fill(46, 256);
+    CHECK(at(40, 47) == PRESET && r.split_hud == 0);
+}
+
 int main(void)
 {
     test_plan();
@@ -283,6 +339,7 @@ int main(void)
     test_records();
     test_split_line();
     test_unsafe();
+    test_fill();
     if (failures) {
         printf("wide_hud_test: %d failure(s)\n", failures);
         return 1;
