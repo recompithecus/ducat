@@ -84,7 +84,7 @@
 
 static NativeRoute route;
 static NwDump wide = { .range_first = 1 };
-static NwResidentsOptions residents = { .kind = -1, .shadow_record = -1 };
+static NwResidentsOptions residents = { .kind = -1, .shadow_record = -1, .full_first = -1, .full_last = -1 };
 
 static struct {
     long frame;

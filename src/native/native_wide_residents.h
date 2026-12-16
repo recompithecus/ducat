@@ -25,6 +25,14 @@
  *   shadow    canary (--wide-residents-shadow RECORD): a copy of the record's
  *             live slot is stepped the same way next to the game and
  *             compared with it field by field, frame by frame
+ *   audit     after every frame: no record held by two live slots or by the
+ *             pool and a slot, no handoff into a slot that is not the
+ *             record's or free, and each record the spawner passed with no
+ *             slot holding it (a miss, with the free slots and the slots the
+ *             pool handed off). --wide-residents-audit on runs it alone
+ *   full      harness (--wide-residents-full A:B): in frames A to B the pool's
+ *             slot chooser sees no free slot, so a resident on the page
+ *             defers; the machine is not written
  *
  * The handoff writes object slots: it changes the run (RAM hash) from the
  * first handoff on. Without --wide-residents nothing here runs.
@@ -41,6 +49,8 @@ typedef struct {
     int kind;          /* object kind ($0710) the pool takes; -1: off */
     int shadow_record; /* land record to shadow (canary); -1: none */
     const char *log_path;
+    bool audit;                /* --wide-residents-audit on: the checks alone, no pool */
+    long full_first, full_last; /* --wide-residents-full A:B: the slot chooser sees no free slot; -1: none */
 } NwResidentsOptions;
 
 typedef struct {

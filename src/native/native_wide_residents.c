@@ -7,6 +7,9 @@
  *
  *   --wide-residents KIND           hex object kind the pool takes (02: walker)
  *   --wide-residents-shadow RECORD  canary: shadow the record's live slot
+ *   --wide-residents-audit on       the audit alone (no pool, writes nothing)
+ *   --wide-residents-full A:B       harness: the slot chooser sees no free
+ *                                   slot in frames A to B
  *   --wide-residents-log FILE       one line per event and per step:
  *       <frame> spawn rec= kind= wx= dx= iso=<slot> borrowed=0|1
  *       <frame> step rec= wx= y= dx= dir= st= act= af= coll=<cells patched>
@@ -17,6 +20,9 @@
  *       <frame> duplicate rec= slot=   (a second spawn removed)
  *       <frame> passed rec=            (the spawner passed it: the game's again)
  *       <frame> shadow rec= slot= mode=real|margin diff=<field:shadow/game,...>
+ *       <frame> violation what=two-slots|pool-and-slot|steal rec= ...
+ *       <frame> miss rec= kind= free= handed=   (the spawner passed a record
+ *               no slot holds: free slots and live handed slots after it)
  */
 #include "native/native_wide_residents.h"
 
@@ -84,18 +90,21 @@ typedef struct {
 } Shadow;
 
 static struct {
-    bool on;
+    bool on, full;
     int kind, shadow_record;
+    long full_first, full_last;
+    int last_right, last_land;
     FILE *log;
     Resident pool[POOL];
     Handed handed[POOL];
     Shadow shadow;
     long spawns, borrowed, steps, handoffs_edge, handoffs_spawner, defers, releases, duplicates, passes;
     long coll_patched, coll_steps, guest_sprites, undrawn, failed_calls;
+    long violations, misses, misses_full, full_frames;
     bool coll_detail;
     long coll_held;
     uint32_t fx[0x800], fx_builder[0x800];
-} s = { .kind = -1, .shadow_record = -1 };
+} s = { .kind = -1, .shadow_record = -1, .full_first = -1, .full_last = -1, .last_right = -1, .last_land = -1 };
 
 bool nw_residents_arg(NwResidentsOptions *o, int argc, char **argv, int *i)
 {
@@ -112,6 +121,18 @@ bool nw_residents_arg(NwResidentsOptions *o, int argc, char **argv, int *i)
     } else if (!strcmp(a, "--wide-residents-log")) {
         o->log_path = v;
         end = (char *)"";
+    } else if (!strcmp(a, "--wide-residents-audit")) {
+        o->audit = !strcmp(v, "on");
+        end = (char *)(o->audit ? "" : v);
+    } else if (!strcmp(a, "--wide-residents-full")) {
+        o->full_first = strtol(v, &end, 10);
+        if (*end != ':') {
+            return false;
+        }
+        o->full_last = strtol(end + 1, &end, 10);
+        if (o->full_first < 0 || o->full_last < o->full_first) {
+            return false;
+        }
     } else {
         return false;
     }
@@ -124,9 +145,11 @@ bool nw_residents_arg(NwResidentsOptions *o, int argc, char **argv, int *i)
 
 bool nw_residents_open(const NwResidentsOptions *o)
 {
-    s.on = o->kind >= 0 || o->shadow_record >= 0;
+    s.on = o->kind >= 0 || o->shadow_record >= 0 || o->audit;
     s.kind = o->kind;
     s.shadow_record = o->shadow_record;
+    s.full_first = o->full_first;
+    s.full_last = o->full_last;
     s.coll_detail = getenv("NW_RESIDENTS_COLL_DETAIL") != NULL;
     if (o->log_path && !(s.log = fopen(o->log_path, "w"))) {
         fprintf(stderr, "cannot write %s\n", o->log_path);
@@ -181,6 +204,9 @@ static int camera(const uint8_t *ram)
 
 static int free_slot(const uint8_t *ram)
 {
+    if (s.full) {
+        return 0;
+    }
     for (int slot = SLOTS - 1; slot > 0; slot--) {
         if (!(ram[DT_ROW_STATUS + slot] & LIVE)) {
             return slot;
@@ -392,8 +418,27 @@ static bool resident(int record)
     return false;
 }
 
-static void hand(long frame, Resident *r, int slot, const char *how, int dx)
+static int count_free(const uint8_t *ram)
 {
+    int n = 0;
+    for (int slot = 1; slot < SLOTS; slot++) {
+        n += !(ram[DT_ROW_STATUS + slot] & LIVE);
+    }
+    return n;
+}
+
+/* A handoff may take only a free slot or the slot the spawner gave the
+ * record. */
+static bool hand(long frame, Resident *r, int slot, const char *how, int dx)
+{
+    const uint8_t *ram = native_cpu_ram();
+    bool live = ram[DT_ROW_STATUS + slot] & LIVE;
+    if (slot < 1 || slot >= SLOTS || (live && ram[DT_ROW_RECORD + slot] != r->record)) {
+        s.violations++;
+        say(frame, "violation what=steal rec=%d slot=%d how=%s holder=%d", r->record, slot, how,
+            ram[DT_ROW_RECORD + slot]);
+        return false;
+    }
     r->b[F_FLAGS] |= ON_PAGE;
     r->b[F_X] = (uint8_t)dx;
     put_slot(slot, r->b);
@@ -403,8 +448,9 @@ static void hand(long frame, Resident *r, int slot, const char *how, int dx)
             break;
         }
     }
-    say(frame, "handoff rec=%d slot=%d how=%s dx=%d", r->record, slot, how, dx);
+    say(frame, "handoff rec=%d slot=%d how=%s dx=%d free=%d", r->record, slot, how, dx, count_free(ram));
     r->used = false;
+    return true;
 }
 
 static int guest_sprites(const uint8_t b[FIELDS], int cam)
@@ -466,16 +512,15 @@ static void step_pool(long frame, const NwResidentsEdge *e)
             s.duplicates++;
             say(frame, "duplicate rec=%d slot=%d why=\"the builder would cull it at dx=%d\"", r->record, taken, dx);
         } else if (taken) {
-            s.handoffs_spawner++;
-            hand(frame, r, taken, "spawner", dx);
+            s.handoffs_spawner += hand(frame, r, taken, "spawner", dx);
         } else if (dx >= 0 && dx < 256) {
             int to = free_slot(ram);
             if (to) {
-                s.handoffs_edge++;
-                hand(frame, r, to, "edge", dx);
+                s.handoffs_edge += hand(frame, r, to, "edge", dx);
             } else {
                 s.defers++;
-                say(frame, "defer rec=%d dx=%d why=\"no free slot\"", r->record, dx);
+                say(frame, "defer rec=%d dx=%d why=\"no free slot\" free=%d full=%d", r->record, dx,
+                    count_free(ram), s.full);
             }
         } else if (dx < -CULL || dx >= 256 + e->margin_right + CULL) {
             say(frame, "release rec=%d why=\"left the picture\" dx=%d", r->record, dx);
@@ -551,6 +596,57 @@ static void trigger(long frame, const NwResidentsEdge *e)
         say(frame, "spawn rec=%d kind=%02X wx=%d dx=%d iso=%d borrowed=%d", y, r->b[F_KIND], world_x(r->b),
             world_x(r->b) - cam, iso, borrowed);
     }
+}
+
+/* ---- the audit ---- */
+
+static int handed_live(const uint8_t *ram)
+{
+    int n = 0;
+    for (int i = 0; i < POOL; i++) {
+        const Handed *h = &s.handed[i];
+        n += h->used && (ram[DT_ROW_STATUS + h->slot] & LIVE) && ram[DT_ROW_RECORD + h->slot] == h->record;
+    }
+    return n;
+}
+
+static void audit_owners(long frame, const uint8_t *ram)
+{
+    for (int a = 1; a < SLOTS; a++) {
+        int rec = ram[DT_ROW_RECORD + a];
+        if (!(ram[DT_ROW_STATUS + a] & LIVE) || rec == RECORD_NONE) {
+            continue;
+        }
+        int other = slot_of(ram, rec, a);
+        if (other > a) {
+            s.violations++;
+            say(frame, "violation what=two-slots rec=%d slot=%d slot=%d", rec, a, other);
+        }
+        for (int i = 0; i < POOL; i++) {
+            if (s.pool[i].used && s.pool[i].record == rec) {
+                s.violations++;
+                say(frame, "violation what=pool-and-slot rec=%d slot=%d", rec, a);
+            }
+        }
+    }
+}
+
+static void audit_spawner(long frame, const uint8_t *ram)
+{
+    int right = ram[DT_ADDR_SPAWN_RIGHT], land = ram[DT_ADDR_LAND];
+    if (land == s.last_land && right > s.last_right && right - s.last_right <= 4) {
+        int free = count_free(ram);
+        for (int y = s.last_right; y < right; y++) {
+            if (consumed(ram, y) || slot_of(ram, y, 0) || resident(y)) {
+                continue;
+            }
+            s.misses++;
+            s.misses_full += free == 0;
+            say(frame, "miss rec=%d kind=%02X free=%d handed=%d", y, record_kind(ram, y), free, handed_live(ram));
+        }
+    }
+    s.last_right = right;
+    s.last_land = land;
 }
 
 /* ---- the shadow canary ---- */
@@ -635,10 +731,14 @@ void nw_residents_frame(long frame, const NwResidentsEdge *edge, uint8_t draw_ra
     if (!s.on) {
         return;
     }
+    s.full = frame >= s.full_first && frame <= s.full_last;
+    s.full_frames += s.full;
+    audit_spawner(frame, native_cpu_ram());
     step_shadow(frame);
     watch_handed(frame);
     step_pool(frame, edge);
     trigger(frame, edge);
+    audit_owners(frame, native_cpu_ram());
     draw_image(draw_ram);
 }
 
@@ -671,6 +771,8 @@ void nw_residents_close(void)
            "failed=%ld\n",
            s.spawns, s.borrowed, s.steps, s.handoffs_edge, s.handoffs_spawner, s.defers, s.releases, s.duplicates,
            s.passes, s.coll_steps, s.coll_patched, s.coll_held, s.guest_sprites, s.undrawn, s.failed_calls);
+    printf("wide residents: audit violations=%ld misses=%ld misses_full=%ld full_frames=%ld\n", s.violations,
+           s.misses, s.misses_full, s.full_frames);
     if (s.shadow_record >= 0) {
         printf("wide residents: shadow rec=%d frames=%ld real_equal=%ld margin_equal=%ld\n", s.shadow_record,
                s.shadow.frames, s.shadow.real_equal, s.shadow.margin_equal);
