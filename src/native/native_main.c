@@ -358,14 +358,18 @@ int main(int argc, char **argv)
         native_set_controller(1, held[1]);
         cyc_trace_enabled = trace_f && frame == trace_frame;
         cyc_trace_file = cyc_trace_enabled ? trace_f : NULL;
+        nw_residents_before_frame(frame);
         native_run_frame();
         if (!nw_dump_frame(&wide, frame)) {
             return 2;
         }
         if (nw_residents_on()) {
             static NwActorSprite shown[NW_ACTOR_SPRITES_MAX];
-            int exits = 0, n = nw_residents_frame(frame, &wide.edge, shown, NW_ACTOR_SPRITES_MAX, &exits);
-            nw_dump_set_residents(shown, n, exits);
+            int n = 0, exits = 0;
+            if (nw_residents_after_frame(shown, NW_ACTOR_SPRITES_MAX, &n, &exits)) {
+                nw_dump_set_residents(shown, n, exits);
+            }
+            nw_residents_set_edge(&wide.edge);
         }
         if (frame == request_frame) {
             for (int k = 0; k < 8; k++) {

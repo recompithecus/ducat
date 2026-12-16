@@ -988,6 +988,14 @@
 #define DT_SITE_WIDE_DECODE_ID "ducktales.widescreen.decode-block"
 #define DT_SITE_WIDE_EDIT      DT_CODE_TILE_EDIT
 #define DT_SITE_WIDE_EDIT_ID   "ducktales.widescreen.tile-edit"
+/* Widescreen actors site (native/native_wide_residents.c, docs/WIDESCREEN.md
+ * "Window actors"): the resident pool's step, which writes object slots,
+ * enabled only while the pool runs. The frame loop's resume point after the
+ * object spawner (the RTS of JSR $AEA0 at $DBE1, and the row change's JMP at
+ * $E8DF): once per step of play. Where the decompiled FrameLoop_AfterSpawn runs
+ * instead, its C makes the call (Decomp_RaiseAfterSpawn). */
+#define DT_SITE_WIDE_ACTORS    DT_FLOW_AFTER_SPAWN
+#define DT_SITE_WIDE_ACTORS_ID "ducktales.widescreen.actors"
 
 /* The RTI of the NMI handler ($C000), its only exit: replace mode spends
  * there the cycles a replaced routine still owed when the NMI came

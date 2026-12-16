@@ -872,3 +872,17 @@ id = "ducktales.widescreen.tile-edit"
 addr = 0xF574
 length = 8
 crc32 = 0xB3B7F5F4
+
+# Widescreen actors (src/native/native_wide_residents.c, docs/WIDESCREEN.md
+# "Window actors"): the resident pool's step, an enhancement that writes object
+# slots, enabled only while the pool runs. $DBE4 (LDA $F2 of FrameLoop_AfterSpawn)
+# is where the object spawner's RTS returns in the frame loop (the JSR $AEA0 at
+# $DBE1) and where the row change jumps back in ($E8DF): once per step of play,
+# after the objects moved, the sprites were built and the spawner ran. The
+# decompiled FrameLoop_AfterSpawn makes the same call first where its C runs
+# instead (Decomp_RaiseAfterSpawn).
+[[mod_function_hook]]
+id = "ducktales.widescreen.actors"
+addr = 0xDBE4
+length = 8
+crc32 = 0x99730F20

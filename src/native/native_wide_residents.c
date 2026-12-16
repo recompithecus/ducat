@@ -2,10 +2,11 @@
  * native_wide_residents.c - spike: a resident pool for the object kinds the
  * kind survey proved, at the Hor+ picture's edges
  * (native/native_wide_residents.h). The residents run the game's own
- * routines in isolated calls (native_wide_step.h); the pool
- * writes the machine only at a handoff and when it removes a second spawn of
- * a record it handed off; the picture gets its residents' sprites from their
- * own bytes, never through a slot. Owns no setting.
+ * routines in isolated calls (native_wide_step.h); the pool runs only at its
+ * site in the frame loop ($DBE4, config/game.toml), and writes the machine
+ * only there, at a handoff and when it removes a second spawn of a record it
+ * handed off; the picture gets its residents' sprites from their own bytes,
+ * never through a slot. Owns no setting.
  *
  *   --wide-residents KIND[,KIND...] hex object kinds the pool takes
  *                                   (docs/WIDESCREEN.md "Resident kinds")
@@ -36,11 +37,15 @@
  */
 #include "native/native_wide_residents.h"
 
+#include "decomp/decomp.h"
 #include "game/ducktales_symbols.h"
 #include "native/native_runtime.h"
 #include "native/native_wide_actors.h"
 #include "native/native_wide_step.h"
 #include "native/native_wide_survey.h"
+
+#include "mod_function_hooks.h"
+#include "mod_runtime.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -102,7 +107,8 @@ static struct {
     bool kinds[NW_RESIDENT_KINDS];
     int shadow_record;
     long full_first, full_last;
-    long frame;                                     /* the last frame nw_residents_frame ran */
+    long frame;                                     /* the last frame the step ran in */
+    NwResidentsEdge edge;                           /* the last picture's edges, for the next step */
     int at_land, at_row;                            /* where the pool's records belong */
     int last_right, last_left, last_land, last_row; /* the audit's spawner window */
     FILE *log;
@@ -113,6 +119,7 @@ static struct {
     long coll_patched, coll_steps, guest_sprites;
     long shown, shown_deferred, shown_handed, shown_empty, shown_exit;
     long violations, misses, misses_full, full_frames, demotes, kills, forgets;
+    long sites, sites_c, sites_twice, sites_skipped;
     bool coll_detail;
 } s = { .shadow_record = -1,
         .full_first = -1,
@@ -124,6 +131,16 @@ static struct {
         .last_left = -1,
         .last_land = -1,
         .last_row = -1 };
+
+/* The step at the site ($DBE4), its frame and the list it made. */
+static struct {
+    long frame;  /* the machine frame that runs (nw_residents_before_frame) */
+    long ran_in; /* the frame the step last ran in; -1: none since the pool was forgotten */
+    NwActorSprite list[NW_ACTOR_SPRITES_MAX];
+    int count, exits;
+} site = { -1, -1, { { 0 } }, 0, 0 };
+
+static void site_enable(bool on);
 
 /* The kinds the survey proved (docs/WIDESCREEN.md "Resident kinds"): the
  * walker, the hidden item, the ledge walker, the door and the talker. Every
@@ -214,6 +231,7 @@ bool nw_residents_open(const NwResidentsOptions *o)
     s.full_first = o->full_first;
     s.full_last = o->full_last;
     s.coll_detail = getenv("NW_RESIDENTS_COLL_DETAIL") != NULL;
+    site_enable(s.on);
     if (o->log_path && !(s.log = fopen(o->log_path, "w"))) {
         fprintf(stderr, "cannot write %s\n", o->log_path);
         return false;
@@ -232,6 +250,7 @@ void nw_residents_forget(void)
     memset(s.handed, 0, sizeof s.handed);
     s.at_land = s.at_row = -1;
     s.last_right = s.last_left = s.last_land = s.last_row = -1;
+    site.ran_in = -1;
 }
 
 void nw_residents_enable(bool on)
@@ -245,6 +264,8 @@ void nw_residents_enable(bool on)
         s.kinds[PROVEN[i]] = true;
     }
     nw_residents_forget();
+    s.edge = (NwResidentsEdge){ false, 0, 0, 0, 0 };
+    site_enable(on);
 }
 
 long nw_residents_last_frame(void)
@@ -808,12 +829,9 @@ static void leave_records(long frame, const uint8_t *ram)
     s.at_row = row;
 }
 
-int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap, int *exits)
+static int step_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *shown, int cap, int *exits)
 {
     *exits = 0;
-    if (!s.on) {
-        return 0;
-    }
     s.frame = frame;
     s.full = frame >= s.full_first && frame <= s.full_last;
     s.full_frames += s.full;
@@ -829,12 +847,84 @@ int nw_residents_frame(long frame, const NwResidentsEdge *edge, NwActorSprite *s
     return shown_sprites(frame, shown, cap, exits);
 }
 
+/* ---- the site ($DBE4, config/game.toml "ducktales.widescreen.actors") ---- */
+
+static void step_at_site(void)
+{
+    s.sites++;
+    s.sites_twice += site.ran_in == site.frame;
+    site.ran_in = site.frame;
+    site.count = step_frame(site.frame, &s.edge, site.list, NW_ACTOR_SPRITES_MAX, &site.exits);
+}
+
+static int on_site(uint16_t addr)
+{
+    (void)addr;
+    if (s.on && !native_isolated()) {
+        step_at_site();
+    }
+    return 0;
+}
+
+/* The decompiled FrameLoop_AfterSpawn, in place of the original at the site:
+ * ram is the C's image, taken at the routine's entry, so it is the machine's
+ * RAM; the step runs on the machine as at the site and the image takes its
+ * changes. An image that is not the machine's (an isolated call is open)
+ * skips the step. */
+static void c_after_spawn(uint8_t *ram)
+{
+    if (!s.on) {
+        return;
+    }
+    if (native_isolated() || memcmp(ram, native_cpu_ram(), 0x800)) {
+        s.sites_skipped++;
+        return;
+    }
+    s.sites_c++;
+    step_at_site();
+    memcpy(ram, native_cpu_ram(), 0x800);
+}
+
+NES_MOD_CONSTRUCTOR(dt_register_wide_actors_site)
+{
+    nes_mod_register_function_entry_plugin(DT_SITE_WIDE_ACTORS_ID, DT_SITE_WIDE_ACTORS, on_site);
+}
+
+static void site_enable(bool on)
+{
+    nes_mod_set_function_hook_enabled(DT_SITE_WIDE_ACTORS_ID, on);
+    Decomp_OnAfterSpawn(on ? c_after_spawn : NULL);
+}
+
+void nw_residents_set_edge(const NwResidentsEdge *edge)
+{
+    s.edge = *edge;
+}
+
+void nw_residents_before_frame(long frame)
+{
+    site.frame = frame;
+}
+
+bool nw_residents_after_frame(NwActorSprite *shown, int cap, int *count, int *exits)
+{
+    if (!s.on || site.ran_in < 0 || site.ran_in != site.frame) {
+        return false;
+    }
+    int n = site.count < cap ? site.count : cap;
+    memcpy(shown, site.list, (size_t)n * sizeof *shown);
+    *count = n;
+    *exits = site.exits < n ? site.exits : n;
+    return true;
+}
+
 /* ---- the save-state section ---- */
 
 #define SECTION_HEAD   12
 #define RESIDENT_BYTES (4 + FIELDS + 4)
 #define HANDED_BYTES   (6 + FIELDS + 4)
-#define STATE_BYTES    (4 * 7 + POOL * (RESIDENT_BYTES + HANDED_BYTES))
+#define EDGE_BYTES     (4 * 5)
+#define STATE_BYTES    (4 * 7 + EDGE_BYTES + POOL * (RESIDENT_BYTES + HANDED_BYTES))
 
 typedef struct {
     uint8_t *p;
@@ -874,6 +964,8 @@ static void put_state(Cursor *c)
     for (int k = 0; k < 7; k++) {
         put32(c, head[k]);
     }
+    put32(c, s.edge.wide), put32(c, s.edge.margin_right), put32(c, s.edge.bound_right);
+    put32(c, s.edge.margin_left), put32(c, s.edge.bound_left);
     for (int i = 0; i < POOL; i++) {
         const Resident *r = &s.pool[i];
         put8(c, r->used), put8(c, r->record), put8(c, r->deferred), put8(c, r->side);
@@ -896,6 +988,9 @@ static void get_state(Cursor *c)
     }
     s.frame = head[0], s.at_land = (int)head[1], s.at_row = (int)head[2];
     s.last_right = (int)head[3], s.last_left = (int)head[4], s.last_land = (int)head[5], s.last_row = (int)head[6];
+    s.edge.wide = get32(c) != 0;
+    s.edge.margin_right = (int)get32(c), s.edge.bound_right = (int)get32(c);
+    s.edge.margin_left = (int)get32(c), s.edge.bound_left = (int)get32(c);
     for (int i = 0; i < POOL; i++) {
         Resident *r = &s.pool[i];
         r->used = get8(c) != 0, r->record = get8(c), r->deferred = get8(c) != 0;
@@ -937,7 +1032,7 @@ bool nw_residents_section_fits(const uint8_t *in, size_t size)
         return false;
     }
     for (int i = 0; i < POOL; i++) {
-        const uint8_t *h = in + SECTION_HEAD + 4 * 7 + POOL * RESIDENT_BYTES + i * HANDED_BYTES;
+        const uint8_t *h = in + SECTION_HEAD + 4 * 7 + EDGE_BYTES + POOL * RESIDENT_BYTES + i * HANDED_BYTES;
         if (h[0] && (h[2] < 1 || h[2] >= SLOTS)) {
             return false;
         }
@@ -965,9 +1060,10 @@ void nw_residents_report(FILE *f, const char *prefix)
 {
     fprintf(f,
             "%sspawns=%ld handoffs=%ld+%ld defers=%ld releases=%ld demotes=%ld lost=%ld passes=%ld duplicates=%ld "
-            "forgets=%ld violations=%ld misses=%ld misses_full=%ld failed=%ld\n",
+            "forgets=%ld violations=%ld misses=%ld misses_full=%ld failed=%ld sites=%ld c=%ld twice=%ld skipped=%ld\n",
             prefix, s.spawns, s.handoffs_edge, s.handoffs_spawner, s.defers, s.releases, s.demotes, s.kills, s.passes,
-            s.duplicates, s.forgets, s.violations, s.misses, s.misses_full, nw_step_stats()->failed_calls);
+            s.duplicates, s.forgets, s.violations, s.misses, s.misses_full, nw_step_stats()->failed_calls, s.sites,
+            s.sites_c, s.sites_twice, s.sites_skipped);
 }
 
 static void top(const char *what, const uint32_t *counts)
@@ -1006,6 +1102,8 @@ void nw_residents_close(void)
            s.shown_deferred, s.shown_handed, s.shown_empty, s.shown_exit);
     printf("wide residents: audit violations=%ld misses=%ld misses_full=%ld full_frames=%ld demotes=%ld lost=%ld\n",
            s.violations, s.misses, s.misses_full, s.full_frames, s.demotes, s.kills);
+    printf("wide residents: site steps=%ld c=%ld twice=%ld skipped=%ld\n", s.sites, s.sites_c, s.sites_twice,
+           s.sites_skipped);
     if (s.shadow_record >= 0) {
         printf("wide residents: shadow rec=%d frames=%ld real_equal=%ld margin_equal=%ld\n", s.shadow_record,
                s.shadow.frames, s.shadow.real_equal, s.shadow.margin_equal);

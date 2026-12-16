@@ -44,7 +44,7 @@ typedef struct {
 
 typedef struct {
     const uint8_t *before;          /* the RAM after the frame before ($0000-$07FF); NULL: no actors */
-    const NwActorSprite *residents; /* the pool's list for this picture (nw_residents_frame) */
+    const NwActorSprite *residents; /* the pool's list for this picture (nw_residents_after_frame) */
     int resident_count, exit_count;
 } NwWindowActors;
 
