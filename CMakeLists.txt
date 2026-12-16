@@ -438,6 +438,8 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
         "${_nes_cyc}/cyc_png.c")
     ducktales_native_target(ducktales_native)
     if(NOT MSVC)

@@ -1,22 +1,26 @@
 /*
- * native_wide_residents.h - spike: a resident pool for one object kind at
- * the Hor+ picture's right edge (native/native_wide_residents.c,
- * docs/WIDESCREEN.md "Actors: resident pool experiment"). Offline only
- * (ducktales_native --wide-residents KIND); the window does not run it. Owns
- * no setting and no save-state section.
+ * native_wide_residents.h - spike: a resident pool for the object kinds the
+ * kind survey proved, at the Hor+ picture's edges
+ * (native/native_wide_residents.c, docs/WIDESCREEN.md "Actors: resident pool
+ * experiment" and "Resident kinds"). Offline only (ducktales_native
+ * --wide-residents KIND[,KIND...]); the window does not run it. Owns no
+ * setting and no save-state section.
  *
- *   trigger   a land record of the kind whose X enters the picture's right
- *             margin, ahead of the game's spawn window (camera + 255), is
- *             spawned by the game's own $AF2B in an isolated call and kept
- *             here, outside the 15 object slots
+ *   trigger   a land record of a taken kind whose X enters the picture's
+ *             margin on the side the camera moved, outside the game's spawn
+ *             window (right of camera + 255 from $4C on, or left of the
+ *             camera below $4D), is spawned by the game's own $AF2B in an
+ *             isolated call and kept here, outside the 15 object slots
  *   step      each frame, in an isolated call (native_isolate_begin), the
  *             resident is put in a slot of a copy of the machine, its kind's
  *             handler (bank 6) and the builder's slot routine $80BE (bank 5)
  *             run on it, and its 32 slot bytes are kept. The builder runs
  *             with the camera moved so the slot is on its page, so the
  *             animation runs; the copy's $0580 gets the level data's
- *             collision for the resident's pages. Nothing else of the copy
- *             is kept
+ *             collision for the resident's pages. Scrooge is put 160 pixels
+ *             from it on his side (the contact guard, nw_step_guard_x), so
+ *             a handler's contact test cannot pass by the 8-bit distance.
+ *             Nothing else of the copy is kept
  *   handoff   when its X is on the camera's page, or when the game's own
  *             spawner took the record, its bytes go into a real slot (the
  *             highest free one, or the one the spawner chose). From then on
@@ -24,15 +28,18 @@
  *             its page (the builder's cull), it goes back to the pool with
  *             its last bytes; if it is removed on its page (beaten, taken),
  *             a second spawn of its record is removed until the spawner
- *             passes the record (one identity)
+ *             passes the record (one identity). The spawner passes it when
+ *             its window's end on the record's side reaches it ($4C past
+ *             it on the right, $4D at or below it on the left)
  *   shadow    canary (--wide-residents-shadow RECORD): a copy of the record's
  *             live slot is stepped the same way next to the game and
  *             compared with it field by field, frame by frame
  *   audit     after every frame: no record held by two live slots or by the
  *             pool and a slot, no handoff into a slot that is not the
- *             record's or free, and each record the spawner passed with no
- *             slot holding it (a miss, with the free slots and the slots the
- *             pool handed off). --wide-residents-audit on runs it alone
+ *             record's or free, and each record the spawner passed at
+ *             either end with no slot holding it (a miss, with the free
+ *             slots and the slots the pool handed off).
+ *             --wide-residents-audit on runs it alone
  *   full      harness (--wide-residents-full A:B): in frames A to B the pool's
  *             slot chooser sees no free slot, so a resident on the page
  *             defers; the machine is not written
@@ -50,7 +57,8 @@
  *             columns alone (the margins draw the live slot already)
  *
  * The handoff writes object slots: it changes the run (RAM hash) from the
- * first handoff on. Without --wide-residents nothing here runs.
+ * first handoff on. Without --wide-residents nothing here runs; the audit
+ * and the survey (--wide-residents-survey) write nothing.
  */
 #pragma once
 #include "native/native_wide_actors.h"
@@ -62,10 +70,14 @@
 extern "C" {
 #endif
 
+#define NW_RESIDENT_KINDS 0x43 /* kinds with a handler ($802C/$806F) */
+
 typedef struct {
-    int kind;          /* object kind ($0710) the pool takes; -1: off */
+    bool kinds[NW_RESIDENT_KINDS]; /* object kinds ($0710) the pool takes */
+    bool any_kind;
     int shadow_record; /* land record to shadow (canary); -1: none */
     const char *log_path;
+    const char *survey_path;    /* --wide-residents-survey FILE: the kind survey (native_wide_survey.h) */
     bool audit;                 /* --wide-residents-audit on: the checks alone, no pool */
     long full_first, full_last; /* --wide-residents-full A:B: the slot chooser sees no free slot; -1: none */
 } NwResidentsOptions;
@@ -74,6 +86,8 @@ typedef struct {
     bool wide;        /* the composed frame was wide */
     int margin_right; /* picture columns right of the guest's 256 */
     int bound_right;  /* world column the picture ends at (exclusive) */
+    int margin_left;  /* picture columns left of the guest's */
+    int bound_left;   /* world column the picture starts at */
 } NwResidentsEdge;
 
 /* argv[*i] is a --wide-residents* option: take it and its value. */

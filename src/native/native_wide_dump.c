@@ -221,8 +221,8 @@ bool nw_dump_frame(NwDump *d, long frame)
             log_line(d, k, frame, &r);
         }
         if (k == 0) {
-            d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH,
-                                         r.bound_right };
+            d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH, r.bound_right,
+                                         r.span.guest_x, r.bound_left };
         }
         if (d->out_dir && listed(d, frame)) {
             ok = write_window(d, k, frame, "wide", picture, NULL) && ok;
