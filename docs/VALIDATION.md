@@ -829,6 +829,19 @@ the candidate equals ebc84de on every field and frame of 13 of 13 routes, with `
 too, and `--decomp check` passes 13 of 13 (`FrameLoop_AfterSpawn` compared on 55,931 calls). Pool
 cost about 22 us per step (max 73 us), the post-frame picture build about 1.5-1.8 ms per frame.
 
+## Widescreen actors at the picture's edge (2026-12-16)
+
+On unzen and aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: actors at the picture's
+edge". With the option off the RAM hash equals fb59284's on every frame of the five full routes and
+four scripted left routes at 2688x1216 and 1920x1080, and with `--decomp replace --lag none` on the
+five full routes; in the window Widescreen off and Widescreen on without actors equal fb59284 in
+pixels and RAM hash (one 1920x1080 Widescreen-off artefact did not reproduce in a rerun). With the
+option on, pops inside the picture fell from 9-62 per run to 0 or 1, no record had two owners, and
+two runs were identical. Unit test `wide_objects_test`: ok. No route check ran: the decompiled
+routines it changes take the original's path while the window is not active, which a
+`tests/decomp_test.py` and `tests/quick_verify.py --runtime cycle` run on Windows has to confirm.
+
+
 ## HUD band coverage (2026-12-16)
 
 On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD band coverage". An offline measure
@@ -877,15 +890,3 @@ sprites (3 kinds), none of them in the shown OAM.
 - Window presentation as a person sees it on the 144 Hz monitor, gamepads, audio quality by ear,
   fullscreen, and the sprite presentation by eye in play: needs a person at the machine. The
   application-side pacing, DPI and picture measurements are in [PRESENTATION.md](PRESENTATION.md).
-
-## Widescreen actors at the picture's edge (2026-12-16)
-
-On unzen and aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: actors at the picture's
-edge". With the option off the RAM hash equals fb59284's on every frame of the five full routes and
-four scripted left routes at 2688x1216 and 1920x1080, and with `--decomp replace --lag none` on the
-five full routes; in the window Widescreen off and Widescreen on without actors equal fb59284 in
-pixels and RAM hash (one 1920x1080 Widescreen-off artefact did not reproduce in a rerun). With the
-option on, pops inside the picture fell from 9-62 per run to 0 or 1, no record had two owners, and
-two runs were identical. Unit test `wide_objects_test`: ok. No route check ran: the decompiled
-routines it changes take the original's path while the window is not active, which a
-`tests/decomp_test.py` and `tests/quick_verify.py --runtime cycle` run on Windows has to confirm.
