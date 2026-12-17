@@ -1834,6 +1834,35 @@ Not verified: the Himalayas' kind-6 records (not reached), a dangler whose metas
 a dangler parked by Widescreen actors (the band list covers it, no run had one), Windows and the
 phone's build, live resize.
 
+## Results: round merge (2026-12-17, aka and fuji, ROMLESS builds on Linux)
+
+`local/widescreen` at 7d036cd (1615cef and the plates over band sprites) with three merges, in this
+order: `local/wide-continuity` (b546e3f), `local/spider-string` (c5dd432), `local/easy-pogo-time`
+(51e7afc). Each branch is checked against its own head, built on aka from the same tree. aka had no
+`korri-game-*` unit; other users' builds held CPU pressure some avg10 at 50-75, so every run went in
+low-weight units (results are frame-indexed). GCC Release; the window player in Xvfb (software
+rendering) with the frame harness's test hooks. Not Windows evidence. Proof:
+`proof/2026-12-17-round-merge/` in the main checkout (ignored).
+
+Where the branches meet: with Infinite time on, the window's `NwFrame` carries both continuity's
+`classic` and the lives box's `hud_time_off`; the dangler's thread is a band sprite, so it passes
+behind the plates ("In front, behind"); the lives box's right-edge placement in `nw_plates_draw`
+does not reach the pause plates, which `nw_plates_pause_draw` places.
+`config/game.toml`: 120 `[[mod_function_hook]]` entries at 116 addresses (1615cef: 116 at 112).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player (`ducktales`, `ducktales_player`) and 11 unit tests: exit 0. `mods_catalogue_test` does not link on Linux (no `-lm` for `pow`, `floor`), at 1615cef too |
+| Unit tests | `ducktales_state_test`, `app_rom_test` and the nine wide tests (with `wide_pause_test`): ok |
+| clang-format 23.1.5 | the 45 C files that differ from 1615cef: no change |
+| RAM hash, 2688x1216, 7 routes (five full routes, `amazon_vine`, `amazon_pause`) | no option = 1615cef; Widescreen on, Compact, actors off = b546e3f = 1615cef; actors on (`--lag faithful`) + Compact = b546e3f, objects log too (from the land's entry it differs from 1615cef, the continuity hookup: frames 355, 375, 415, 533); Easy pogo on, Infinite time on, Infinite time on + Compact = 51e7afc. 49 of 49 |
+| The lives box | `--infinite-time on`, Compact and Hidden, 1920x1080 and 2688x1216, frames 400 and 1215 of `full_amazon`: pictures = 51e7afc's, 16 of 16 |
+| Window, Widescreen off | = 1615cef in picture and RAM on every frame of the ghost, pause and spider cases |
+| Window, the ghost (Transylvania 2500, 1920x1080, actors on, Compact) | the ghost passes behind the TIME plate as with 7d036cd (frames 356-390 = 7d036cd); merge = b546e3f except those frames; = 7d036cd except frames 322-351, where continuity shows no plate while the faded HUD is redrawn. Original with and without actors = 7d036cd. RAM and objects log equal |
+| Window, pause (`amazon_pause` 1880, 2688x1216) | Original, Compact, Compact with actors: = b546e3f in pixels, RAM and objects log on every frame |
+| Window, the spider (2688x1216) | Original with actors = c5dd432; Compact with and without actors: the thread to line 0 as c5dd432, but every differing pixel (86 and 119 frames) lies inside the clock plate: the thread passes behind it. RAM and objects log equal |
+| aarch64 (fuji) | five full routes x no option, actors, actors + Compact: RAM hash, objects log and RAM dump = x86, 15 of 15; `ldd`: only the three store paths |
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the

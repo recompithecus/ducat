@@ -964,6 +964,15 @@ On aka, ROMLESS GCC Release `ducktales_native` (Linux); evidence in
 Not run: the Windows build and its tests (`enhancements_test.py`, `window_smoke.py`,
 `quick_verify.py --runtime cycle`, `decomp_test.py`), the cycle host, and the window player.
 
+## Round merge (2026-12-17)
+
+On aka and fuji, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: round merge". The merge of
+`local/wide-continuity`, `local/spider-string` and `local/easy-pogo-time` into `local/widescreen` keeps
+each branch's RAM on seven routes at 2688x1216 (no option and Compact as 1615cef, actors as
+continuity's head, Easy pogo and Infinite time as their branch's head), the lives box's pictures, and
+in the window Widescreen off as 1615cef, the ghost and the pause as their branches; the spider's thread
+now passes behind the clock plate. On aarch64 the five full routes equal x86.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
