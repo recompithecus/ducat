@@ -21,20 +21,20 @@ def cmd_ingest(p, args):
     project_out = p.out('ingest.json')
     project_out.write_text(json.dumps(rows, indent=1) + '\n')
     for r in rows:
-        base = p.base(r['frame'])
+        base = p.base(r['frame'], raw=True)
         p.out('base-text', f'{base.fid}.txt').write_text(labels.text_view(base) + '\n')
     print(json.dumps(rows))
 
 
 def cmd_label_seed(p, args):
     recipe = load_recipe(p)
-    base = p.base(args.frame)
+    base = p.base(args.frame, raw=True)
     path = p.frame_file(args.frame)
     if path.exists() and not args.force:
         raise ArtError(f'{path} exists; --force replaces its labels (and drops its patches)')
     like = None
     if args.like:
-        like = (p.base(args.like), labels.load_frame(p, args.like))
+        like = (p.base(args.like, raw=True), labels.load_frame(p, args.like))
     rows, stats = labels.seed(base, recipe.seed_rules, like)
     labels.write_frame(path, rows)
     say(f'wrote {path}')
@@ -42,7 +42,7 @@ def cmd_label_seed(p, args):
 
 
 def cmd_show(p, args):
-    base = p.base(args.frame)
+    base = p.base(args.frame, raw=True)
     frame = labels.load_frame(p, args.frame) if p.frame_file(args.frame).exists() else None
     print(labels.text_view(base, frame))
 
@@ -94,24 +94,49 @@ def cmd_look(p, args):
     print(json.dumps(out))
 
 
-def _first_try(p, base):
-    folder = p.cfg.get('paths', {}).get('first_try')
-    if not folder:
-        return None
-    f = p.path('first_try') / f'{base.out_name}.png'
-    return run.load_png(f) if f.exists() else None
+def _column(p, folder, fid):
+    """The 2x picture of a frame in another folder (an earlier attempt), whatever its anchor numbers are."""
+    found = sorted((p.root / folder).resolve().glob(f'{fid}_*.png'))
+    return run.load_png(found[0]) if found else None
 
 
 def cmd_sheet(p, args):
     _recipe, done = run.render_all(p)
+    columns = p.cfg.get('sheet', {}).get('columns', [])
     rows = []
     for name in p.frames:
-        base = p.base(name)
-        new = done[base.fid][2].rgba if base.fid in done else None
-        rows.append((base.name, base.rgba, _first_try(p, base), new))
+        base = p.base(name, raw=True)
+        cells = [(c['name'], _column(p, c['path'], base.fid)) for c in columns]
+        cells.append(
+            (p.cfg.get('sheet', {}).get('this', 'harness'), done[base.fid][2].rgba if base.fid in done else None)
+        )
+        rows.append((base.name, base.rgba, cells))
     path = p.root / 'sheet.png'
     look.compare_sheet(rows, k=args.scale).save(path)
     print(path)
+
+
+def cmd_parts(p, args):
+    """parts.png: every library part painted alone at 8x beside the reference crops; head.png: the head."""
+    import numpy as np
+
+    from . import paint, rig
+
+    recipe = load_recipe(p)
+    painted = []
+    for name, spec in recipe.parts.items():
+        for variant in [''] + list(spec.get('variants', {})):
+            codes = np.pad(rig.part_grid(recipe, name, variant, f'part {name}'), 1)
+            rgb, _role, _tone, _forms = paint.paint_labels(codes, recipe, outline=True)
+            rgba = np.dstack([rgb, np.where(codes > 0, 255, 0).astype(np.uint8)])
+            painted.append((f'{name} {variant}'.strip() + f' {codes.shape[1] - 2}x{codes.shape[0] - 2}', rgba))
+    out = {'parts': str(p.root / 'parts.png')}
+    look.parts_sheet(painted, _refs(p), k=args.scale).save(p.root / 'parts.png')
+    heads = [x for x in painted if x[0].startswith('head')]
+    if heads:
+        look.parts_sheet(heads, _refs(p), k=args.scale).save(p.root / 'head.png')
+        out['head'] = str(p.root / 'head.png')
+    print(json.dumps(out))
 
 
 def cmd_gif(p, args):
@@ -224,6 +249,9 @@ def build_parser():
     s.add_argument('anims', nargs='*')
     s.add_argument('--scale', type=int, default=4)
     s.set_defaults(fn=cmd_gif)
+    s = sub.add_parser('parts', help='parts.png and head.png: the library parts at 8x beside the reference crops')
+    s.add_argument('--scale', type=int, default=8)
+    s.set_defaults(fn=cmd_parts)
     sub.add_parser('pack', help='check, then copy only passing frames into pack/').set_defaults(fn=cmd_pack)
     return ap
 

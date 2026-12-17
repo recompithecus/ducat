@@ -1,25 +1,34 @@
 ---
 name: art-harness
-description: Draw 2x pixel-art sprite frames for the DuckTales recomp from the dumped NES frames with the label-and-recipe harness (tools/art/art). Use when making, fixing or extending 2x sprite frames, their recipe or their pack, or when a frame fails a guardrail check.
+description: Draw 2x pixel-art sprite frames for the DuckTales recomp as new art built from library parts (tools/art/art). Use when making, fixing or extending 2x sprite frames, their parts, their recipe or their pack, or when a frame fails a guardrail check.
 ---
 
-# Art harness: the NES frame is the rig
+# Art harness: parts drawn once, posed per frame
 
-You type small structural text. Code makes the pixels. A frame enters the pack only when every check passes.
+2x art is NEW art at 2x detail, with proportions from the style references. It is not the NES shape traced at
+double size. You type small structural text; code makes the pixels; a frame enters the pack only when every
+check passes.
 
-- **Labels**: one letter per 1x pixel of the dumped frame, naming the body part (about 24x32 letters).
-- **Recipe**: one file for all frames: palette, a material per part (colour ramp, shading steps, outline),
-  the light direction, cast shadows, landmarks and small detail stamps. Change it and every frame changes.
-- **Renderer**: labels scaled 2x with Scale2x on the label map, then painted from the recipe. Same inputs
-  give the same bytes.
-- **Patches**: a few hand-typed 2x pixels per frame, each with a reason, counted against a budget.
+- **Parts**: each body part is drawn ONCE as a small label grid at 2x (one letter per art pixel, the letter
+  names the material): head with hat, torso, upper arm, lower arm, hand, leg, foot, tail, cane. A grid stays
+  under about 30x40 letters, the size where typed grids work.
+- **Recipe**: one file for all frames: palette, a material per letter (colour ramp, shading steps, outline,
+  line), the light direction, the parts, the rig rules. Change it and every frame changes.
+- **Pose**: per frame, a list of placements, back to front: part, where its pivot goes, mirror, a turn in
+  90-degree steps, a declared variant. A part is never rotated softly.
+- **The NES frame gives only**: the canvas and anchor, the ground line, which pose it is, and landmarks
+  (feet contact, hand, cane tip, beak tip). The art may leave the NES outline and may go past the dumped
+  canvas; the canvas and the anchor numbers in the file name then grow together (`[canvas] pad`).
+- **Painter**: every part is shaded alone, the same way wherever it is placed; then lines between parts and
+  one outline are added. Same inputs give the same bytes.
 
 File formats, every check and every limit: [REFERENCE.md](REFERENCE.md). Read it before the first edit.
 
 ## Rules
 
-- No image-generation model, in any step. Style references are for style and pose; copy no pixel from them.
-- Labels, recipe, renders and the pack are derived from ROM art. They live in the project folder outside
+- No image-generation model, in any step. Style references are for style, proportions and pose; copy no
+  pixel from them.
+- Parts, recipe, poses, renders and the pack are art for a ROM game and live in the project folder outside
   Git. Only tool code and synthetic tests are in Git.
 - The scripts are light and may run on the workstation. Unit tests run on a build host: `tests/run.sh`.
 - Run every command under `timeout`.
@@ -29,42 +38,43 @@ File formats, every check and every limit: [REFERENCE.md](REFERENCE.md). Read it
 `A=tools/art/art; P=<project folder>`
 
 1. **Ingest** once: `$A --project $P ingest`. Done when `base/` holds every frame of `project.toml`.
-2. **Seed labels**: `$A --project $P label-seed <frame>`; for a frame whose head or body equals a corrected
-   frame, add `--like <that frame>`. Done when `frames/<id>.toml` exists.
-3. **Correct labels as text**: `$A --project $P show <frame>` prints the base colours beside the labels
-   with row and column numbers. Fix rows with `$A --project $P set-row <frame> <row> '<letters>'`.
-   - Give every black NES pixel to the part it outlines. The renderer draws its own 1-pixel outline and
-     its own lines between parts.
-   - Label the limb in front and the limb behind with different letters (`L` and `l`). The far limb gets a
-     darker ramp, and a line appears between them.
-   - Keep NES highlight pixels as their own letter (hat sheen, eye glint): they carry the artist's light.
-   - The same part gets the same letter in every frame.
-   Done when `render` runs without a label error.
-4. **Render and check**: `$A --project $P check` (it writes `out/check/report.json`; exit 3 on a failure).
-   Each failed check prints its reason code, its number, its limit and the pixel places. Fix the cause in
-   this order: labels, recipe, stamp, and only then a patch.
-5. **Look**, every round, with the read tool: `$A --project $P look <frame>` writes `out/look/<id>.png`
-   (NES, render with grid and rulers, parts, diff against the base, tones, style references) and
-   `out/look/<id>-big.png` (render at 10x with art-pixel rulers). After a recipe change also run `sheet`
-   (all frames, NES and earlier attempt at equal scale), `gif` (animation at the game's hold lengths) and
-   `mock` (the frame in the dumped room).
-6. **Critique in writing**, one line per item, against the fixed list below. Write what is wrong and which
-   file fixes it. An item with nothing wrong gets "ok" only after you looked at it in the 10x view.
-7. **Change one category**, then go to step 4. One round changes labels, or the recipe, or stamps, not all.
-8. **Pack**: `$A --project $P pack`. It runs every check again and refuses each failed frame.
+2. **Landmarks**: `$A --project $P show <frame>` prints the NES frame as letters with row and column
+   numbers. Type the frame's `[landmarks]` in 1x pixels: beak tip, each foot's contact point, the hand, the
+   cane tip. The frame file also keeps the NES label grid (`label-seed` writes a first guess); it must
+   cover the NES pixels, and it is not drawn in a rig frame.
+3. **Parts**: draw or change a part's grid in `recipe.toml [parts.<name>]`. Look at it:
+   `$A --project $P parts` writes `parts.png` (every part and variant alone at 8x, beside the reference
+   crops) and `head.png`. Done when each part reads on its own at 8x.
+4. **Pose**: write the frame's `[[place]]` list, back to front. Put pivots on landmarks (`on = "beak"`) or
+   on canvas points (`at = [x, y]`, art pixels of the grown canvas).
+5. **Check**: `$A --project $P check` (report in `out/check/report.json`; exit 3 on a failure). Each failed
+   check prints its reason code, number, limit and places. Fix the cause in this order: pose, part, recipe,
+   and only then a patch.
+6. **Look**, every round, with the read tool: `$A --project $P look <frame>` writes `out/look/<id>.png`
+   (NES, render with grid and rulers, parts, diff, tones, references) and `out/look/<id>-big.png` (10x with
+   art-pixel rulers: read pivot coordinates from it). After a part or recipe change also run `sheet` (all
+   frames beside the NES frame and earlier attempts at equal scale), `gif` (animation at the game's hold
+   lengths) and `mock` (the frame in the dumped room).
+7. **Critique in writing**, one line per item of the list below: what is wrong and which file fixes it.
+   Compare the head and the whole figure with the reference crops and with the earlier attempts on the
+   sheet. An item gets "ok" only after you looked at it in the 10x view.
+8. **Change one category** (one part, or poses, or the recipe), then go to step 5.
+9. **Pack**: `$A --project $P pack`. It renders, runs every check again and refuses each failed frame.
 
 ### Critique list
 
 | Item | Look for |
 |---|---|
-| Silhouette read | At 2x size, is the pose clear? Does the diff show only 1-pixel corner changes? |
-| Face | Eyes, pupils, glints, spectacles, beak line: all present, same in every frame |
-| Hands | Each hand a separate light shape with an edge; not merged with sleeve or belly |
-| Legs | Near and far leg separate, feet on the ground line, spats read |
-| Volume | Head, torso the same size in neighbouring frames (GIF and `VOLUME_DRIFT`) |
-| Light | Light side upper left on every part; no part lit from another side |
-| Material | Coat, feathers, beak, hat each read as their own colour family |
-| Cluster quality | No specks, no 1-pixel bands, no zigzag edges in the 10x view |
+| Read at size | At 2x on the sheet, is it Scrooge at a glance, and is the pose the NES pose? |
+| Face | Eyes large with pupils and glints, spectacles readable, beak full; friendly, not tired or angry |
+| Hat | A real top hat: tall, flat top, band, brim |
+| Hands | Each hand a light shape with knuckle lines; it holds what it should |
+| Legs and feet | Legs join torso and feet; feet on the ground line where the game puts them |
+| Proportions | Head, torso and legs as in the references; the same in every frame |
+| Light | Light side upper left on every part |
+| Material | Coat, feathers, beak, hat, spats each their own colour family; touching parts read apart |
+| Cluster quality | No specks, no 1-pixel bands, no zigzag edges, no ink blobs where parts meet |
+| Motion | In the GIF: nothing pops that the NES frames do not also change |
 
 ### Stop rule
 
@@ -74,19 +84,21 @@ open, with the tool or guardrail that is missing, and move on.
 
 ### A human decides
 
-- The style: palette, how far a frame may leave the NES silhouette (`iou_min`, `outside_tolerance`).
+- The style: palette, proportions, how far a frame may go past the dumped canvas (`past_canvas_max`).
 - Any raised limit in `project.toml [limits]`. Say which limit, the old and new number, and why.
 - Whether a frame that passes every check is good enough to ship. The checks measure defects, not charm.
 
 ## What bites
 
-- **Scale2x rounds every outer corner** by one art pixel and makes 2,4,2,4 runs on slopes of 1 in 3. The
-  `JAGGIES` check lists the places; one label-patch pixel per place fixes them.
-- **Order decides lines.** `order` in the recipe lists the letters front to back. A line is drawn on the
-  part behind. A part that should cast no line takes `edge = false` (pupil, glint, lens).
-- **One form, several pieces.** Parts with the same `form` share one light field. Two feet with one letter
-  are still shaded apart, piece by piece.
-- **Stamps are clipped** to opaque pixels and never replace the outline. A stamp that loses more than 10 %
-  of its pixels fails `STAMP_MISSING`: move its landmark or offset.
-- **The NES frames change size themselves** (walk B is 22 % smaller than walk A). `VOLUME_DRIFT` compares
-  with the NES ratio for the whole figure, so only drift that the harness adds fails.
+- **Order is depth.** Placements are back to front; inside a part, `order` in the recipe lists the letters
+  front to back. A line is drawn on whatever is behind.
+- **A flipped or turned part is shaded after the flip**, so the light stays upper left. Its pixels equal
+  the same part with the same flip and turn in any other frame, not the unflipped part.
+- **Joints are named pairs** (`[rig] joints`). A part that floats also fails "one piece". A part the pose
+  really hides takes a line under `[absent]` with the reason.
+- **Lines between parts are ink** (`[rig] line`). Where a part edge runs beside the outline they make a
+  2x2 ink blob; the report counts them under `OUTLINE_THICK` as `ink_blocks_with_lines`. Move the part by a
+  pixel.
+- **A detail pixel** (glint, button) needs `detail = true` on its material, or the speck pass removes it.
+- **Traced mode** still exists: a frame with no `[[place]]` is painted from its NES label grid scaled 2x.
+  It follows the NES outline and is kept for comparison only.

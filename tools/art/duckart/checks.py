@@ -6,14 +6,19 @@ as an earlier attempt); render checks also need the label map, roles and tones o
 
 import numpy as np
 
-from . import paint
+from . import paint, rig
 from .paint import N4, edge_mask, shift, thin_mask
 
 N8 = N4 + ((-1, -1), (-1, 1), (1, -1), (1, 1))
 
 
-def result(code, ok, value, limit, what):
-    return {'id': code, 'pass': bool(ok), 'value': value, 'limit': limit, 'what': what}
+def result(code, ok, value, limit, what, info=False):
+    """One check. An information-only check never fails a frame; `within_limit` says what it measured."""
+    out = {'id': code, 'pass': bool(ok) or info, 'value': value, 'limit': limit, 'what': what}
+    if info:
+        out['info'] = True
+        out['within_limit'] = bool(ok)
+    return out
 
 
 def dilate(mask, n):
@@ -98,30 +103,35 @@ def silhouette_numbers(rgba, base, tolerance):
 
 
 def check_silhouette(rgba, base, limits):
+    """Information only: new 2x art is not tied to the NES outline. The numbers stay in the report."""
     n = silhouette_numbers(rgba, base, limits['outside_tolerance'])
     if n is None:
         return []
+    tol = limits['outside_tolerance']
     return [
         result(
             'SILHOUETTE_IOU_LOW',
             n['iou'] >= limits['iou_min'],
             n['iou'],
             limits['iou_min'],
-            'overlap (IoU) of the opaque mask with the EPX 2x base',
+            'information: overlap (IoU) of the opaque mask with the Scale2x base',
+            info=True,
         ),
         result(
             'SILHOUETTE_OUTSIDE',
             n['outside'] <= limits['outside_px_max'],
             n['outside'],
             limits['outside_px_max'],
-            f'opaque pixels more than {limits["outside_tolerance"]} art px outside the nearest-2x base (frame too wide)',
+            f'information: opaque pixels more than {tol} art px outside the nearest-2x base',
+            info=True,
         ),
         result(
             'SILHOUETTE_HOLES',
             n['holes'] == 0,
             n['holes'],
             0,
-            f'transparent pixels more than {limits["outside_tolerance"] + 1} art px inside the nearest-2x base',
+            f'information: transparent pixels more than {tol + 1} art px inside the nearest-2x base',
+            info=True,
         ),
     ]
 
@@ -232,6 +242,11 @@ def check_outline(r, recipe, limits):
     gaps = edge & ~is_outline & ~thin
     block = is_outline & shift(is_outline, 0, -1) & shift(is_outline, -1, 0) & shift(is_outline, -1, -1)
     near_edge = edge | shift(edge, 0, -1) | shift(edge, -1, 0) | shift(edge, -1, -1)
+    blobs = int((block & near_edge).sum())
+    if r.rig is not None:
+        # a rig draws ink lines between parts; only the silhouette outline itself must stay 1 pixel
+        own = r.role == paint.ROLE_OUTLINE
+        block = own & shift(own, 0, -1) & shift(own, -1, 0) & shift(own, -1, -1)
     thick = block & near_edge
     where = [[int(x), int(y)] for y, x in zip(*np.nonzero(gaps))][:12]
     blocks = [[int(x), int(y)] for y, x in zip(*np.nonzero(thick))][:12]
@@ -246,7 +261,7 @@ def check_outline(r, recipe, limits):
         result(
             'OUTLINE_THICK',
             int(thick.sum()) <= limits['outline_thick_max'],
-            {'count': int(thick.sum()), 'at': blocks},
+            {'count': int(thick.sum()), 'at': blocks, 'ink_blocks_with_lines': blobs},
             limits['outline_thick_max'],
             '2x2 blocks of outline colour on the silhouette edge (the outline is 1 art pixel)',
         ),
@@ -307,26 +322,20 @@ def components(mask):
 
 
 def pillow_numbers(r, recipe, min_px):
-    """Per shaded form piece: mean tone of the half facing the light minus the other half, in ramp steps."""
+    """Per shaded piece: mean tone of the half facing the light minus the other half, in ramp steps."""
     out = {}
     lx, ly = recipe.light[0], recipe.light[1]
-    for form, mask in r.forms.items():
-        members = [m for m in recipe.materials.values() if m.form == form and m.shade == 'chord']
-        if not members:
-            continue
-        letters = [ord(c) for m in members for c in m.labels]
-        shaded = np.isin(r.labels, letters)
+    for name, shaded in r.forms.items():
         for i, piece in enumerate(components(shaded)):
             fill = piece & (r.tone >= 0)
             if int(fill.sum()) < min_px:
                 continue
             ys, xs = np.nonzero(piece)
-            side = (np.arange(mask.shape[1])[None, :] - xs.mean()) * lx + (
-                np.arange(mask.shape[0])[:, None] - ys.mean()
-            ) * ly
+            cols, rows = np.arange(piece.shape[1])[None, :], np.arange(piece.shape[0])[:, None]
+            side = (cols - xs.mean()) * lx + (rows - ys.mean()) * ly
             lit, dark = fill & (side > 0), fill & (side <= 0)
             if lit.any() and dark.any():
-                out[f'{form}#{i}'] = round(float(r.tone[lit].mean() - r.tone[dark].mean()), 3)
+                out[f'{name}#{i}'] = round(float(r.tone[lit].mean() - r.tone[dark].mean()), 3)
     return out
 
 
@@ -399,11 +408,12 @@ def check_patches(r, limits):
 
 
 def render_checks(r, frame, recipe, limits):
-    exempt = (r.role == paint.ROLE_STAMP) | (r.role == paint.ROLE_PATCH)
+    exempt = (r.role == paint.ROLE_STAMP) | (r.role == paint.ROLE_PATCH) | np.isin(r.labels, recipe.detail_letters())
     out = [check_orphans(r.rgba, limits['orphans_max'], exempt)]
     out += check_outline(r, recipe, limits)
     out += check_shading(r, recipe, limits)
-    out += check_parts(r, frame, recipe, limits)
+    if r.rig is None:  # a rig frame has its own required placements; letters and stamps belong to traced frames
+        out += check_parts(r, frame, recipe, limits)
     out.append(check_patches(r, limits))
     return out
 
@@ -472,3 +482,233 @@ def check_volume(a, b, recipe, limits, pair):
         limit,
         'between neighbouring animation frames: area change of each [volume] group, and the area ratio of the whole figure against the same ratio of the 1x frames',
     )
+
+
+def luma(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def hue_sat(c):
+    r, g, b = (v / 255.0 for v in c)
+    hi, lo = max(r, g, b), min(r, g, b)
+    if hi == lo:
+        return 0.0, 0.0
+    d = hi - lo
+    if hi == r:
+        h = ((g - b) / d) % 6
+    elif hi == g:
+        h = (b - r) / d + 2
+    else:
+        h = (r - g) / d + 4
+    return h * 60.0, d / hi
+
+
+def separated(a, b, limits):
+    """Two colours read as two things: enough luma difference, or enough hue difference when both are saturated."""
+    if abs(luma(a) - luma(b)) >= limits['contrast_luma_min']:
+        return True
+    (ha, sa), (hb, sb) = hue_sat(a), hue_sat(b)
+    turn = abs(ha - hb)
+    return sa >= 0.25 and sb >= 0.25 and min(turn, 360 - turn) >= limits['contrast_hue_min']
+
+
+def border_contrast(r, a, b, limits):
+    """(border length, share of it that is separated) between two masks, over 4-connected pixel pairs.
+
+    A pair of two line or outline pixels counts as separated: the line is the separation.
+    """
+    total = ok = 0
+    inked = (r.role == paint.ROLE_LINE) | (r.role == paint.ROLE_OUTLINE)
+    for dy, dx in N4:
+        pairs = a & shift(b, dy, dx)  # the neighbour of a cell at (-dy, -dx) is in b
+        for y, x in zip(*np.nonzero(pairs)):
+            total += 1
+            if inked[y, x] and inked[y - dy, x - dx]:
+                ok += 1
+            else:
+                one = tuple(int(v) for v in r.rgba[y, x, :3])
+                ok += separated(one, tuple(int(v) for v in r.rgba[y - dy, x - dx, :3]), limits)
+    return total, (ok / total if total else 1.0)
+
+
+def check_contrast(r, recipe, limits):
+    """Touching parts must read apart: placed parts against each other, and named features against what is around them."""
+    low = {}
+    seen = {}
+    opaque = r.rgba[:, :, 3] > 0
+    pairs = []
+    if r.rig is not None:
+        insts = r.rig.instances
+        for i, a in enumerate(insts):
+            for b in insts[i + 1 :]:
+                pairs.append((f'{a.name}|{b.name}', a.visible, b.visible))
+    for name, letters in recipe.rig.get('features', {}).items():
+        mask = opaque & np.isin(r.labels, [ord(c) for c in letters])
+        pairs.append((f'feature {name}', mask, opaque & ~mask))
+    for name, a, b in pairs:
+        total, share = border_contrast(r, a, b, limits)
+        if total >= limits['contrast_border_px']:
+            seen[name] = round(share, 2)
+            if share < limits['contrast_share_min']:
+                low[name] = round(share, 2)
+    limit = {
+        'share': limits['contrast_share_min'],
+        'luma': limits['contrast_luma_min'],
+        'hue': limits['contrast_hue_min'],
+    }
+    return result(
+        'CONTRAST_LOW',
+        not low,
+        {'low': low, 'all': seen},
+        limit,
+        'touching parts and named features: share of their common border where the two colours differ enough in luma or hue',
+    )
+
+
+def check_part_pixels(r):
+    """A part's pixels are the same wherever it shows: the part painted alone, cell for cell."""
+    info = r.rig
+    differ = {}
+    shown = {}
+    for inst in info.instances:
+        ys, xs = np.nonzero(inst.visible & ~info.touched)
+        want = inst.rgb[ys - inst.origin[1], xs - inst.origin[0]]
+        n = int((r.rgba[ys, xs, :3] != want).any(axis=1).sum())
+        cells = int((inst.codes > 0).sum())
+        shown[inst.name] = round(int(inst.visible.sum()) / max(cells, 1), 2)
+        if n:
+            differ[inst.name] = n
+    free = int(((r.rgba[:, :, 3] > 0) & (info.inst < 0)).sum())
+    return [
+        result(
+            'PART_PIXELS_DIFFER',
+            not differ,
+            {'differ': differ, 'share_shown': shown},
+            0,
+            'pixels of a placed part that differ from the part painted alone (lines between parts, the outline and counted patch pixels excepted)',
+        ),
+        result(
+            'PIXEL_FROM_NO_PART',
+            free <= r.patch_px,
+            free,
+            r.patch_px,
+            'opaque pixels that come from no library part (only counted patch pixels may)',
+        ),
+    ]
+
+
+def check_rig_structure(r, frame, base, recipe, limits):
+    info = r.rig
+    by_name = {i.name: i for i in info.instances}
+    missing = [n for n in recipe.rig.get('required', []) if n not in by_name and n not in frame.absent]
+    clipped = {i.name: i.clipped for i in info.instances if i.clipped}
+    gaps = {}
+    for a, b in recipe.rig.get('joints', []):
+        if a in by_name and b in by_name:
+            n = rig.touching(by_name[a].mask, by_name[b].mask)
+            if n < limits['joint_min_px']:
+                gaps[f'{a}|{b}'] = n
+    pieces = len(components(dilate(r.rgba[:, :, 3] > 0, 1)))
+    if pieces > 1:
+        gaps['separate pieces of the figure'] = pieces
+    variants = {i.name: {'part': i.part, 'variant': i.variant, 'flip': i.flip, 'rot': i.rot} for i in info.instances}
+    return [
+        result(
+            'RIG_PART_MISSING',
+            not missing,
+            missing,
+            [],
+            'required placements that this frame lacks (a frame may declare one absent, with a reason)',
+        ),
+        result(
+            'PART_CROSSES_CANVAS',
+            not clipped,
+            clipped,
+            {},
+            'cells of a placed part outside the canvas: grow [canvas] pad or move the part',
+        ),
+        result(
+            'JOINT_GAP',
+            not gaps,
+            {'gaps': gaps, 'placed': variants},
+            limits['joint_min_px'],
+            'joint partners must touch or overlap by this many cells, and the figure must be one piece',
+        ),
+    ]
+
+
+def check_landmarks(r, base, recipe, limits):
+    """Art landmarks against the NES landmarks, and how far the art goes past the dumped 2x canvas."""
+    info = r.rig
+    off = {}
+    seen = {}
+    for art, spec in recipe.rig.get('match', {}).items():
+        nes, tol = spec['nes'], spec.get('tol', limits['landmark_tol'])
+        if art in r.landmarks and nes in info.nes:
+            dx, dy = r.landmarks[art][0] - info.nes[nes][0], r.landmarks[art][1] - info.nes[nes][1]
+            seen[art] = [dx, dy]
+            if max(abs(dx), abs(dy)) > tol:
+                off[art] = {'offset': [dx, dy], 'tol': tol}
+    left, top, right, bottom = (2 * v for v in base.pad)
+    h, w = r.labels.shape
+    ys, xs = np.nonzero(r.rgba[:, :, 3] > 0)
+    past = {'left': 0, 'top': 0, 'right': 0, 'bottom': 0}
+    if len(ys):
+        past = {
+            'left': max(0, left - int(xs.min())), 'top': max(0, top - int(ys.min())),
+            'right': max(0, int(xs.max()) - (w - right - 1)), 'bottom': max(0, int(ys.max()) - (h - bottom - 1)),
+        }  # fmt: skip
+    over = {k: v for k, v in past.items() if v > limits['past_canvas_max']}
+    return [
+        result(
+            'LANDMARK_OFF',
+            not off,
+            {'off': off, 'offsets': seen},
+            limits['landmark_tol'],
+            'art landmark minus NES landmark, art px (largest of x and y against the tolerance)',
+        ),
+        result(
+            'PAST_CANVAS',
+            not over,
+            past,
+            limits['past_canvas_max'],
+            'art pixels the figure goes past the dumped 2x canvas, per side (the canvas and the anchor in the file name grow with it)',
+        ),
+    ]
+
+
+def check_proportions(r, recipe, limits):
+    info = r.rig
+    by_name = {i.name: i for i in info.instances}
+    opaque = r.rgba[:, :, 3] > 0
+
+    def height(what):
+        mask = opaque if what == 'figure' else np.any([by_name[n].mask for n in what if n in by_name], axis=0)
+        ys = np.nonzero(np.atleast_2d(mask).any(axis=1))[0]
+        return int(ys[-1] - ys[0] + 1) if len(ys) else 0
+
+    off = {}
+    seen = {}
+    for name, spec in recipe.rig.get('proportions', {}).items():
+        top, bottom = height(spec['of']), height(spec['to'])
+        if top and bottom:
+            ratio = round(top / bottom, 3)
+            seen[name] = ratio
+            if abs(ratio - spec['target']) > spec.get('tol', limits['proportion_tol']):
+                off[name] = {'ratio': ratio, 'target': spec['target']}
+    return result(
+        'PROPORTION_OFF',
+        not off,
+        {'off': off, 'ratios': seen},
+        limits['proportion_tol'],
+        'height of one group of parts over the height of another, against the target in the recipe',
+    )
+
+
+def rig_checks(r, frame, base, recipe, limits):
+    out = check_part_pixels(r)
+    out += check_rig_structure(r, frame, base, recipe, limits)
+    out += check_landmarks(r, base, recipe, limits)
+    out.append(check_proportions(r, recipe, limits))
+    out.append(check_contrast(r, recipe, limits))
+    return out

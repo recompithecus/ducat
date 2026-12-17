@@ -28,6 +28,7 @@ class Material:
     edge_color: str  # colour of the line this part draws on the parts behind it ('' = their own line colour)
     light_max: int  # the lit tones reach at most this far from the lit edge, in art px
     shadow_max: int
+    detail: bool = False  # a deliberate single-pixel detail (glint, button): exempt from the orphan check
 
 
 @dataclass
@@ -45,8 +46,13 @@ class Recipe:
     rigid_parts: str
     rigid_reference: str
     volume_groups: dict  # name -> label letters
+    parts: dict  # library parts: name -> {rows, pivot, points, variants}
+    rig: dict  # required, joints, match, proportions, contrast
     seed_rules: list
     by_label: dict = field(default_factory=dict)
+
+    def detail_letters(self):
+        return [ord(c) for m in self.materials.values() if m.detail for c in m.labels]
 
     def material_of(self, letter):
         return self.by_label[letter]
@@ -99,7 +105,24 @@ def _material(name, d, palette):
         d.get('edge_color', ''),
         int(d.get('light_max', 99)),
         int(d.get('shadow_max', 99)),
+        bool(d.get('detail', False)),
     )
+
+
+def _check_part(name, part, by_label):
+    rows = part.get('rows')
+    if not rows or len({len(r) for r in rows}) != 1:
+        raise ArtError(f'recipe [parts.{name}]: rows are missing or differ in width')
+    grids = [(rows, 'rows')] + [(v.get('rows', []), f'variant {k}') for k, v in part.get('variants', {}).items()]
+    for grid, what in grids:
+        for y, r in enumerate(grid):
+            for c in r:
+                if c not in '. ' and c not in by_label:
+                    raise ArtError(f'recipe [parts.{name}] {what} row {y}: letter {c!r} is in no material')
+    for k, v in part.get('variants', {}).items():
+        x0, y0 = v.get('at', [0, 0])
+        if y0 + len(v.get('rows', [])) > len(rows) or any(x0 + len(r) > len(rows[0]) for r in v.get('rows', [])):
+            raise ArtError(f'recipe [parts.{name}] variant {k}: it leaves the part grid')
 
 
 def parse_recipe(text):
@@ -140,6 +163,9 @@ def parse_recipe(text):
     if missing:
         raise ArtError(f'recipe: order lacks the labels {missing}')
     rigid = d.get('rigid', {})
+    parts = d.get('parts', {})
+    for name, part in parts.items():
+        _check_part(name, part, by_label)
     return Recipe(
         palette=palette,
         legend=legend,
@@ -154,6 +180,8 @@ def parse_recipe(text):
         rigid_parts=rigid.get('parts', ''),
         rigid_reference=rigid.get('reference', ''),
         volume_groups=d.get('volume', {}),
+        parts=parts,
+        rig=d.get('rig', {}),
         seed_rules=d.get('seed', {}).get('rules', []),
         by_label=by_label,
     )

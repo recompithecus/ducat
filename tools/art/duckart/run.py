@@ -6,7 +6,7 @@ import json
 import numpy as np
 from PIL import Image
 
-from . import checks, labels, paint
+from . import checks, labels, paint, rig
 from .project import ArtError
 from .recipe import load_recipe
 
@@ -27,12 +27,17 @@ def load_png(path):
 
 
 def render_frame(project, recipe, fid):
-    base = project.base(fid)
+    """(base on the grown canvas, frame on the grown canvas, render)."""
+    raw = project.base(fid, raw=True)
     frame = labels.load_frame(project, fid)
-    problems = labels.validate(frame, base, set(recipe.by_label))
+    problems = labels.validate(frame, raw, set(recipe.by_label))
     if problems:
         more = f' (+{len(problems) - 8} more)' if len(problems) > 8 else ''
-        raise ArtError(f'frames/{base.fid}.toml: ' + '; '.join(problems[:8]) + more)
+        raise ArtError(f'frames/{raw.fid}.toml: ' + '; '.join(problems[:8]) + more)
+    base = project.base(fid)
+    frame = labels.padded(frame, base.pad)
+    if frame.places:
+        return base, frame, rig.render(frame, recipe, (base.rgba.shape[0] * 2, base.rgba.shape[1] * 2))
     return base, frame, paint.render(frame, recipe)
 
 
@@ -78,7 +83,9 @@ def check_all(project, fids=None):
         out = checks.picture_checks(r.rgba, base, limits, recipe.palette) + checks.render_checks(
             r, frame, recipe, limits
         )
-        again = paint.render(labels.load_frame(project, fid), load_recipe(project))
+        if r.rig is not None:
+            out += checks.rig_checks(r, frame, base, recipe, limits)
+        again = render_frame(project, load_recipe(project), fid)[2]
         same = png_bytes(again.rgba) == png_bytes(r.rgba)
         disk = project.root / 'out' / 'render' / f'{base.out_name}.png'
         fresh = disk.exists() and disk.read_bytes() == png_bytes(r.rgba)
@@ -93,10 +100,10 @@ def check_all(project, fids=None):
             )
         )
         ref = recipe.rigid_reference
-        if ref and ref in rendered and recipe.rigid_parts:
+        if r.rig is None and ref and ref in rendered and recipe.rigid_parts:
             out.append(checks.check_rigid(r, rendered[ref][2], recipe, limits, set(frame.absent) | set(frame.flex)))
         for a, b, anim in _anim_pairs(project, rendered):
-            if fid in (a, b):
+            if fid in (a, b) and r.rig is None:
                 out.append(checks.check_volume(rendered[a], rendered[b], recipe, limits, f'{anim}: {a}-{b}'))
         report['frames'][fid] = {
             'file': f'{base.out_name}.png',
@@ -111,7 +118,7 @@ def check_all(project, fids=None):
 
 def check_png(project, fid, path):
     """Picture checks on an outside PNG (an earlier attempt) for the same base."""
-    base = project.base(fid)
+    base = project.base(fid, raw=True)
     rgba = load_png(path)
     out = checks.picture_checks(rgba, base, project.limits, None)
     if out[0]['pass']:
@@ -142,6 +149,7 @@ def summary(report):
 
 def pack(project):
     """Copy only frames that pass every check into pack/. A failed frame's old file is removed."""
+    render_all(project)
     report, rendered = check_all(project)
     write_report(project, report)
     cfg = project.cfg.get('pack', {})

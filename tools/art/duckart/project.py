@@ -14,9 +14,17 @@ from . import scale
 BASE_NAME = re.compile(r'^([0-9a-f]{2})_(\d+)_(\d+)$')
 
 DEFAULT_LIMITS = {
-    'iou_min': 0.94,  # silhouette overlap with the EPX 2x base
-    'outside_px_max': 0,  # opaque pixels further than outside_tolerance from the nearest-2x base
+    'iou_min': 0.94,  # information only: silhouette overlap with the EPX 2x base
+    'outside_px_max': 0,  # information only: opaque pixels further than outside_tolerance from the 2x base
     'outside_tolerance': 1,  # art pixels
+    'landmark_tol': 4,  # rig: art landmark against the NES landmark, art pixels (a match may set its own)
+    'past_canvas_max': 8,  # rig: art pixels a frame may go past the dumped 2x canvas, per side
+    'joint_min_px': 3,  # rig: cells of a part that touch or overlap its joint partner
+    'proportion_tol': 0.08,  # rig: a proportion against its target
+    'contrast_luma_min': 28,  # touching parts: luma difference (0-255) across the border...
+    'contrast_hue_min': 30,  # ...or hue difference in degrees, both colours saturated
+    'contrast_share_min': 0.6,  # share of the border that must show one of the two
+    'contrast_border_px': 6,  # only borders at least this long are tested
     'orphans_max': 0,
     'colors_max': 32,
     'outline_open_max': 0,  # silhouette edge pixels that are not an outline colour
@@ -47,6 +55,7 @@ class Base:
     fid: str  # 04
     anchor: tuple  # (12, 20)
     rgba: np.ndarray  # h, w, 4 uint8
+    pad: tuple = (0, 0, 0, 0)  # 1x pixels added left, top, right, bottom (the anchor already includes them)
 
     @property
     def alpha(self):
@@ -103,7 +112,15 @@ class Project:
                 return name
         raise ArtError(f'frame {fid!r} is not in project.toml frames {self.frames}')
 
-    def base(self, fid):
+    def pad(self):
+        """1x pixels the canvas grows by (left, top, right, bottom). Art may go past the dumped canvas."""
+        pad = tuple(int(v) for v in self.cfg.get('canvas', {}).get('pad', [0, 0, 0, 0]))
+        if len(pad) != 4 or min(pad) < 0:
+            raise ArtError('project.toml [canvas] pad is [left, top, right, bottom] in 1x pixels')
+        return pad
+
+    def base(self, fid, raw=False):
+        """The dumped frame. Grown by [canvas] pad (anchor moved with it) unless raw is asked for."""
         name = self.base_name(fid)
         m = BASE_NAME.match(name)
         if not m:
@@ -112,7 +129,12 @@ class Project:
         if not png.exists():
             raise ArtError(f'{png} is missing: run `art ingest` first')
         rgba = np.array(Image.open(png).convert('RGBA'))
-        return Base(name, m.group(1), (int(m.group(2)), int(m.group(3))), rgba)
+        anchor = (int(m.group(2)), int(m.group(3)))
+        left, top, right, bottom = (0, 0, 0, 0) if raw else self.pad()
+        if left or top or right or bottom:
+            rgba = np.pad(rgba, ((top, bottom), (left, right), (0, 0)))
+            anchor = (anchor[0] + left, anchor[1] + top)
+        return Base(name, m.group(1), anchor, rgba, (left, top, right, bottom))
 
     def frame_file(self, fid):
         return self.root / 'frames' / f'{self.base(fid).fid}.toml'

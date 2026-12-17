@@ -165,17 +165,37 @@ def big_view(r, k=10):
 
 
 def compare_sheet(rows, k=4):
-    """rows: (label, base rgba, first-try rgba or None, new rgba or None). Equal scale: 1x at 2k, 2x at k."""
+    """rows: (label, base rgba, [(column name, 2x rgba or None), ...]). Equal scale: 1x at 2k, 2x at k."""
     cells = []
-    for label, nes, old, new in rows:
+    for label, nes, columns in rows:
         parts = [caption(on_bg(nes, 2 * k), f'{label} NES')]
-        for name, a in (('first try', old), ('harness', new)):
+        for name, a in columns:
             if a is None:
                 a = np.zeros((nes.shape[0] * 2, nes.shape[1] * 2, 4), dtype=np.uint8)
                 name += ' (none)'
             parts.append(caption(on_bg(a, k), name))
         cells.append(stack(parts, horizontal=True, gap=12))
     return stack(cells, gap=12)
+
+
+def parts_sheet(painted, refs, k=8, height=320):
+    """painted: [(name, rgba)], each library part painted alone with its outline; then the reference crops."""
+    cells = [caption(ruler(on_bg(a, k), k, a.shape[1], a.shape[0], every=4), name) for name, a in painted]
+    rows, row, width = [], [], 0
+    for c in cells:
+        if row and width + c.width > 1500:
+            rows.append(stack(row, horizontal=True))
+            row, width = [], 0
+        row.append(c)
+        width += c.width + 8
+    if row:
+        rows.append(stack(row, horizontal=True))
+    crops = [
+        caption(reference_crop(r['path'], r.get('crop'), height), f'ref {n} (style only)') for n, r in refs.items()
+    ]
+    if crops:
+        rows.append(stack(crops, horizontal=True))
+    return stack(rows)
 
 
 def gif_frames(renders, k=4, bg=BG):

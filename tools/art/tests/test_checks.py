@@ -56,17 +56,14 @@ def test_palette_and_colour_count(project_dir):
     assert all(c['pass'] for c in checks.check_palette(r.rgba, recipe.palette, 32))
 
 
-def test_silhouette_catches_wide_frames_and_holes(project_dir):
+def test_silhouette_is_measured_but_never_fails_a_frame(project_dir):
     p, _recipe, base, _frame, r = good(project_dir)
     wide = r.rgba.copy()
     wide[14:18, 0:3] = (16, 16, 24, 255)  # three pixels left of the body
     out = by_id(checks.check_silhouette(wide, base, p.limits))
-    assert not out['SILHOUETTE_OUTSIDE']['pass'] and out['SILHOUETTE_OUTSIDE']['value'] > 0
-    holed = r.rgba.copy()
-    holed[14:20, 6:14] = 0
-    out = by_id(checks.check_silhouette(holed, base, p.limits))
-    assert not out['SILHOUETTE_HOLES']['pass'] and not out['SILHOUETTE_IOU_LOW']['pass']
-    assert all(c['pass'] for c in checks.check_silhouette(r.rgba, base, p.limits))
+    assert out['SILHOUETTE_OUTSIDE']['value'] > 0 and not out['SILHOUETTE_OUTSIDE']['within_limit']
+    assert all(c['pass'] and c['info'] for c in out.values())  # new 2x art is not tied to the NES outline
+    assert all(c['within_limit'] for c in checks.check_silhouette(r.rgba, base, p.limits))
 
 
 def test_orphans(project_dir):

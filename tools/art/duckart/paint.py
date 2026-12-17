@@ -18,10 +18,11 @@ class Render:
     labels: np.ndarray  # 2x label map, code points, 0 = transparent
     role: np.ndarray
     tone: np.ndarray  # ramp index of fill pixels, -1 elsewhere
-    forms: dict  # form name -> bool mask
+    forms: dict  # piece name -> bool mask of one lit volume (a form, or a form of one placed part)
     landmarks: dict  # name -> (x, y) in art pixels
     stamps: dict = field(default_factory=dict)  # name -> list of (x, y, (r, g, b))
     patch_px: int = 0
+    rig: object = None  # rig.RigInfo when the frame is built from library parts
 
 
 def shift(mask, dy, dx, fill=False):
@@ -175,16 +176,13 @@ def _shadows(lab, tone, recipe):
             tone[hit] = np.maximum(tone[hit] - int(s.get('drop', 1)), 0)
 
 
-def _lines(lab, recipe, rgb, role):
+def _lines(lab, recipe, rgb, role, outline=True):
     """Separation line on the part behind, where two forms meet; then the silhouette outline."""
     h, w = lab.shape
     opaque = lab > 0
     rank = {ord(c): i for i, c in enumerate(recipe.order)}
     form_of = {ord(c): m.form for c, m in recipe.by_label.items()}
     edged = {ord(c): m.edge for c, m in recipe.by_label.items()}
-    edge = edge_mask(opaque)
-    thin = thin_mask(opaque)
-    shadow_side = ~shift(opaque, 0, -1) | ~shift(opaque, -1, 0)  # transparent to the right or below
     for y, x in zip(*np.nonzero(opaque)):
         me = int(lab[y, x])
         mat = recipe.by_label[chr(me)]
@@ -196,20 +194,34 @@ def _lines(lab, recipe, rgb, role):
                 front = recipe.by_label[chr(other)]
                 if behind is None or rank[other] < behind[0]:
                     behind = (rank[other], front.edge_color or mat.line)
-        if edge[y, x] and (not thin[y, x] or shadow_side[y, x]):
-            rgb[y, x] = recipe.rgb(mat.outline)
-            role[y, x] = ROLE_OUTLINE
-        elif behind and behind[1]:
+        if behind and behind[1]:
             rgb[y, x] = recipe.rgb(behind[1])
             role[y, x] = ROLE_LINE
+    if outline:
+        draw_outline(lab, recipe, rgb, role)
 
 
-def absorb_orphans(rgb, lab, role):
-    """A fill or line pixel with no same-colour 8-neighbour takes the commonest colour around it."""
+def draw_outline(lab, recipe, rgb, role):
+    """The silhouette outline, 1 art pixel. A feature 2 px thick or less keeps its lit side as fill."""
+    opaque = lab > 0
+    edge = edge_mask(opaque)
+    thin = thin_mask(opaque)
+    shadow_side = ~shift(opaque, 0, -1) | ~shift(opaque, -1, 0)  # transparent to the right or below
+    for y, x in zip(*np.nonzero(edge & (~thin | shadow_side))):
+        rgb[y, x] = recipe.rgb(recipe.by_label[chr(int(lab[y, x]))].outline)
+        role[y, x] = ROLE_OUTLINE
+
+
+def absorb_orphans(rgb, lab, role, keep=None):
+    """A fill or line pixel with no same-colour 8-neighbour takes the commonest colour around it.
+
+    `keep` marks deliberate single pixels (a glint, a button) that stay.
+    """
     h, w = lab.shape
+    keep = np.zeros(lab.shape, dtype=bool) if keep is None else keep
     for _ in range(3):
         changes = []
-        for y, x in zip(*np.nonzero((role == ROLE_FILL) | (role == ROLE_LINE))):
+        for y, x in zip(*np.nonzero(((role == ROLE_FILL) | (role == ROLE_LINE)) & ~keep)):
             mine = tuple(int(v) for v in rgb[y, x])
             same_part, anyone = [], []
             lonely = True
@@ -284,7 +296,7 @@ def _stamps(r, frame, recipe):
         r.stamps[name] = placed
 
 
-def _patches(r, frame, recipe):
+def apply_patches(r, frame, recipe):
     h, w = r.labels.shape
     for p in frame.patches:
         x0, y0 = p['at']
@@ -303,9 +315,8 @@ def _patches(r, frame, recipe):
                     r.role[y, x] = ROLE_PATCH
 
 
-def render(frame, recipe):
-    """Paint one frame. Same frame and recipe give the same array."""
-    lab = upscale_labels(frame, recipe)
+def paint_labels(lab, recipe, outline=True):
+    """Label map -> (rgb, role, tone, forms): fill tones, cast shadows, lines, and the outline if asked."""
     h, w = lab.shape
     tone, forms = _fill(lab, recipe)
     _shadows(lab, tone, recipe)
@@ -315,13 +326,25 @@ def render(frame, recipe):
         m = recipe.by_label[chr(int(lab[y, x]))]
         rgb[y, x] = recipe.rgb(m.ramp[int(tone[y, x])])
         role[y, x] = ROLE_FILL
-    _lines(lab, recipe, rgb, role)
-    absorb_orphans(rgb, lab, role)
+    _lines(lab, recipe, rgb, role, outline)
+    absorb_orphans(rgb, lab, role, np.isin(lab, recipe.detail_letters()))
     tone[role != ROLE_FILL] = -1
+    return rgb, role, tone, forms
+
+
+def render(frame, recipe):
+    """Paint one traced frame (labels scaled 2x). Same frame and recipe give the same array."""
+    lab = upscale_labels(frame, recipe)
+    rgb, role, tone, forms = paint_labels(lab, recipe)
     rgba = np.dstack([rgb, np.where(lab > 0, 255, 0).astype(np.uint8)])
-    r = Render(rgba, lab, role, tone, forms, find_landmarks(lab, frame, recipe))
+    shaded = {}
+    for form, mask in forms.items():
+        letters = [ord(c) for m in recipe.materials.values() if m.form == form and m.shade == 'chord' for c in m.labels]
+        if letters:
+            shaded[form] = np.isin(lab, letters)
+    r = Render(rgba, lab, role, tone, shaded, find_landmarks(lab, frame, recipe))
     _stamps(r, frame, recipe)
-    _patches(r, frame, recipe)
+    apply_patches(r, frame, recipe)
     r.tone[r.role != ROLE_FILL] = -1
     r.patch_px = frame.patch_pixels()
     return r

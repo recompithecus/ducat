@@ -20,6 +20,7 @@ class Frame:
     flex: dict = field(default_factory=dict)  # rigid part letter that differs in this frame -> reason
     label_patches: list = field(default_factory=list)  # {at: [x, y] (2x), rows: [...], why}
     patches: list = field(default_factory=list)  # same shape, palette legend letters
+    places: list = field(default_factory=list)  # rig placements, back to front
 
     def codes(self):
         """Label grid as an int array of code points; 0 is transparent."""
@@ -32,6 +33,15 @@ class Frame:
         for p in self.label_patches + self.patches:
             n += sum(1 for r in p['rows'] for c in r if c != ' ')
         return n
+
+
+def padded(frame, pad):
+    """The frame on the grown canvas: label rows and landmarks moved by the pad (left, top, right, bottom)."""
+    left, top, right, bottom = pad
+    w = len(frame.rows[0]) + left + right
+    rows = [EMPTY * w] * top + [EMPTY * left + r + EMPTY * right for r in frame.rows] + [EMPTY * w] * bottom
+    marks = {k: [v[0] + left, v[1] + top] for k, v in frame.landmarks.items()}
+    return Frame(frame.fid, rows, marks, frame.absent, frame.flex, frame.label_patches, frame.patches, frame.places)
 
 
 def parse_frame(fid, text):
@@ -54,6 +64,7 @@ def parse_frame(fid, text):
         d.get('flex', {}),
         d.get('label_patch', []),
         d.get('patch', []),
+        d.get('place', []),
     )
 
 
