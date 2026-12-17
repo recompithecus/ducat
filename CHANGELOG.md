@@ -104,6 +104,17 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   OAM's order and 8-a-line limit. It wins over tile replacements and palettes; presentation only,
   on the headless build and the native player. `--mods-dump` writes every object frame drawn as
   `sprites/<kind>/<frame>_<x>_<y>.png`, ready to edit.
+- Easy pogo (`[Game] EasyPogo`, Enhancements > Gameplay, `--easy-pogo on|off`), off by default: in
+  the air B alone starts and keeps the pogo, as in DuckTales Remastered's Easy Pogo; the original
+  needs B and Down. B in the push pose still swings the cane (golf), and the ground is unchanged
+  (docs/PLAYER.md "Buttons: pogo and cane"). `ducktales_native` takes the enhancements' options.
+- With Infinite time on, the Compact and Hidden HUD drop TIME: the clock plate shows the lives only,
+  and Hidden never shows the clock for low time. Original keeps the game's TIME box.
+
+### Changed
+
+- Infinite time (and a mod's `timer-tick` cancel) also stops the low-time warning: turned on with
+  TIME under 30, the clock stopped but the warning kept sounding every 16 frames.
 
 ## [1.1.0] - 2026-11-25
 

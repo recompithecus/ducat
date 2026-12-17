@@ -255,7 +255,7 @@ handler gets a table with the event's `name` and the values below (`function(e) 
 | `frame` | After every machine frame; the handler gets the frame number | | |
 | `player-damaged` | A hit is about to cost an HP dot | | No dot is lost (the knock-back still happens) |
 | `life-lost` | A death is about to cost a life | | The lives count stays |
-| `timer-tick` | A frame of the HUD timer elapses | | The HUD second does not advance |
+| `timer-tick` | A frame of the HUD timer elapses | | The HUD second does not advance and the low-time warning does not sound |
 | `boss-hit` | A hit is about to count against a boss | | The hits left stay |
 | `boss-defeated` | The hit that counts is the boss's last (after the `boss-hit` handlers, and not when one of them cancelled) | `land` | Not cancelable |
 | `enemy-defeated` | An enemy is beaten | `slot`, `kind`, `x`, `y` | Not cancelable |

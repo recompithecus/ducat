@@ -1478,11 +1478,19 @@ so they follow the run's frames, not the wall clock or which frames the window s
 | A land (`$F6` 0-4) entered from anything else | purse and clock | 120 frames of play |
 | The HP records (`$0340`: dots shown, dots full) change: a dot lost, regained or added | purse | 120 frames of play, restarted by each change |
 | The lives (`$0361`) change: a death, a 1-up | clock | 120 frames of play |
-| TIME under 30 (hundreds 0, tens under 3: the game's own warning threshold) | clock | while it holds |
+| TIME under 30 (hundreds 0, tens under 3: the game's own warning threshold), unless Infinite time is on | clock | while it holds |
 | Money | nothing | |
 
 A frame of play is a frame in a land with the HUD gate open and not paused, so a change during a
-death or a transition shows for its whole time once play resumes. The model's first step after a
+death or a transition shows for its whole time once play resumes.
+
+**Infinite time** (the enhancement, `NwFrame.hud_time_off`, `nw_window_set_hud`'s `time_off`; offline
+the run's `--infinite-time on`). The clock plate drops TIME: its text lines (plate lines 8-16,
+source lines 24-32, where the digits reach line 32) become copies of the box's line 16, frame and
+background only, and the lives `P.n` move up into that row (plate lines 8-16, beside the purse's
+`$` row). Hidden then never shows the clock for low time; a death or a 1-up still shows it, with
+the lives. Original keeps the game's own TIME box, which shows the stopped time. Media:
+`proof/2026-12-17-easy-pogo-time/media/hud-*.png` (outside the repository). The model's first step after a
 state loads, or after the picture turns on, takes the values and shows nothing.
 
 **Frames that keep the guest frame (known gap).** The plates draw only on a frame whose band was

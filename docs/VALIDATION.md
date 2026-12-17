@@ -889,6 +889,23 @@ line 48 on 1,679 pictures of `full_transylvania` at 1920x1080 and on 23 and 18 p
 1920x1080 and 2688x1216, Original's pictures are identical offline and in the window, Widescreen off
 is identical in the window, and no pixel is drawn twice.
 
+## Easy pogo and Infinite time (2026-12-17)
+
+On aka, ROMLESS GCC Release `ducktales_native` (Linux), base 1615cef; evidence in
+`proof/2026-12-17-easy-pogo-time/` (outside the repository). With no option, the RAM hash of every
+frame of the 13 routes in `tests/routes` equals 1615cef's in the recompiled original (`--lag
+faithful`) and in the decompiled C (`--decomp replace`), 26 of 26. Easy pogo on: `re_amazon_moves`
+with A+B in place of A+B+Down gives the original route's RAM, pad bytes apart, on all 2,130 frames
+in the original, the C and with Widescreen actors; B alone pogos and keeps bouncing; the cane swing
+in the push pose is RAM-identical on and off. Three of the five full routes are identical with Easy
+pogo on (Mines, Himalayas, Transylvania); `full_amazon` and `full_moon` press B in the air (frames
+6698 and 3465) and pogo from there. Infinite time: from a state with TIME stored as 025, the low-time
+warning (sound `$36`) sounded 61 times in 1,200 frames with the clock stopped before the fix, 0
+after, in the original and the C; the treasure tally still runs and turns the stopped TIME into
+money (500 gives $50,000, 456 gives $45,000). `wide_plates_test`, `wide_reveal_test`,
+`wide_hud_test`: ok. Not run: the Windows build and its tests (`enhancements_test.py`,
+`window_smoke.py`, `quick_verify.py`, `decomp_test.py`), the menu row by eye, and the window.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
