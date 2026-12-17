@@ -100,10 +100,14 @@ void nw_objects_enable(bool on)
 
 /* The decompiled code at the window's sites while the window holds edges of
  * a wide picture (from a land's first wide frame to the next land or row
- * that is not wide): before, the original runs as without the option. */
+ * that is not wide), and after that until the spawner has put its ends back
+ * on the camera's 256 columns (a boss pan drops the edges a step before the
+ * fight's first spawner step; the original spawner would take the wide ends
+ * as its own and never spawn a record the window kept waiting): before, the
+ * original runs as without the option. */
 static void update_sites(void)
 {
-    bool want = s_on && Wide_EdgesHeld();
+    bool want = s_on && (Wide_EdgesHeld() || Wide_Spawner()->valid);
     if (want != s_sites) {
         s_sites = want;
         Decomp_SetWideSites(want);

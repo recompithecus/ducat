@@ -1007,6 +1007,17 @@ base on the five full routes and in every window run; Widescreen off, 4:3 and 8:
 equal the base in pixels on every frame. Unit tests `wide_title_test` and twelve others: ok. No
 route check ran: no game code, hook or seed changed.
 
+## Invisible blocks (2026-12-17)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: invisible blocks". After a row scroll
+the tile edit model now keeps the blocks the scroll drew, Widescreen actors keeps the game's
+collision inside the camera's columns, bosses wait for the guest's columns and the spawner hands its
+ends back across the boss pan. `tests/wide_routes_test.py` (new): 6 of 6 on the fix, 5 of 6 fail on
+e0342af. RAM hashes equal e0342af on seven routes with every option set that leaves Widescreen
+actors off (42 of 42); with actors on they differ only in the stack page. In the window Widescreen
+off equals e0342af in picture and RAM on both cases; at 2688x1216 the Amazon room after the vine is
+wide on 600 of 600 frames (284 were 4:3) and Scrooge's path in it equals the console's.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

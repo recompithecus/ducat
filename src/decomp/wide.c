@@ -19,6 +19,8 @@
 #define KIND_BLOCK     0x08
 #define KIND_DROPPER   0x0A
 #define SECTION_FIELDS 4
+#define BLOCK_SIZE     32 /* a collision map cell: one 32x32 block */
+#define BLOCK_COLUMNS  7  /* the cell's column bits */
 
 static bool s_on;
 static WideEdges s_edges;
@@ -118,10 +120,17 @@ void Wide_SetCollision(WideCollisionFn fn)
     s_collision = fn;
 }
 
+bool Wide_InGuest(uint8_t page, uint8_t cell)
+{
+    int camera = gCameraPage << 8 | gCameraX;
+    int left = page << 8 | (cell & BLOCK_COLUMNS) * BLOCK_SIZE;
+    return left + BLOCK_SIZE > camera && left <= camera + 0xFF;
+}
+
 uint8_t Wide_Collision(uint8_t page, uint8_t cell, uint8_t game_byte)
 {
     uint8_t byte = game_byte;
-    if (!s_collision || !Wide_Active() || !s_collision(page, cell, &byte)) {
+    if (!s_collision || !Wide_Active() || Wide_InGuest(page, cell) || !s_collision(page, cell, &byte)) {
         return game_byte;
     }
     s_stats.probes_level += byte != game_byte;
@@ -133,9 +142,15 @@ WideSpawner *Wide_Spawner(void)
     return &s_spawner;
 }
 
+bool Wide_KindBoss(uint8_t kind)
+{
+    return kind == OBJ_KIND_TRANSYLVANIA_BOSS || kind == OBJ_KIND_MINES_BOSS || kind == OBJ_KIND_MOON_BOSS ||
+           kind == OBJ_KIND_HIMALAYAS_BOSS || kind == OBJ_KIND_AMAZON_BOSS;
+}
+
 bool Wide_KindNative(uint8_t kind, uint8_t status)
 {
-    return (kind == KIND_BLOCK || kind == KIND_DROPPER) && (status & STATUS_HIDDEN);
+    return ((kind == KIND_BLOCK || kind == KIND_DROPPER) && (status & STATUS_HIDDEN)) || Wide_KindBoss(kind);
 }
 
 WideStats *Wide_Stats(void)

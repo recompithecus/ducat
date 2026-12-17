@@ -399,20 +399,30 @@ static void Wide_Waiting(WideSpawner *s, uint16_t left, uint16_t right, uint8_t 
  * records it reaches and moved left passes them back; the left end the
  * same, mirrored. The ends keep $4C at the first record right of R and $4D
  * at the first at or right of L. Out of the active window (a frame that is
- * not wide), the ends go back to the camera's 256 columns once and the
- * original update runs from the next step. */
-static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
+ * not wide, a boss fight), the ends go back to the camera's 256 columns once,
+ * spawning the waiting records they hold, and the original update runs from
+ * the next step. False, with nothing done, when the window is not active
+ * and the game moved the ends itself (a row change or a respawn reset them):
+ * the original update runs this step. */
+static bool Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
 {
     WideSpawner *s = Wide_Spawner();
     bool active = Wide_Active();
     uint16_t camera = (uint16_t)(gCameraPage << 8 | gCameraX);
     uint16_t left = camera, right = (uint16_t)(camera + 0xFF);
+    bool stale = !s->valid || s->land != gLand || s->row != gMapRow || s->first != gSpawnFirst ||
+                 s->index_left != gSpawnLeft || s->index_right != gSpawnRight;
+    if (!active && stale) {
+        s->valid = 0;
+        s->waits = 0;
+        s->parks = 0;
+        return false;
+    }
     if (active) {
         Spawn_TimedAtEdge(xp, yp);
         Wide_Window(&left, &right);
     }
-    if (!s->valid || s->land != gLand || s->row != gMapRow || s->first != gSpawnFirst || s->index_left != gSpawnLeft ||
-        s->index_right != gSpawnRight) {
+    if (stale) {
         s->left = camera;
         s->right = (uint16_t)(camera + 0xFF);
         s->waits = 0;
@@ -459,6 +469,7 @@ static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
         s->waits = 0;
         s->parks = 0;
     }
+    return true;
 }
 
 /* bank 6 $AEA0. X and Y are left as the original leaves them (a caller's
@@ -468,8 +479,7 @@ static void Spawn_UpdateWide(uint8_t *xp, uint8_t *yp)
 void Spawn_Update(uint8_t *xp, uint8_t *yp)
 {
     Decomp_Enter(DT_B6_SPAWN, 0, *xp, *yp);
-    if (Wide_Active() || Wide_Spawner()->valid) {
-        Spawn_UpdateWide(xp, yp);
+    if ((Wide_Active() || Wide_Spawner()->valid) && Spawn_UpdateWide(xp, yp)) {
         return;
     }
     Spawn_TimedAtEdge(xp, yp);
