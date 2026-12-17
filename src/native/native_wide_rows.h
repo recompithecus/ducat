@@ -40,13 +40,13 @@ typedef struct {
 } NwRowsFrame;
 
 typedef struct {
-    int w0;              /* world Y of the guest's line 0 */
-    int view_x;          /* world X of the guest's column 0 */
-    int top;             /* the playfield's first line */
-    long checked;        /* playfield pixels compared with the decode */
-    long differ;         /* of them, differing */
-    long none;           /* playfield pixels with no decode */
-    long left_out;       /* differing pixels of the 8-line band left out */
+    int w0;        /* world Y of the guest's line 0 */
+    int view_x;    /* world X of the guest's column 0 */
+    int top;       /* the playfield's first line */
+    long checked;  /* playfield pixels compared with the decode */
+    long differ;   /* of them, differing */
+    long none;     /* playfield pixels with no decode */
+    long left_out; /* differing pixels of the 8-line band left out */
 } NwRowsMap;
 
 /* A land's frame whose playfield is scrolled vertically, or whose row scroll

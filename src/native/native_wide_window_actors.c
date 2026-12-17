@@ -59,8 +59,8 @@ void nw_window_actors_after_frame(int drawable_w, int drawable_h, int aspect_num
     NwResidentsEdge edge = { false, 0, 0, 0, 0 };
     if (nw_window_frame(drawable_w, drawable_h, aspect_num, aspect_den, guest, hud_records, &shown)) {
         const NwResult *r = &shown.result;
-        edge = (NwResidentsEdge){ nw_result_edges(r), shown.w - r->span.guest_x - NW_GUEST_WIDTH, r->bound_right, r->span.guest_x,
-                                  r->bound_left };
+        edge = (NwResidentsEdge){ nw_result_edges(r), shown.w - r->span.guest_x - NW_GUEST_WIDTH, r->bound_right,
+                                  r->span.guest_x, r->bound_left };
     }
     nw_objects_set_edge(&edge);
     nw_objects_log_frame(s_frames);

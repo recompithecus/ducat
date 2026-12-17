@@ -274,7 +274,8 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     }
     if (!d->classic) {
         static const char *const KIND[] = { "none", "play", "entry", "rows", "pan", "arena" };
-        fprintf(d->log, " kind=%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "", r->pause_plates ? " pause=plates" : "");
+        fprintf(d->log, " kind=%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
+                r->pause_plates ? " pause=plates" : "");
     }
     fputc('\n', d->log);
 }
@@ -328,8 +329,8 @@ bool nw_dump_frame(NwDump *d, long frame)
                  ok;
         }
         if (k == 0) {
-            d->edge = (NwResidentsEdge){ nw_result_edges(&r), d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH, r.bound_right,
-                                         r.span.guest_x, r.bound_left };
+            d->edge = (NwResidentsEdge){ nw_result_edges(&r), d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH,
+                                         r.bound_right, r.span.guest_x, r.bound_left };
         }
         if (d->out_dir && listed(d, frame)) {
             ok = write_window(d, k, frame, "wide", picture, NULL, r.pad_top) && ok;

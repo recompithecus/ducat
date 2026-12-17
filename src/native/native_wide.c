@@ -591,9 +591,8 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         r->fill.w0 = f->game.ram[DT_ADDR_MAP_ROW] * NV_HEIGHT;
         fill_band(f, pf, &r->span, 0, width, width, picture, r);
     } else if (!f->hud_guest) {
-        NwHudBand band = {
-            f->video, f->argb, f->game.ram, f->hud_records, r->playfield_top, r->span.guest_x, width, !f->classic
-        };
+        NwHudBand band = { f->video,         f->argb,         f->game.ram, f->hud_records,
+                           r->playfield_top, r->span.guest_x, width,       !f->classic };
         NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
         nw_hud_band(&band, &hud, picture, &r->hud);
     }

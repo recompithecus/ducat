@@ -8,22 +8,22 @@
 
 #include <string.h>
 
-#define LEFT_BOX_X     9   /* the left box's first column */
-#define TIME_BOX_X     161 /* the TIME box's first column */
-#define NOTCH_FIRST    17  /* lines where a box's notch replaces its straight edge */
-#define NOTCH_LAST     40
-#define NOTCH_EDGE     16 /* the line whose straight edge replaces it */
-#define LEFT_NOTCH     89 /* the left box's notch: columns 89-101 */
-#define LEFT_NOTCH_END 101
-#define TIME_NOTCH_END 173 /* the TIME box's notch: columns 161-173 */
-#define LIVES_X0       104 /* the centre group's P.n: columns 104-159, lines 32-40 */
-#define LIVES_X1       159
-#define LIVES_TO_CLOCK (-103) /* P (column 120) under TIME's T (plate column 17) */
-#define LEFT_FIRST_LINE 8     /* the purse plate's first band line */
-#define TIME_BOX_LAST   246   /* the TIME box's last column (docs/WIDESCREEN.md "HUD") */
-#define PAUSE_BOX_LAST  245   /* the item box's last column */
-#define PAUSE_BOX_FIRST  81   /* the item box's first column */
-#define PAUSE_ITEM_FIRST 9    /* the ITEM box: columns 9-69 */
+#define LEFT_BOX_X       9   /* the left box's first column */
+#define TIME_BOX_X       161 /* the TIME box's first column */
+#define NOTCH_FIRST      17  /* lines where a box's notch replaces its straight edge */
+#define NOTCH_LAST       40
+#define NOTCH_EDGE       16 /* the line whose straight edge replaces it */
+#define LEFT_NOTCH       89 /* the left box's notch: columns 89-101 */
+#define LEFT_NOTCH_END   101
+#define TIME_NOTCH_END   173 /* the TIME box's notch: columns 161-173 */
+#define LIVES_X0         104 /* the centre group's P.n: columns 104-159, lines 32-40 */
+#define LIVES_X1         159
+#define LIVES_TO_CLOCK   (-103) /* P (column 120) under TIME's T (plate column 17) */
+#define LEFT_FIRST_LINE  8      /* the purse plate's first band line */
+#define TIME_BOX_LAST    246    /* the TIME box's last column (docs/WIDESCREEN.md "HUD") */
+#define PAUSE_BOX_LAST   245    /* the item box's last column */
+#define PAUSE_BOX_FIRST  81     /* the item box's first column */
+#define PAUSE_ITEM_FIRST 9      /* the ITEM box: columns 9-69 */
 #define PAUSE_ITEM_LAST  69
 
 typedef struct {

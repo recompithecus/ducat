@@ -16,6 +16,7 @@ picture's own reason (the log's why=). A frame whose guest picture is one colour
 with continuity on, or taken from --flat-from LOG of a run of the same frames) is listed as "flat (one colour)":
 its picture is the same wide or not. --all lists the wide stretches too.
 """
+
 import json
 import sys
 

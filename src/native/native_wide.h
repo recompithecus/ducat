@@ -145,9 +145,9 @@ typedef struct {
     int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
-    int kind;                         /* NwWideKind */
-    bool flat;                        /* the guest frame is one colour (a black or faded frame) */
-    bool pause_plates;                /* the pause screen's plates were drawn (Compact, Hidden) */
+    int kind;          /* NwWideKind */
+    bool flat;         /* the guest frame is one colour (a black or faded frame) */
+    bool pause_plates; /* the pause screen's plates were drawn (Compact, Hidden) */
 } NwResult;
 
 /* The picture's edges are the ones Widescreen actors' window takes
