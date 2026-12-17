@@ -55,6 +55,7 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tests/wide_pause_test.c` | Unit test of the pause screen's plates and the whole-screen checks (no ROM) |
 | `tests/wide_routes_test.py` | Route checks with the ROM (`ducktales_native`): the tile edits after a row scroll, Widescreen actors' collision and the boss records ("Results: invisible blocks") |
 | `tools/wide_continuity.py` | Read-only measure: the gameplay frames that are not wide, by cause and frame range |
+| `src/mods/ducktales/dt_mods_art.c` | 2x art: the composed picture at two art pixels per game pixel ("2x art"; the pack format is in [MODS.md](MODS.md)) |
 
 ## Window solver
 
@@ -2331,6 +2332,84 @@ evidence. Proof: `proof/2026-12-17-round4-ship/` in the main checkout (ignored).
 | Window, the message | Compact: every pixel = d3738dd's (the plates), RAM = Widescreen off |
 | Window, Simon's settings, the Amazon's row 0 (both shapes) | RAM and objects log = d198bc1's; probes from the level data 0 (e0342af 570); the pixels differ from d198bc1's on every frame by the edge fill beside the room: d198bc1 shows black columns there on 600 of 600 frames, the merge on 0, and on the 12 kept frames (both shapes) every pixel that differs is black in d198bc1's. Compact with actors off: RAM = d198bc1's, the same picture difference |
 | Window, Simon's settings, the Transylvania arena (both shapes) | every pixel, the RAM and the objects log = d198bc1's: the boss spawns in the fight and the pan runs |
+
+## 2x art
+
+Status: spike (2026-12-17). A mod pack with `tiles@2x/` or `sprites@2x/` (MODS.md "2x art") makes
+the window present the picture at two art pixels per game pixel. Nothing in the layout changes:
+the solver, the room, the picture, the HUD modes and the actors still work in game pixels, and
+the art pass runs on the finished picture. With no 2x file loaded none of this runs.
+
+- **Solver.** `NwPlanInput.art_scale` (2 with 2x art): the scale k is twice the largest whole
+  number of window pixels per art pixel that fits, floor(min(width / (512 x aspect), height /
+  480)). 2688x1216: k 4 (2 per art pixel), canvas 672x304, 208 + 208 columns (k 5 and 537 columns
+  without). 1920x1080: k 4, 480 columns, as without. When not one whole window pixel per art pixel
+  fits, the plain k. `nw_window_frame` asks `app_mods_art_scale`, so the window's picture and
+  Widescreen actors' edges use the same plan.
+- **What the composition keeps** (`NwFrame.art`, `nw_compose_art`). The level data's picture before
+  any sprite, with each pixel's tile (`nv_render_source` on every page; the edge fill copies its
+  source's), nothing where a margin actor was drawn (the actors go through the overlay canvas, so
+  their pixels are known), and a cover mask: the residents and band sprites drawn over the guest's
+  columns, the guest's gameplay pixels kept in a filled band, and the plates (drawn a second time on
+  an empty picture to know their pixels).
+- **Art pass** (`compose_art` in `native_wide_window.c`, `app_mods_art_compose`). The picture
+  doubled with nearest neighbour, the rows above it and the plates included. Then, where a game
+  pixel still shows what its table entry expects and is not covered: the level data's 2x tiles in
+  the margins, the edge fill and a filled band; the guest's 2x tiles from the split down; the
+  guest's 2x sprites on every line (their game pixel carries alpha `0xFE` from the compositor, so
+  they are found wherever the guest frame was placed). A sprite's transparent art pixel shows what
+  is behind it at 2x: in a filled band the level data's picture, else the next sprite or the
+  guest's background with its 2x tile.
+- **Shown.** `NwShown.pixels` is then twice as wide and high (`columns` keeps the picture's width in
+  game pixels) and is drawn to the same rectangle, so the texture has exactly k / 2 window pixels
+  per art pixel. A frame that is not wide (a menu, a centred guest frame) gets the guest's art
+  alone. Without Widescreen the plain 256x240 picture gets the same pass and a 512x480 logical size.
+
+Limits found (2026-12-17):
+
+- **Row scrolls.** `compose_rows` samples the level data without a tile source: the margins show
+  plain tiles while the rows scroll; the guest's columns keep their art.
+- **Margin actors and residents** are the game's 8x8 sprites: no sprite replacement there (1x or 2x).
+- **A sprite in front of a plate** (Scrooge jumping into a plate): its transparent art pixels show
+  the world behind the plate, not the plate.
+- **Original HUD.** The band's HUD tiles are never replaced in a wide frame (the groups move).
+- **672 columns at 2688x1216** (537 before): every room narrower than 672 pixels now gets the edge
+  fill, and Widescreen actors hold more objects at once; "Results: 2x art" has the counts.
+- **Extra rows.** 64 game rows stay black at 2688x1216 (128 window rows above the picture, where
+  Compact puts its plates, and 128 below), 30 at 1920x1080.
+- **Cost.** Not optimised: every picture clears the art tables and the cover mask whole, and every
+  page of the level data is rendered twice ("Results: 2x art").
+
+## Results: 2x art (2026-12-17, aka, ROMLESS builds on Linux)
+
+Branch `local/hires-art` on 1d3e50c. aka had no `korri-game-*` unit; every step ran in low-weight
+units (CPU pressure some avg10 0-8 during the timed runs). GCC Release. Not Windows evidence, and
+not the phone. The window cases load a state of `full_amazon` at route frame 420 (the Amazon's
+first room) and run 500 frames of the route's input, each frame's window read back. The control is
+round 4's build of 687d095 (the code of 1d3e50c). The test pack is a placeholder made from a
+`--mods-dump`: every background tile doubled with a hatch one art pixel wide, and Scrooge's frames
+scaled with Scale2x with a white outline one art pixel wide. Proof:
+`proof/2026-12-17-hires-spike/engine/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player and 14 unit tests: exit 0 |
+| Unit tests | `ducktales_state_test`, `app_rom_test` and the 12 wide tests: ok; `wide_plan_test` holds the 2x plans (2688x1216: k 4, 672x304, 208 + 208; 1920x1080: k 4, 480; 3840x2160: k 8; 300x250: k 1) |
+| `tests/wide_routes_test.py` | 6 of 6 pass |
+| clang-format 23.1.5 | the 17 C/C++ files that differ from 1d3e50c: no change |
+| Window, no pack, against the control (2688x1216 and 1920x1080) | Widescreen off: every pixel and the RAM hash identical on 500 of 500 frames; Widescreen + actors + Compact: every pixel, the RAM hash and the objects log identical on 500 of 500 frames. One earlier run of the same check at 1920x1080 with Widescreen off differed in rows 0-17 right of the picture only (15,284 grey pixels in this branch's run), where the player draws nothing in this harness; the next two runs were identical |
+| Window, the pack, Widescreen + actors + Compact, 1920x1080 | 500 of 500 frames wide; the RAM hash and the objects log equal the run without the pack (the picture has the same 480 columns) |
+| Window, the pack, 2688x1216 | 500 of 500 frames wide, 672 columns; the RAM and the objects log differ from the run without the pack, because Widescreen actors' window is 672 columns instead of 537: objects kept 3,488 (2,441), table full 3 (0), parked objects dropped 3 (0) |
+| Window, the pack, Widescreen off (both shapes) | the RAM hash equals the run without the pack; the picture is 512x480 art pixels at 2 window pixels each |
+| Window, the pack, 2,400 frames from the same state, 2688x1216 | 2,400 of 2,400 frames wide (the first room, then the room below it, map row 6); no frame with 8 or more black columns beside the room; the object table was full 4 times |
+| Window, a 1x pack (1,782 tiles in `tiles/`, 28 frames of Scrooge in `sprites/`), against 1d3e50c with the Linux path fix alone, 2688x1216 | Widescreen off and Widescreen + actors + Compact: every pixel, the RAM hash and the objects log identical on 500 of 500 frames |
+| Window, the art pack of the spike (14 frames of Scrooge in `sprites@2x/`, 8 ground tiles in `tiles@2x/`), both shapes | loaded and shown; 500 of 500 frames wide; at 1920x1080 the RAM equals the run without a pack |
+| Picture build per frame (the sprite compositor, the Hor+ picture and the art pass; Ryzen 5 7600X, one thread; mean, median, 95th percentile of 500 frames) | 1920x1080: 2.86, 2.85, 3.40 ms without the pack; 5.36, 5.41, 6.12 ms with it. 2688x1216: 3.60, 3.18, 5.03 ms without (537 columns); 7.61, 7.28, 10.38 ms with (672 columns). An earlier quiet run at 2688x1216 gave 3.08 and 6.83 ms (means) |
+
+Not verified: the Windows build, the phone, the cycle host's window, 8:7 pixels, Hidden and
+Original with a pack (Original's rule is from the code), row scrolls with a pack (from the code), a
+1x pack next to a 2x pack, fades and blinks of a 2x sprite (the rule is the 1x one's, from the
+code), and No sprite flicker off.
 
 ## Not built (follow-ups)
 

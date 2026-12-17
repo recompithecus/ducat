@@ -7,6 +7,13 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- 2x art, a spike (docs/MODS.md "2x art", docs/WIDESCREEN.md "2x art"): a mod's `tiles@2x/` (16x16
+  background tiles) and `sprites@2x/` (object frames with the picture and anchor in art pixels) are
+  drawn at two art pixels per game pixel, and everything else is the game pixel doubled. The
+  window's whole scale then counts art pixels (2688x1216: 4 window pixels per game pixel and 672
+  game pixels across with Widescreen). It works with Widescreen, Widescreen actors and the HUD
+  modes. With no 2x file loaded the picture is unchanged. On Linux builds the mods folders are now
+  read (the paths were joined with `\`).
 - Widescreen fills the sides of narrow rooms (docs/WIDESCREEN.md "Edge fill"): beside a one-screen
   shaft or a room whose walls narrow the picture, the room's own wall material repeats outward on
   its 32x32 block grid, at the same world Y, so it scrolls with the room; black before.

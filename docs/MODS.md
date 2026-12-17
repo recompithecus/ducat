@@ -69,6 +69,8 @@ my-mod.dtmod
   mod.toml
   tiles/        8x8 PNG replacements, named by tile key
   sprites/      whole object frames, any size, by kind and frame
+  tiles@2x/     16x16 PNG replacements at twice the density (spike, see 2x art)
+  sprites@2x/   whole object frames at twice the density (spike, see 2x art)
   palettes/     global.pal, or one per land
   music/        OGG Vorbis or WAV, named by music request id
   sfx/          OGG Vorbis or WAV, named by effect request id
@@ -176,7 +178,53 @@ is drawn where they were, in their place in the drawing order:
 
 A sprite replacement wins over tile replacements and palettes for the pixels it draws. Earlier
 mods in the order win per kind, frame and flip, as for tiles. A file named in another way, or a
-PNG larger than 256x240, refuses the mod with the reason.
+PNG larger than 256x240 (512x480 in `sprites@2x/`), refuses the mod with the reason.
+
+### 2x art
+
+Status: spike (2026-12-17), native player only, checked on Linux builds. Art at twice the
+console's density: each game pixel is 2x2 art pixels, in any RGBA colours. A pack declares it by
+folder, so one pack can hold art at both densities:
+
+- `tiles@2x/<key>.png`: 16x16, the same key names as `tiles/`.
+- `sprites@2x/<kind>/<frame>_<x>_<y>[_flip].png`: the same names as `sprites/`, with the picture and
+  the anchor in art pixels. A dumped frame becomes a 2x file when its canvas is exactly twice the
+  size and both anchor numbers are doubled. The width and the height must be even; the anchor
+  should be even (an odd one is rounded down to the game pixel).
+- A key (a tile key, or a sprite's kind, frame and flip) must be in one of the two folders only:
+  both refuses the mod with the reason, as two files for one key do.
+
+While any 2x file is loaded, the window presents the picture at that density:
+
+- Everything with no 2x replacement is the game pixel doubled (nearest neighbour): plain tiles and
+  sprites, 1x replacements, the HUD and its plates, the menus.
+- A 2x sprite replacement is placed, ordered, cut, hidden behind the background, blinked and faded
+  by the rules of "Sprites", one game pixel at a time: a game pixel belongs to the picture where
+  any of its four art pixels has alpha 128 or more. Inside such a pixel, an art pixel with lower
+  alpha shows what is behind the object at 2x: the next sprite, else the background, with its 2x
+  tile when it has one.
+- A 2x tile is drawn for background tiles only: in the game's own 256 columns, and with Widescreen in
+  the margins, the edge fill and the band that Compact and Hidden fill with the world. An art pixel
+  with alpha below 128 shows the plain game pixel. Sprites, plates and margin actors stay in front.
+- Window scale: the largest whole number of window pixels per art pixel that fits the height.
+  2688x1216 gives 2 per art pixel (4 per game pixel, where a pack without 2x art gets 5), so
+  Widescreen shows 672 game pixels across instead of 537; 1920x1080 gives 2 (4 per game pixel, as
+  before). Without Widescreen, Integer scaling counts art pixels (the picture is 512x480).
+- With no 2x file loaded nothing changes: the picture is the one of a build without this.
+
+Limits of the spike (docs/WIDESCREEN.md "2x art" has the engine side and the results):
+
+- A 2x tile used by a sprite (a sprite palette) is not replaced: the sprite stays as the game
+  draws it. Use `sprites@2x/` for objects.
+- Widescreen's margin actors are the game's 8x8 sprites: an object with a sprite replacement (1x
+  or 2x) shows it only inside the game's 256 columns. Scrooge is always inside them.
+- In a row scroll (the vine, a fall to another row) the margins show plain tiles.
+- Palette mods do not reach the margins (as before), so a 2x tile there is found by the machine's
+  palette.
+- A picture the presentation changes (Crop overscan, Pixel aspect 8:7, Sharp or Smooth pixels
+  without Widescreen) is shown at 1x: a 2x sprite with one art pixel for each game pixel, a 2x tile as the plain
+  tile.
+- `--mods-dump` writes 1x templates only.
 
 ### Palettes
 
@@ -669,7 +717,7 @@ save a fix. Only the scripts of mods loaded at start reload: a mod that had no
 |---|---|
 | `core/` | Knows no game. `fm_mods.h` is its interface: the package format and catalogue (`fm_catalog.c`: folders, `mod.toml`, order, switches, restart check), the archive and folder reader (`fm_archive.c`), PNG, OGG, WAV and deflate on stb (`fm_codec.c`) and the Lua sandbox with the generic script API (`fm_script.c`: `dt.on`, cancel, `dt.ai`, log, limits, hot reload; `fm_script_state.c`: `dt.state`, `dt.set`, `dt.tune` and the queries over the fields, tunables and records the game describes, with the records' handle methods; `fm_script_show.c`: toast and `dt.draw`; `fm_script_store.c`: store; `fm_script_internal.h`: what they share) |
 | `nes/` | NES games: tile keys, the replacement tile table, `.pal` palettes and tile templates (`fm_nes.c`) |
-| `ducktales/` | This game: what the assets mean and how they are loaded (`dt_mods.c`), painted (`dt_mods_picture.c`, with the toast and `dt.draw` overlay), the sprite replacements and their dump (`dt_mods_sprites.c`) and mixed (`dt_mods_audio.c`); the event list, the `dt.state` and writable fields, the tunables, the queries and their handles, the `dt.ai` kinds (`o:despawn()` runs the decompiled `Obj_Despawn` and `dt.spawn` `Obj_FindFreeSlot` and `Obj_SpawnTemplate`, through `Decomp_Outside`), `dt.level.set` (`Level_EditCell`) and the store folder (`dt_mods_script.c`) |
+| `ducktales/` | This game: what the assets mean and how they are loaded (`dt_mods.c`), painted (`dt_mods_picture.c`, with the toast and `dt.draw` overlay), the sprite replacements and their dump (`dt_mods_sprites.c`), the picture at the density of 2x art (`dt_mods_art.c`) and mixed (`dt_mods_audio.c`); the event list, the `dt.state` and writable fields, the tunables, the queries and their handles, the `dt.ai` kinds (`o:despawn()` runs the decompiled `Obj_Despawn` and `dt.spawn` `Obj_FindFreeSlot` and `Obj_SpawnTemplate`, through `Decomp_Outside`), `dt.level.set` (`Level_EditCell`) and the store folder (`dt_mods_script.c`) |
 | `app_mods.h` | The interface the hosts and the menu call |
 
 Both hosts and the native player call the same entry points:
@@ -684,6 +732,13 @@ Both hosts and the native player call the same entry points:
   the slot's sprites; their pixels are marked so the tile and palette painting leaves them alone.
   With No sprite flicker off it composes the OAM in its own order only while a replaced object is
   on screen, and presents the machine's picture otherwise.
+- **2x art.** The game-pixel picture stays what every layout is made from. Beside it, tables say
+  what a game pixel shows at 2x: the compositor's for its 2x sprite replacements (their game pixel
+  carries alpha `0xFE`, so the pixel is recognised wherever the presentation copies it), the tile
+  painting's for the background tiles of the game's frame, and the Widescreen window's for the
+  level data in the margins (`nw_compose_art`). The window doubles the finished picture, then
+  draws a table entry's four art pixels where the picture still shows what the entry expects and
+  nothing was drawn over it (`app_mods_art_compose`).
 - **Sound.** At the end of each frame the sound driver's request ids in RAM start and stop the
   replacements; the mixer mutes the channels the driver gave the request and adds the decoded file.
 - **Scripts.** Each mod gets its own `lua_State` with a capped allocator and a count hook. A game
