@@ -1,7 +1,7 @@
 /* Unit test of src/native/native_wide_edits.c: the Hor+ tile edit model on
  * a made-up map (two screens in one row), no game and no ROM: binding by
  * decode, the NMI's upload timing, edits by world block, blanks, land
- * changes, the row scroll, wrapped edits and save states. */
+ * changes, the row scroll's binding, wrapped edits and save states. */
 #include "native/native_wide_edits.h"
 
 #include "game/ducktales_symbols.h"
@@ -186,6 +186,7 @@ static void check_resets(void)
     bound_edit();
     frame(0, 0);
     s_ram[DT_ADDR_ROW_SCROLL] = 0x0C;
+    s_ram[DT_ADDR_CAMERA_SCREEN] = ROW * 8 + EDIT_PAGE;
     decode(EDIT_PAGE, 5, 3);
     frame(1, 0);
     frame(0, 0);
@@ -204,6 +205,56 @@ static void check_resets(void)
         nw_edits_edited(&s_e, &G, EDIT_X, EDIT_PAGE, EDIT_Y, METATILE);
     }
     CHECK(s_e.stats.overflows == 1 && s_e.edits == 0);
+}
+
+/* The row scroll's decoder ($CAA1, $CB5A/$CB6E) at block (block_row, column)
+ * of the screen of id `id`, into nametable `nt`, with the camera's screen at
+ * `camera_page` of row ROW. */
+static void row_decode(int camera_page, int nt, int block_row, int column, int id)
+{
+    uint16_t data = (uint16_t)(DT_SCREEN_BASE + id * 72);
+    s_ram[DT_ADDR_ROW_SCROLL] = 0x0C;
+    s_ram[DT_ADDR_CAMERA_SCREEN] = (uint8_t)(ROW * 8 + camera_page);
+    s_ram[DT_ADDR_STREAM_SCREEN] = 0x77;
+    s_ram[DT_ADDR_STREAM_PAGE] = (uint8_t)nt;
+    s_ram[DT_ADDR_STREAM_POS] = (uint8_t)(column << 3 | block_row);
+    s_ram[DT_ADDR_SCREEN_DATA] = data & 0xFF;
+    s_ram[DT_ADDR_SCREEN_DATA + 1] = data >> 8;
+    nw_edits_decoding(&s_e, &G);
+}
+
+/* A row scroll draws the camera's screen and half of each screen beside it:
+ * those slots show the new row's blocks, so the edits made over them after
+ * the scroll are kept (before, every slot it drew stayed unknown, and a
+ * broken block came back in the picture and in Widescreen actors' collision). */
+static void check_row_scroll(void)
+{
+    uint8_t nt[0x400];
+    setup();
+    row_decode(3, 1, 5, 3, ID_B);
+    row_decode(3, 0, 5, 1, ID_A);
+    row_decode(3, 0, 5, 5, ID_A);
+    frame(1, 0);
+    s_ram[DT_ADDR_ROW_SCROLL] = 0;
+    frame(0, 0);
+    CHECK(s_e.slot[64 + 5 * 8 + 3].bound && s_e.slot[64 + 5 * 8 + 3].screen == ROW * 8 + 3);
+    CHECK(s_e.slot[5 * 8 + 1].bound && s_e.slot[5 * 8 + 1].screen == ROW * 8 + 4);
+    CHECK(s_e.slot[5 * 8 + 5].bound && s_e.slot[5 * 8 + 5].screen == ROW * 8 + 2);
+    CHECK(s_e.stats.unbinds == 0);
+    nw_edits_edited(&s_e, &G, EDIT_X, 3, EDIT_Y, METATILE);
+    frame(0, 1);
+    frame(0, 0);
+    CHECK(overlay(3, nt) == 1 && s_e.stats.edits_unbound == 0);
+    CHECK(nw_edits_columns(&s_e, &G, ROW, 3) == 1u << 7);
+    CHECK(overlay(1, nt) == 0);
+
+    setup();
+    row_decode(3, 1, 5, 3, ID_A);
+    row_decode(2, 1, 5, 3, ID_A);
+    row_decode(3, 0, 5, 1, ID_B);
+    frame(1, 0);
+    frame(0, 0);
+    CHECK(!s_e.slot[64 + 5 * 8 + 3].bound && !s_e.slot[5 * 8 + 1].bound && s_e.stats.unbinds == 3);
 }
 
 static void check_wrapped_and_states(void)
@@ -246,6 +297,7 @@ int main(void)
     check_timing_and_place();
     check_rebinding();
     check_resets();
+    check_row_scroll();
     check_wrapped_and_states();
     if (failures) {
         printf("wide_edits_test: %d failures\n", failures);

@@ -60,7 +60,7 @@ void nw_fill_band(const NwFillBand *b, uint32_t *picture, uint8_t *under, NwFill
     if (top <= 0 || top >= NV_HEIGHT) {
         return;
     }
-    NwHudBand hud = { b->video, b->guest, b->ram, b->hud_records, top, b->guest_x, b->width };
+    NwHudBand hud = { b->video, b->guest, b->ram, b->hud_records, top, b->guest_x, b->width, b->pause_screen };
     if (nw_hud_layers(&hud, s_kind) < 0) {
         return;
     }

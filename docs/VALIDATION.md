@@ -802,6 +802,16 @@ margin 42 frames early on a scripted left route. Unit tests `wide_world_test`, `
 `wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
 only, option off by default.
 
+## Widescreen continuity (2026-12-17)
+
+docs/WIDESCREEN.md "Results: continuity": gameplay frames that are not wide at 2688x1216 fall from
+2,818 to 32 on `full_transylvania` (0 visible: blanked or one-colour frames), 190 to 22 on
+`full_moon`, 47 to 22 on `full_amazon`, 31 to 9 on `full_himalayas`, and to 0 on the vine and pause
+routes; three land-end frames stay. RAM hash identical to 1615cef with Widescreen on and actors off
+on seven routes; `--wide-continuity off` identical in RAM and `--wide-log`; window cases by frame
+in the section. Not verified: Windows, `tests/quick_verify.py` (no game code or hook site changed),
+fps.
+
 ## Widescreen actors in the window (2026-12-16)
 
 On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: window actors". Window player (Linux,
@@ -889,6 +899,25 @@ line 48 on 1,679 pictures of `full_transylvania` at 1920x1080 and on 23 and 18 p
 1920x1080 and 2688x1216, Original's pictures are identical offline and in the window, Widescreen off
 is identical in the window, and no pixel is drawn twice.
 
+## Plates over band sprites (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: plates over band sprites". With
+Widescreen actors and Compact, the plates now cover the band sprites the picture draws (the band
+fill's and the margins'); the guest's own kept band pixels stay in front. RAM hashes and objects
+logs are unchanged on the five full routes at 1920x1080 and 2688x1216, Original's pictures are
+identical offline and in the window, Widescreen off is identical in the window, and the Compact
+pictures that change differ only inside a plate.
+
+## The dangler's thread (2026-12-17)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: the dangler's thread". The Amazon's
+spider draws its thread as a fixed column of 11 sprites; at the bottom of its drop the console shows a
+7-line gap under the HUD, and Compact and Hidden showed a 55-line gap in the band's world. The fix
+continues the column to line 0 in Compact and Hidden only. RAM hashes are unchanged on the spider
+route (13 option sets) and on the five full routes in Compact at 2688x1216 with and without actors,
+the five routes' pictures are identical, Original's pictures are identical offline and in the window,
+and Widescreen off is identical in the window at 1920x1080 and 2688x1216.
+
 ## Easy pogo and Infinite time (2026-12-17)
 
 On aka, ROMLESS GCC Release `ducktales_native` (Linux), base 1615cef; evidence in
@@ -934,6 +963,49 @@ On aka, ROMLESS GCC Release `ducktales_native` (Linux); evidence in
 
 Not run: the Windows build and its tests (`enhancements_test.py`, `window_smoke.py`,
 `quick_verify.py --runtime cycle`, `decomp_test.py`), the cycle host, and the window player.
+
+## Round merge (2026-12-17)
+
+On aka and fuji, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: round merge". The merge of
+`local/wide-continuity`, `local/spider-string` and `local/easy-pogo-time` into `local/widescreen` keeps
+each branch's RAM on seven routes at 2688x1216 (no option and Compact as 1615cef, actors as
+continuity's head, Easy pogo and Infinite time as their branch's head), the lives box's pictures, and
+in the window Widescreen off as 1615cef, the ghost and the pause as their branches; the spider's thread
+now passes behind the clock plate. On aarch64 the five full routes equal x86.
+
+## Widescreen menus and land entry (2026-12-17)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: menus and land entry". The RAM hash
+equals 1615cef's on the five full routes with no option, with the wide picture and with Compact;
+the wide log differs only by `menu=1` on the menu frames and by the land entry frames now wide
+(0 seam pixels differing on 354 of 354 lines). In the window, Widescreen off is identical to
+1615cef in pixels and RAM on 10 of 10 cases (the title into a land, the LAND CLEAR tally and three
+ending screens, both shapes), Widescreen on keeps the RAM hash and the guest frame, and the 4:3
+frames of the title into a land go from 274 to 0 at both shapes. With Widescreen actors the RAM
+changes from each land's first frame of play (the window opens at the fade-in). Unit tests
+`wide_menu_test` and the eight other wide tests: ok. No route check ran: no game code, hook or
+seed changed.
+
+## Title merge (2026-12-17)
+
+On aka and fuji, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: title merge". The merge of
+`local/wide-title-select` into `local/widescreen` keeps one land entry rule (continuity's); 3b1e68d's
+covered the same frames on seven routes. From the title through Land Select into each land no
+visible frame is left that is neither wide nor a menu. RAM hashes equal each reference on seven
+routes at 2688x1216 (77 of 77), with actors on equal to both branches; in the window Widescreen off
+equals 1615cef on 10 of 10 cases and the title into the Amazon at 2688x1216 with Compact and actors
+shows no 4:3 frame. On aarch64 the five full routes equal x86.
+
+## Invisible blocks (2026-12-17)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: invisible blocks". After a row scroll
+the tile edit model now keeps the blocks the scroll drew, Widescreen actors keeps the game's
+collision inside the camera's columns, bosses wait for the guest's columns and the spawner hands its
+ends back across the boss pan. `tests/wide_routes_test.py` (new): 6 of 6 on the fix, 5 of 6 fail on
+e0342af. RAM hashes equal e0342af on seven routes with every option set that leaves Widescreen
+actors off (42 of 42); with actors on they differ only in the stack page. In the window Widescreen
+off equals e0342af in picture and RAM on both cases; at 2688x1216 the Amazon room after the vine is
+wide on 600 of 600 frames (284 were 4:3) and Scrooge's path in it equals the console's.
 
 ## Not verified
 

@@ -49,7 +49,9 @@
  *                 the band instead (native_wide_window.h); the RAM before
  *                 each machine frame and Hidden's reveal model after it are
  *                 kept while the picture is in force, and forgotten when a
- *                 state loads or the picture turns on
+ *                 state loads or the picture turns on. The in-game menu
+ *                 draws the same Hor+ picture behind it
+ *                 (app_ui_set_menu_picture)
  *   pacing        each frame at its deadline (1 / 60.0988 s); VSync as
  *                 [Display] VSync says (FramePacing resolves it at launch),
  *                 off while fast-forwarding or --uncapped
@@ -141,7 +143,7 @@ static char s_pad_guid[CYC_INPUT_MAX_PADS][40];
 static int s_pad_count;
 static bool s_fullscreen_chord;
 static char s_note_title[64], s_note_body[128];
-static long s_wide_shown, s_wide_frames, s_wide_plates;
+static long s_wide_shown, s_wide_frames, s_wide_plates, s_wide_menus;
 static uint64_t s_note_until;
 
 static void save_settings(void)
@@ -415,18 +417,36 @@ static bool wide_tall(void)
 }
 
 /* The Hor+ picture of this frame for the drawable, when Widescreen is in force. */
-static bool wide_picture(int ow, int oh, NwShown *wide)
+static bool wide_frame(int ow, int oh, NwShown *wide)
 {
     if (!app_present_widescreen()) {
         return false;
     }
     bool tall = wide_tall();
     nw_window_set_hud(app_present_hud_mode(), dt_enh_get(DT_ENH_INFINITE_TIME) != 0);
-    if (!nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide)) {
+    return nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide);
+}
+
+/* The menu's picture behind it (app_ui_set_menu_picture): the Hor+ picture
+ * for the menu's drawable, in its HUD mode, while Widescreen is in force. */
+static bool menu_picture(int ow, int oh, AppUiPicture *out)
+{
+    NwShown wide;
+    if (!wide_frame(ow, oh, &wide)) {
+        return false;
+    }
+    *out = (AppUiPicture){ wide.pixels, wide.w, wide.h, wide.dst_x, wide.dst_y, wide.dst_w, wide.dst_h };
+    return true;
+}
+
+static bool wide_picture(int ow, int oh, NwShown *wide)
+{
+    if (!wide_frame(ow, oh, wide)) {
         return false;
     }
     s_wide_shown++;
     s_wide_frames += wide->result.wide;
+    s_wide_menus += wide->result.menu;
     s_wide_plates += wide->result.plates != 0;
     return true;
 }
@@ -691,6 +711,7 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
     SDL_SetWindowsMessageHook(window_message, NULL);
 #endif
     app_ui_set_menu_tick(menu_tick);
+    app_ui_set_menu_picture(menu_picture);
     if (dev) {
         SDL_PauseAudioDevice(dev, 0);
     } else {
@@ -795,8 +816,10 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
     }
     scheduling_end();
     app_ui_set_menu_tick(NULL);
+    app_ui_set_menu_picture(NULL);
     if (s_wide_shown) {
-        printf("[ducktales] Widescreen: %ld of %ld shown frames wide\n", s_wide_frames, s_wide_shown);
+        printf("[ducktales] Widescreen: %ld of %ld shown frames wide, %ld menu frames\n", s_wide_frames, s_wide_shown,
+               s_wide_menus);
         printf("[ducktales] HUD: %s, plates on %ld of %ld shown frames\n", app_present_hud_mode_name(), s_wide_plates,
                s_wide_shown);
         fflush(stdout);

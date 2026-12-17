@@ -22,6 +22,8 @@
  *           shows, and on the split line the playfield the split shows. A
  *           pixel keeps the guest's own colour; a HUD pixel that gameplay
  *           covered in the guest comes from the HUD's own render
+ *   pause   with NwHudBand.pause_groups, while paused the band is the game's
+ *           pause screen: the ITEM box docks left, the item box right
  *   safety  the groups part only when, in this frame, no visible HUD pixel
  *           touches another across a group cut and no HUD sprite straddles
  *           one. Otherwise the HUD stays whole at the picture's centre
@@ -73,7 +75,13 @@ typedef struct {
     int top;               /* first playfield line: the band is lines 0 to top - 1 */
     int guest_x;           /* picture column of the guest's column 0 */
     int width;             /* picture columns */
+    bool pause_groups;     /* while paused ($E6) the band is the pause screen: its two boxes are the left and right
+                              groups (NW_HUD_PAUSE_CUT), and every sprite in it is the screen's */
 } NwHudBand;
+
+/* The pause screen's cut: the ITEM box (columns 9-69) is the left group, the
+ * item box (columns 81-245) the right one; no centre group. */
+#define NW_HUD_PAUSE_CUT 76
 
 typedef struct {
     NwHudState state;
@@ -117,6 +125,10 @@ typedef struct {
 
 /* The game's HUD gate without the pause: may the HUD be drawn? */
 bool nw_hud_gate(const uint8_t *ram, bool *paused);
+
+/* The gate is shut by $7F bit 7 alone (no message, no ending, not frozen):
+ * a land's entry, whose band holds the HUD's boxes with no values yet. */
+bool nw_hud_gate_entry(const uint8_t *ram);
 
 /* The HUD alone, lines 0-47, at its guest columns (b->guest_x and b->width
  * are not used). Its sprite records are the OAM's when it holds them, else

@@ -11,10 +11,12 @@
  *   --wide-range A:B        frames whose game-pixel pictures (first window
  *   --wide-canvas-out DIR   size) are written as DIR/<frame>.png, for a video
  *   --wide-log FILE         one line per frame and window size:
- *       <frame> <W>x<H> wide=0|1 [why="..."] view=<x> world=<x> guest=<col>
+ *       <frame> <W>x<H> wide=0|1 [why="..."] [menu=1] view=<x> world=<x> guest=<col>
  *       room=<row>:<first page>-<last page> seam=<differ>/<checked>
  *       edits=<quadrants drawn from the tile edit model>
  *       hud=<docked|whole|guest|none> band=<gameplay>/<covered>
+ *       (menu=1: a menu frame, its margins the screen's border,
+ *       native_wide_menu.h)
  *       (native_wide_hud.h: where the HUD went, the band pixels kept with
  *       the guest frame and the HUD pixels drawn from its own render)
  *   and at the end, on stdout, the model's counts (native_wide_edits.h):
@@ -50,6 +52,13 @@
  *       slots=<slot:kind:record,...>
  *   --wide-band-sprites off with --wide-band-fill on: measure the band's deleted
  *                           sprites but do not draw them, to compare
+ *   --wide-continuity off   the picture before continuity (docs/WIDESCREEN.md
+ *                           "Continuity"): only gameplay frames of two
+ *                           segments are wide, and pause and a land's entry
+ *                           keep Original's band, to compare. With it on (the
+ *                           default) each log line ends with
+ *       kind=<none|play|entry|rows|pan|arena> [flat=1: the guest frame is one
+ *       colour] [pause=plates: the pause screen's plates]
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -145,6 +154,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->band_sprites_off = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->actors = !strcmp(v, "on");
+    } else if (!strcmp(a, "--wide-continuity") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->classic = !strcmp(v, "off");
     } else {
         return false;
     }
@@ -236,6 +247,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (!r->wide && r->why) {
         fprintf(d->log, " why=\"%s\"", r->why);
     }
+    if (r->menu) {
+        fprintf(d->log, " menu=1");
+    }
     fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d", r->view_x, r->span.world_x,
             r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
             r->edits_drawn);
@@ -262,6 +276,11 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (d->hud_mode != NW_HUD_MODE_ORIGINAL) {
         fprintf(d->log, " plates=%s%s%s platepx=%ld pad=%d", r->plates & NW_PLATE_BIT(NW_PLATE_PURSE) ? "p" : "",
                 r->plates & NW_PLATE_BIT(NW_PLATE_CLOCK) ? "c" : "", r->plates ? "" : "-", r->plate_pixels, r->pad_top);
+    }
+    if (!d->classic) {
+        static const char *const KIND[] = { "none", "play", "entry", "rows", "pan", "arena" };
+        fprintf(d->log, " kind=%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
+                r->pause_plates ? " pause=plates" : "");
     }
     fputc('\n', d->log);
 }
@@ -300,6 +319,7 @@ bool nw_dump_frame(NwDump *d, long frame)
                   nw_reveal_plates(&s_reveal, native_cpu_ram(), !d->hud_time_off),
                   NULL,
                   actors ? s_band_count : 0,
+                  d->classic,
                   d->hud_time_off };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
@@ -315,8 +335,8 @@ bool nw_dump_frame(NwDump *d, long frame)
                  ok;
         }
         if (k == 0) {
-            d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH, r.bound_right,
-                                         r.span.guest_x, r.bound_left };
+            d->edge = (NwResidentsEdge){ nw_result_edges(&r), d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH,
+                                         r.bound_right, r.span.guest_x, r.bound_left };
         }
         if (d->out_dir && listed(d, frame)) {
             ok = write_window(d, k, frame, "wide", picture, NULL, r.pad_top) && ok;

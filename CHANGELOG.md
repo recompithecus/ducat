@@ -7,6 +7,13 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- Widescreen keeps the picture wide in play (docs/WIDESCREEN.md "Continuity"): a land's entry and
+  fade-in, row scrolls (the vine and every vertical transition, each row in its own room), the boss
+  pan and boss fights (the arena from the land's map with the bounds and walls rule) are wide; while
+  paused the game's ITEM screen docks like the HUD (Original) or shows as two plates over the world
+  (Compact, Hidden); the in-game menu draws the wide picture behind it. With Widescreen actors on,
+  the game's window starts at a land's first frame. `ducktales_native --wide-continuity off`
+  composes as before; `tools/wide_continuity.py` measures the frames that are not wide.
 - A Hor+ widescreen spike (docs/WIDESCREEN.md), offline only: `ducktales_native --wide-*` renders
   wider windows with the room drawn from the level data around the unchanged guest frame, at the
   same pixel size, sliding against the room's bounds.
@@ -76,6 +83,19 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   sprites the game leaves out of its HUD band (above line 48) are drawn for objects in the margins,
   off the camera's page and parked, so such an object no longer loses its top half there or at the
   guest's edge (docs/WIDESCREEN.md "HUD modes"). Original is unchanged.
+- Compact and Hidden HUD draw their plates over the sprites in the old HUD band, as the console's
+  HUD covers them: an object in the band (the Transylvania ghost) now passes behind the purse and
+  TIME plates instead of in front. Scrooge and the game's own sprites let into the band stay in
+  front (docs/WIDESCREEN.md "HUD modes").
+- Compact and Hidden HUD draw the Amazon spider's thread up to the top of the picture: the game's
+  thread is a fixed length, and once the spider dropped its top end hung in mid-air where the HUD no
+  longer covers it (docs/WIDESCREEN.md "The dangler's thread"). Original and Widescreen off keep the
+  console's picture, with its short gap under the HUD.
+- Widescreen widens the title, Land Select (with its LAND CLEAR tally) and the ending's screens
+  (docs/WIDESCREEN.md "Menus"): none holds more picture than the guest frame, so their margins
+  repeat the screen's own border, the guest's outermost 16 columns of background in its own
+  colours (the title's blue, Land Select's curtain and stage floor, the ending's sky, bricks and
+  Duck Press border), never a sprite, while the guest frame stays centred and unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and
@@ -125,6 +145,16 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 - A mod's `dt.tune` gravity, walk speed and pogo velocity did nothing with Widescreen actors on and
   the decompiled code off: actors run Scrooge's update as C there, and the C used the tuned values
   in replace mode only.
+- Widescreen after a row scroll (a vine, a rope): the tile edit model forgot every block the scroll
+  drew, so stones Scrooge broke there came back in the picture, the frame fell back to the 4:3
+  guest frame with the full HUD, and with Widescreen actors on Scrooge stood on and bumped into the
+  broken stones ("invisible blocks"). The scroll's blocks are now tracked, and Widescreen actors
+  never replaces the collision of a block inside the camera's 256 columns (docs/WIDESCREEN.md
+  "Results: invisible blocks").
+- Widescreen actors spawned a land's boss when the picture's margin reached it: the Transylvania
+  boss walled its arena before Scrooge could reach the boss trigger, and it was drawn in the margin
+  with another object's tiles. Bosses now wait for the guest's columns, and the spawner hands its
+  ends back to the game across the boss pan.
 
 ## [1.1.0] - 2026-11-25
 

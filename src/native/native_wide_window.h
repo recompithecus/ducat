@@ -12,10 +12,12 @@
  *              pixel aspect across), the remainder black and centred; no
  *              crop and no stretch of the guest frame
  *   frames     every frame has the picture's width: a gameplay frame with
- *              the room's level data in the margins, any other frame (title,
- *              Land Select, a boss fight, a transition, a refused seam) the
- *              guest frame unchanged in the middle on black, at the same
- *              scale, so the guest frame never changes size
+ *              the room's level data in the margins, a menu (title, Land
+ *              Select, the ending's screens) with its own border repeated in
+ *              them (native_wide_menu.h), any other frame (a blanked frame,
+ *              a transition, a refused seam) the guest frame unchanged in the
+ *              middle on black, at the same scale, so the guest frame never
+ *              changes size
  *   actors     by default none outside the guest's 256 columns. With
  *              nw_window_set_actors (WidescreenActors,
  *              native_wide_window_actors.h) the live objects in the margins

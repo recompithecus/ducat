@@ -75,6 +75,7 @@ static void compose(const uint32_t *guest, bool hud_records)
                   modes ? nw_reveal_plates(&s_reveal, native_cpu_ram(), !s_time_off) : 0,
                   NULL,
                   s_actors.before ? s_actors.band_count : 0,
+                  false,
                   s_time_off };
     int raw_w = 0, raw_h = 0;
     const uint32_t *raw = modes ? cyc_render_present(&raw_w, &raw_h) : NULL;

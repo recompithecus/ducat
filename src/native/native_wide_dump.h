@@ -34,6 +34,7 @@ typedef struct {
     bool hud_time_off;     /* the plates without TIME (the run's Infinite time; NwFrame.hud_time_off) */
     bool band_fill;        /* --wide-band-fill on */
     bool band_sprites_off; /* --wide-band-sprites off */
+    bool classic;          /* --wide-continuity off */
     NwResidentsEdge edge;  /* the first window size's last frame, for the resident pool */
 } NwDump;
 
