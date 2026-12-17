@@ -20,6 +20,13 @@
  *              (Compact, Hidden). NwFrame.classic composes as before
  *              (docs/WIDESCREEN.md "Continuity")
  *
+ *   edge fill  where the room is narrower than the picture (a one-screen
+ *              shaft, a room its walls narrow), the columns beside it show
+ *              the room's own wall material repeated outward
+ *              (native_wide_edge.h), on every line, the HUD band's too, by
+ *              the same world Y; black before. NwFrame.edge_off and
+ *              NwFrame.classic draw black as before
+ *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the
  *              gameplay drawn over it kept with the guest frame
@@ -119,6 +126,8 @@ typedef struct {
                                        frame of the kinds after NW_WIDE_PLAY is wide, and pause and a land's
                                        entry keep Original's band */
     bool hud_time_off;              /* Compact and Hidden: the clock plate without TIME (Infinite time) */
+    bool edge_off;                  /* no edge fill (ducktales_native --wide-edge off, to compare): black beside a
+                                       room narrower than the picture, as before */
 } NwFrame;
 
 /* What made a frame wide (docs/WIDESCREEN.md "Continuity"). */
@@ -156,6 +165,7 @@ typedef struct {
     int kind;          /* NwWideKind */
     bool flat;         /* the guest frame is one colour (a black or faded frame) */
     bool pause_plates; /* the pause screen's plates were drawn (Compact, Hidden) */
+    long edge_pixels;  /* pixels the edge fill drew beside a narrow room (native_wide_edge.h) */
 } NwResult;
 
 /* The picture's edges are the ones Widescreen actors' window takes

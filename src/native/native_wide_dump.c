@@ -58,7 +58,11 @@
  *                           keep Original's band, to compare. With it on (the
  *                           default) each log line ends with
  *       kind=<none|play|entry|rows|pan|arena> [flat=1: the guest frame is one
- *       colour] [pause=plates: the pause screen's plates]
+ *       colour] [pause=plates: the pause screen's plates] [edge=<pixels the
+ *       edge fill drew beside a narrow room>]
+ *   --wide-edge off         no edge fill (native_wide_edge.h): black beside a
+ *                           room narrower than the picture, as before, to
+ *                           compare
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -156,6 +160,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->actors = !strcmp(v, "on");
     } else if (!strcmp(a, "--wide-continuity") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->classic = !strcmp(v, "off");
+    } else if (!strcmp(a, "--wide-edge") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->edge_off = !strcmp(v, "off");
     } else {
         return false;
     }
@@ -281,6 +287,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
         static const char *const KIND[] = { "none", "play", "entry", "rows", "pan", "arena" };
         fprintf(d->log, " kind=%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
                 r->pause_plates ? " pause=plates" : "");
+        if (r->edge_pixels) {
+            fprintf(d->log, " edge=%ld", r->edge_pixels);
+        }
     }
     fputc('\n', d->log);
 }
@@ -320,7 +329,8 @@ bool nw_dump_frame(NwDump *d, long frame)
                   NULL,
                   actors ? s_band_count : 0,
                   d->classic,
-                  d->hud_time_off };
+                  d->hud_time_off,
+                  d->edge_off };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
