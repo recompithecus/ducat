@@ -176,7 +176,7 @@ tab shows the version, the build date and the credits.
 |---|---|---|---|
 | Jump height | `JumpScale` | `--jump-scale N` | 25 to 400 percent (100 = original) |
 | No damage | `NoDamage` | `--no-damage on` | Hits knock Scrooge back but cost no health |
-| Infinite time | `InfiniteTime` | `--infinite-time on` | The level timer and its low-time warning stop; with Widescreen, the Compact and Hidden HUD drop TIME |
+| Infinite time | `InfiniteTime` | `--infinite-time on` | The level timer and its low-time warning stop, and the treasure pays no time bonus; with Widescreen, the Compact and Hidden HUD show the lives alone in a narrow box |
 | Infinite lives | `InfiniteLives` | `--infinite-lives on` | Losing a life costs none |
 | Extra lives at start | `StartLives` | `--start-lives N` | 0 to 9, or off (original: 2) |
 | Easy pogo | `EasyPogo` | `--easy-pogo on` | B alone starts and keeps the pogo in the air (original: B and Down); B in the push pose still swings the cane |

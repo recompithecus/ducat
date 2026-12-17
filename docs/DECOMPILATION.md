@@ -156,8 +156,10 @@ stored, and once it is unset the game's is put back where the tuned one still is
 `Tune_Value(TUNE_GRAVITY, PLAYER_GRAVITY)` in `Player_Update`, `Tune_Value(TUNE_WALK_SPEED,
 WALK_SPEED)` in `Player_WalkNormal` (not in the push, which keeps `$0180` as the original does) and
 `Tune_Value(TUNE_POGO_VELOCITY, POGO_BOUNCE_VY)` at the bounce in `Player_Air`
-(`src/decomp/player/player_internal.h`). `Tune_Value` gives the tuned value in replace mode only,
-as `Decomp_RaiseEvent` raises only there. So:
+(`src/decomp/player/player_internal.h`). `Tune_Value` gives the tuned value only while the C
+replaces the original (`dc_replacing()`: replace mode, or Widescreen actors' sites, which run
+`Player_Update` as C with the decompiled code off, so the original's sites are never reached
+there), as `Decomp_RaiseEvent` raises only then. So:
 
 - in `off` the sites store the tuned values in the original code;
 - in `check` the C and the original in its isolated call both use the game's values (a site

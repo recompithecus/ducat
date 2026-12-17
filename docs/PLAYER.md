@@ -34,7 +34,7 @@ run passes through `$E387`).
 | 13 (`$0D`) | `$EC9B` | Death jump | verified |
 | 7-12, 14 | `$EB82`...`$ECFF` | Other scripted states | not studied |
 | 15 (`$0F`) | `$ED05` | Message box: the text of message `$6E`, page by page, then what the message does as it closes | code (docs/DECOMPILATION.md) |
-| 16 (`$10`) | `$EF62` | Treasure held up: 256 frames of music, then the time turns into money and the land is left | code (docs/DECOMPILATION.md) |
+| 16 (`$10`) | `$EF62` | Treasure held up: 256 frames of music, then the time turns into money and the land is left (Infinite time: no money, TIME as it stopped, the land is left 60 frames on) | code (docs/DECOMPILATION.md) |
 
 ## Vertical motion
 
