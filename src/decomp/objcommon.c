@@ -82,7 +82,7 @@ bool Obj_TouchScrooge(uint8_t slot)
     if (dy >= HitboxHeight(box)) {
         return false;
     }
-    if (AbsDiff16(Obj_GetWorldX(P_), Obj_GetWorldX(slot)) > HitboxWidth(box)) {
+    if (Wide_DistanceX(Obj_GetWorldX(P_), Obj_GetWorldX(slot)) > HitboxWidth(box)) {
         return false;
     }
     if (!(gObjects->hitbox[slot] & HITBOX_HARMFUL)) {
@@ -122,7 +122,7 @@ static bool Obj_FindBlock(uint8_t slot, bool horizontal)
         uint8_t box = gObjects->hitbox[x] & HITBOX_INDEX;
         gProbeExitY = box;
         uint8_t dy = AbsDiff(gScratch(1), gObjects->y[x]);
-        uint8_t dx = AbsDiff16(wx, Obj_GetWorldX(x));
+        uint8_t dx = Wide_DistanceX(wx, Obj_GetWorldX(x));
         if (horizontal) {
             if (dy >= HitboxHeight(box)) {
                 continue;
@@ -347,7 +347,7 @@ void Obj_FaceScrooge(uint8_t slot)
 uint8_t Obj_DistanceX(uint8_t slot)
 {
     Decomp_Enter(DT_CODE_OBJ_DISTANCE_X, 0, slot, 0);
-    return AbsDiff16(Obj_GetWorldX(P_), Obj_GetWorldX(slot));
+    return Wide_DistanceX(Obj_GetWorldX(P_), Obj_GetWorldX(slot));
 }
 
 uint8_t Obj_DistanceY(uint8_t slot)

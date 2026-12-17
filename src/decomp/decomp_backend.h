@@ -49,6 +49,7 @@ extern const DecompRoutine *dc_routine[MAX_ROUTINES];
 extern RoutineStats dc_stats[MAX_ROUTINES];
 extern int dc_count;
 extern DecompMode dc_mode;
+extern bool dc_wide_sites; /* Decomp_SetWideSites */
 
 /* Resume points of task code (fixed bank), by address bit. */
 extern uint8_t dc_resume[0x10000 / 8];

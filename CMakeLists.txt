@@ -173,6 +173,7 @@ set(_ducktales_decomp
     "${CMAKE_SOURCE_DIR}/src/decomp/level/row_scroll.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/level/block.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/level/spawn.c"
+    "${CMAKE_SOURCE_DIR}/src/decomp/wide.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/collision.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/flow/flow_frame.c"
     "${CMAKE_SOURCE_DIR}/src/decomp/flow/flow_title.c"
@@ -337,6 +338,45 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/mods/core/fm_codec.c")
     target_include_directories(mods_catalogue_test PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/external/stb")
     target_compile_definitions(mods_catalogue_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+    # Unit test of the Hor+ window solver (pure C, no machine).
+    add_executable(wide_plan_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_plan_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
+    target_include_directories(wide_plan_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Widescreen actors window in the game's code (pure C, made-up RAM, no ROM).
+    add_executable(wide_objects_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_objects_test.c"
+        "${CMAKE_SOURCE_DIR}/src/decomp/wide.c")
+    target_include_directories(wide_objects_test PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
+    # Unit test of the Hor+ tile edit model (pure C, a made-up map, no ROM).
+    add_executable(wide_edits_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_edits_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_edits_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Hor+ walls and the camera's reach (pure C, a made-up map, no ROM).
+    add_executable(wide_world_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_world_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_world_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Hor+ actor list and margin drawing (pure C, made-up tables, no ROM).
+    add_executable(wide_actors_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_actors_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_actors_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the Hor+ HUD band: its plan, groups and layers, and the band fill (pure C, a made-up frame, no ROM).
+    add_executable(wide_hud_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_hud_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_hud_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_hud_test PRIVATE m)
+    endif()
 endif()
 
 # The native runtime (docs/NATIVE-RUNTIME.md): the same generated C as the
@@ -394,8 +434,30 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/game/ai.c"
         "${CMAKE_SOURCE_DIR}/src/game/tune.c"
         ${_ducktales_decomp}
-        "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c")
+        "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_present.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_band.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_objects.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_sections.c"
+        "${_nes_cyc}/cyc_png.c")
     ducktales_native_target(ducktales_native)
+    if(NOT MSVC)
+        target_link_libraries(ducktales_native PRIVATE m)
+    endif()
 endif()
 
 # The player build on the native runtime (src/native/native_player.c, its window
@@ -413,6 +475,21 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_present.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_render.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_window_actors.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_residents.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_objects.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_step.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_survey.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_sections.c"
         "${CMAKE_SOURCE_DIR}/src/game/ducktales_state.c"
         "${CMAKE_SOURCE_DIR}/src/game/game_ram.c"
         "${CMAKE_SOURCE_DIR}/src/game/events.c"

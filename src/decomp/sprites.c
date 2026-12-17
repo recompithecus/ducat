@@ -24,6 +24,7 @@
  */
 #include "decomp/decomp.h"
 #include "decomp/system.h"
+#include "decomp/wide.h"
 
 #include "ducktales/game.h"
 #include "ducktales/objects.h"
@@ -81,30 +82,50 @@ static void delete_slot(int slot)
     gObjects->record[slot] = 0xFF;
 }
 
-/* Screen X from world X; false when the slot is not drawn this frame. An
- * object on another page is deleted when it is far from the screen. */
-static bool place_on_screen(int slot)
+typedef enum {
+    PLACE_NONE,    /* not drawn this frame */
+    PLACE_DRAW,    /* on the camera's page */
+    PLACE_ANIMATE, /* off the page in the Widescreen actors window: animated, no sprites (decomp/wide.h) */
+} Place;
+
+/* Screen X from world X; PLACE_NONE when the slot is not drawn this frame.
+ * An object on another page is deleted when it is far from the screen. */
+static Place place_on_screen(int slot)
 {
     if (!(gObjects->state[slot] & STATUS_WORLD)) {
         gObjects->x[slot] = gObjects->worldX[slot];
         gObjects->flags[slot] |= FLAG_ON_SCREEN;
-        return true;
+        return PLACE_DRAW;
     }
     uint16_t dx = (uint16_t)(Obj_GetWorldX(slot) - (gCameraPage << 8 | gCameraX));
     uint8_t screenX = (uint8_t)dx;
     gObjects->x[slot] = screenX;
     if (!(dx >> 8)) {
         gObjects->flags[slot] |= FLAG_ON_SCREEN;
-        return !(gObjects->state[slot] & STATUS_HIDDEN);
+        return gObjects->state[slot] & STATUS_HIDDEN ? PLACE_NONE : PLACE_DRAW;
+    }
+    int wide = Wide_OffPage(Obj_GetWorldX(slot));
+    if (wide == 1) {
+        gObjects->flags[slot] |= FLAG_ON_SCREEN;
+        return gObjects->state[slot] & STATUS_HIDDEN ? PLACE_NONE : PLACE_ANIMATE;
+    }
+    if (wide == -1 && gObjects->action[slot] != TYPE_NEVER_CULLED) {
+        delete_slot(slot);
+        return PLACE_NONE;
+    }
+    if (wide) {
+        gObjects->x[slot] = 0;
+        gObjects->flags[slot] &= ~FLAG_ON_SCREEN;
+        return PLACE_NONE;
     }
     uint8_t distance = screenX & 0x80 ? (uint8_t)-screenX : screenX;
     if (gObjects->action[slot] != TYPE_NEVER_CULLED && distance >= OFF_PAGE_KEEP) {
         delete_slot(slot);
-        return false;
+        return PLACE_NONE;
     }
     gObjects->x[slot] = 0;
     gObjects->flags[slot] &= ~FLAG_ON_SCREEN;
-    return false;
+    return PLACE_NONE;
 }
 
 /* Advance the slot's animation by one frame of time; false when a one-shot
@@ -149,7 +170,8 @@ static bool offset_fits(uint8_t base, uint8_t offset)
 static void draw_slot(int slot)
 {
     Decomp_Enter(DT_CODE_OAM_SLOT, 0, (uint8_t)slot, 0);
-    if (!place_on_screen(slot)) {
+    Place place = place_on_screen(slot);
+    if (place == PLACE_NONE) {
         return;
     }
     if ((gObjects->flags[slot] & FLAG_BLINK) && !(gSprPhase & 0x02)) {
@@ -160,7 +182,7 @@ static void draw_slot(int slot)
     s_y = gObjects->action[slot];
     uint16_t script = rom_pointer(DT_SPR_SCRIPT_LO, DT_SPR_SCRIPT_HI, gObjects->action[slot]);
     Ram_SetU16(DT_ADDR_SPR_SCRIPT, DT_ADDR_SPR_SCRIPT + 1, script);
-    if (!animate(slot, script)) {
+    if (!animate(slot, script) || place == PLACE_ANIMATE) {
         return;
     }
     uint16_t meta = rom_pointer(DT_SPR_META_LO, DT_SPR_META_HI,

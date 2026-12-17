@@ -24,6 +24,13 @@
  */
 #include "decomp/level/level_internal.h"
 
+const LevelWatch *gLevelWatch;
+
+void Level_Watch(const LevelWatch *watch)
+{
+    gLevelWatch = watch;
+}
+
 /* ---- site adapters ---- */
 
 static void Run_MapLoadHeader(Regs *r)

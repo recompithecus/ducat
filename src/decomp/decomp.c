@@ -224,9 +224,16 @@ void Decomp_Store(uint16_t addr, uint8_t value)
     record_store(addr, value);
 }
 
+bool dc_wide_sites;
+
+bool dc_replacing(void)
+{
+    return dc_mode == DECOMP_REPLACE || dc_wide_sites;
+}
+
 int Decomp_RaiseEvent(int event)
 {
-    if (dc_mode != DECOMP_REPLACE) {
+    if (!dc_replacing()) {
         return EVENT_CONTINUE;
     }
     EventResult result = Events_Raise((EventId)event);
@@ -239,14 +246,28 @@ int Decomp_RaiseEvent(int event)
 
 void Decomp_RaiseSlotEvent(int event, uint8_t slot)
 {
-    if (dc_mode == DECOMP_REPLACE) {
+    if (dc_replacing()) {
         Events_RaiseSlot((EventId)event, slot);
+    }
+}
+
+static void (*dc_after_spawn)(uint8_t *ram);
+
+void Decomp_OnAfterSpawn(void (*step)(uint8_t *ram))
+{
+    dc_after_spawn = step;
+}
+
+void Decomp_RaiseAfterSpawn(void)
+{
+    if (dc_mode == DECOMP_REPLACE && dc_after_spawn) {
+        dc_after_spawn(gRam);
     }
 }
 
 bool Decomp_Ai(uint8_t slot, bool after)
 {
-    if (dc_mode != DECOMP_REPLACE || !Ai_Active()) {
+    if (!dc_replacing() || !Ai_Active()) {
         return false;
     }
     uint8_t before[GAME_RAM_SIZE];

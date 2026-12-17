@@ -25,6 +25,11 @@
  *   HUD split                   hands the window; the window keeps a multiple of
  *                               app_present_base_size, also after the host
  *                               leaves full screen (it sizes by the picture)
+ *   widescreen                  app_present.h: the native window reads it each
+ *                               frame; a change here replaces a --widescreen
+ *                               value given for the run
+ *   widescreen actors           app_present.h: the same for WidescreenActors
+ *                               and --widescreen-actors
  *
  * The host writes config.ini itself (on F11 and when it exits) from its stale
  * copy. Its save calls our [Game] writer (app_ui_host_saved), and the next
@@ -334,6 +339,8 @@ void app_display_get(AppDisplay *out)
     out->clean_split = p.clean_split;
     out->pacing = p.pacing;
     out->volume = s_cfg.volume;
+    out->widescreen = app_present_widescreen();
+    out->widescreen_actors = app_present_widescreen_actors_choice();
 }
 
 void app_display_set(SDL_Window *win, const AppDisplay *d)
@@ -347,6 +354,14 @@ void app_display_set(SDL_Window *win, const AppDisplay *d)
     p.overscan = d->overscan;
     p.clean_split = d->clean_split != 0;
     p.pacing = d->pacing;
+    if ((d->widescreen != 0) != app_present_widescreen()) {
+        p.widescreen = d->widescreen != 0;
+        app_present_override_widescreen(-1);
+    }
+    if ((d->widescreen_actors != 0) != app_present_widescreen_actors_choice()) {
+        p.widescreen_actors = d->widescreen_actors != 0;
+        app_present_override_widescreen_actors(-1);
+    }
     app_present_set(&p);
     app_present_get(&p);
     bool mode = d->fullscreen != s_cfg.fullscreen, size = d->window_scale != s_cfg.window_scale;

@@ -113,6 +113,19 @@ static inline bool Gosub(void (*routine)(Regs *), Regs *r, uint16_t resume)
 }
 
 /* The sprite list rebuilt with the NMI's sprite DMA held off. */
+/* The sprite builder (bank 5 $8000, mapped): the original in an isolated
+ * call, or its C while the Widescreen actors window is active, so that the
+ * builder keeps the window's objects (decomp/wide.h). */
+static inline void BuildOam(Regs *r)
+{
+    if (Wide_Active()) {
+        r->y = Oam_Build();
+        r->x = RAM_U8(DT_ADDR_SPR_SLOT);
+        return;
+    }
+    Call(r, DT_B5_BUILD_OAM);
+}
+
 static inline void BuildSprites(Regs *r, bool clear)
 {
     gNoSpriteDma++;
@@ -120,7 +133,7 @@ static inline void BuildSprites(Regs *r, bool clear)
         Call(r, DT_CODE_OAM_CLEAR);
     }
     SelectBank(r, DT_BANK_SPRITES);
-    Call(r, DT_B5_BUILD_OAM);
+    BuildOam(r);
     gNoSpriteDma--;
 }
 

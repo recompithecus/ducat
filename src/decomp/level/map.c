@@ -92,6 +92,9 @@ static uint8_t Level_Substitute(int quadrant, uint8_t metatile)
 uint8_t Level_DecodeBlock(void)
 {
     Decomp_Enter(DT_CODE_DECODE_BLOCK, 0, 0, 0);
+    if (gLevelWatch) {
+        gLevelWatch->decoding(gRam);
+    }
     uint8_t pos = gStreamPos;
     gBlockCell = (uint8_t)((pos & 7) << 3 | (pos >> 3 & 7));
     gScratch0 = pos;

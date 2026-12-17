@@ -86,7 +86,9 @@ replacement metatile is `$F653[$F6 * 4 + A]` from bank `$F7` (`$F697`). The fram
 to `$1A` and clears it (`$DC19`); the NMI draws the queue with `$C15E`, same format as `$0400`.
 Status: verified (code); hypothesis that it is used for breakable or opening blocks (the path through
 `$F506-$F555` also spawns an object of type `$F67B[$06B0]` at the same place). The entry point that
-sets A and `$08` just before `$F4E8` was not pinned down.
+sets A and `$08` just before `$F4E8` was not pinned down. In `full_amazon` it runs 24 times; three of
+them (frames 1748, 6626, 6686) turn a rock block into grass (tiles `66 67 76 77`) and the guest's
+background differs from the map there from the next frame on (WIDESCREEN.md "Results: tile edits").
 
 ## CHR-RAM uploads
 
