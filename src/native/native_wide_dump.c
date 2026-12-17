@@ -58,8 +58,9 @@
  *                           keep Original's band, to compare. With it on (the
  *                           default) each log line ends with
  *       kind=<none|play|entry|rows|pan|arena> [flat=1: the guest frame is one
- *       colour] [pause=plates: the pause screen's plates] [edge=<pixels the
- *       edge fill drew beside a narrow room>]
+ *       colour] [pause=plates: the pause screen's plates] [message=plates:
+ *       a message's plates] [edge=<pixels the edge fill drew beside a narrow
+ *       room>]
  *   --wide-edge off         no edge fill (native_wide_edge.h): black beside a
  *                           room narrower than the picture, as before, to
  *                           compare
@@ -285,8 +286,8 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     }
     if (!d->classic) {
         static const char *const KIND[] = { "none", "play", "entry", "rows", "pan", "arena" };
-        fprintf(d->log, " kind=%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
-                r->pause_plates ? " pause=plates" : "");
+        fprintf(d->log, " kind=%s%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
+                r->pause_plates ? " pause=plates" : "", r->message_plates ? " message=plates" : "");
         if (r->edge_pixels) {
             fprintf(d->log, " edge=%ld", r->edge_pixels);
         }

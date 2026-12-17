@@ -705,7 +705,8 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     bool open = nw_hud_gate(f->game.ram, &paused);
     bool entry = !f->classic && nw_hud_gate_entry(f->game.ram);
     bool pause = !f->classic && open && paused;
-    if ((!open && !entry) || (paused && !pause)) {
+    bool message = !f->classic && !paused && nw_hud_gate_message(f->game.ram);
+    if ((!open && !entry && !message) || (paused && !pause)) {
         NwFrame o = *f;
         o.band_fill = false;
         o.band_ram = NULL;
@@ -725,6 +726,14 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     if (r->fill.map == NW_FILL_NONE) {
         if (g.argb != f->argb) {
             native_picture(f, plan, pic, r);
+        }
+        return;
+    }
+    if (message) {
+        if (nw_plates_message_ready(g.argb)) {
+            nw_plates_message_build(g.argb, s_pause);
+            r->plate_pixels = nw_plates_message_draw(&l, s_pause, picture, width, s_front);
+            r->message_plates = true;
         }
         return;
     }

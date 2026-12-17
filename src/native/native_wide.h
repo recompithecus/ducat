@@ -76,7 +76,9 @@
  *              (a message box, a scene, the ending, a land's start) or it is
  *              paused, the band holds the game's message or pause screen, or
  *              nothing yet, and the picture is Original's (the docked
- *              band), with no plate. The picture
+ *              band), with no plate; with continuity a message and the
+ *              pause screen show over the world band as two plates each,
+ *              docked at the purse's and the clock's places. The picture
  *              then holds the layout's pad_top rows above its 240 lines
  *              (nw_compose_rows), black but for the plates. A filled frame
  *              is composed from NwFrame.argb_raw when given: the clean HUD
@@ -162,10 +164,11 @@ typedef struct {
     bool menu;                        /* not wide: a menu frame, its margins the screen's border (native_wide_menu.h) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
-    int kind;          /* NwWideKind */
-    bool flat;         /* the guest frame is one colour (a black or faded frame) */
-    bool pause_plates; /* the pause screen's plates were drawn (Compact, Hidden) */
-    long edge_pixels;  /* pixels the edge fill drew beside a narrow room (native_wide_edge.h) */
+    int kind;            /* NwWideKind */
+    bool flat;           /* the guest frame is one colour (a black or faded frame) */
+    bool pause_plates;   /* the pause screen's plates were drawn (Compact, Hidden) */
+    bool message_plates; /* a message's plates were drawn (Compact, Hidden) */
+    long edge_pixels;    /* pixels the edge fill drew beside a narrow room (native_wide_edge.h) */
 } NwResult;
 
 /* The picture's edges are the ones Widescreen actors' window takes
