@@ -192,28 +192,39 @@ static void test_build(void)
     }
 }
 
-/* The time off: the clock's text row is the box's line 16 repeated (no T,
- * nothing of row 2), the lives sit in it, and the purse is unchanged. */
+/* The time off: the clock is the lives box, 57 wide: the TIME box's first
+ * and last 17 columns, its text rows the box's line 16 (no T, no digits,
+ * nothing of row 2), P.n centred in it (P at plate column 16, line 13 from
+ * column 120, line 34);
+ * the purse is unchanged. */
 static void test_build_time_off(void)
 {
     source();
     static NwPlate on[NW_PLATES], off[NW_PLATES];
     nw_plates_build(&s_src, on, true);
     nw_plates_build(&s_src, off, false);
-    const NwPlate *clock = &off[NW_PLATE_CLOCK];
+    const NwPlate *clock = &off[NW_PLATE_CLOCK], *full = &on[NW_PLATE_CLOCK];
     CHECK(!memcmp(&on[NW_PLATE_PURSE], &off[NW_PLATE_PURSE], sizeof on[0]));
-    CHECK(clock->w == 87);
-    CHECK(px(clock, 17, 10) == WHITE);
+    CHECK(clock->w == NW_PLATE_LIVES_W && NW_PLATE_LIVES_W == 57);
+    CHECK(px(clock, 16, 13) == WHITE);
     for (int py = 0; py < NW_PLATE_H; py++) {
         for (int x = 0; x < NW_PLATE_MAX_W; x++) {
-            CHECK(px(clock, x, py) != WHITE || (x == 17 && py == 10));
+            CHECK(px(clock, x, py) != WHITE || (x == 16 && py == 13));
+            CHECK(px(clock, x, py) != TEXT);
+            CHECK(x < clock->w || !clock->opaque[py * NW_PLATE_MAX_W + x]);
         }
     }
-    CHECK(px(clock, 39, 10) == BACK && px(clock, 6, 10) == BACK && px(clock, 0, 10) == FRAME);
-    CHECK(px(clock, 17, 18) == BACK && px(clock, 49, 16) == BACK && px(&on[NW_PLATE_CLOCK], 49, 16) == TEXT);
-    for (int py = 0; py < 8; py++) {
-        for (int x = 0; x < NW_PLATE_MAX_W; x++) {
-            CHECK(px(clock, x, py) == px(&on[NW_PLATE_CLOCK], x, py));
+    for (int py = 8; py < 24; py++) {
+        CHECK(px(clock, 0, py) == FRAME && px(clock, 56, py) == FRAME && px(clock, 55, py) == BACK);
+        CHECK(px(clock, 6, py) == BACK && px(clock, 39, py) == BACK);
+    }
+    for (int py = 0; py < NW_PLATE_H; py++) {
+        if (py >= 8 && py < 24) {
+            continue;
+        }
+        for (int x = 0; x < clock->w; x++) {
+            int from = x < 40 ? x : x + NW_PLATE_CLOCK_W - NW_PLATE_LIVES_W;
+            CHECK(px(clock, x, py) == px(full, from, py));
         }
     }
 }
@@ -260,6 +271,25 @@ static void test_draw(void)
     CHECK(nw_plates_draw(&l, pl, NW_PLATE_BIT(NW_PLATE_CLOCK), s_pic, WIDE, NULL) == 0);
 }
 
+/* The lives box draws at the clock's right edge. */
+static void test_draw_time_off(void)
+{
+    source();
+    static NwPlate pl[NW_PLATES];
+    nw_plates_build(&s_src, pl, false);
+    NwPlan p = plan(1920, 1080, 1, 1);
+    NwPlatesLayout l;
+    nw_plates_layout(&p, &l);
+    for (size_t i = 0; i < sizeof s_pic / sizeof s_pic[0]; i++) {
+        s_pic[i] = WORLD;
+    }
+    nw_plates_draw(&l, pl, NW_PLATE_BIT(NW_PLATE_CLOCK), s_pic, WIDE, NULL);
+    int pad = l.pad_top, x0 = 385 + NW_PLATE_CLOCK_W - NW_PLATE_LIVES_W;
+    CHECK(s_pic[(-7 + 13 + pad) * WIDE + x0 + 16] == WHITE);
+    CHECK(s_pic[(-7 + 14 + pad) * WIDE + x0] == FRAME && s_pic[(-7 + 14 + pad) * WIDE + x0 - 1] == WORLD);
+    CHECK(s_pic[(-7 + 14 + pad) * WIDE + 385 + 86] == FRAME && s_pic[(-7 + 14 + pad) * WIDE + 385 + 87] == WORLD);
+}
+
 int main(void)
 {
     test_ladder();
@@ -267,6 +297,7 @@ int main(void)
     test_build();
     test_build_time_off();
     test_draw();
+    test_draw_time_off();
     if (failures) {
         printf("wide_plates_test: %d failure(s)\n", failures);
         return 1;

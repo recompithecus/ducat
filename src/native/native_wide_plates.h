@@ -12,9 +12,10 @@
  *            the TIME box without tile row 2 (lines 16-23), its left notch
  *            straightened the same way, and the lives P.n cut from the
  *            centre group and placed under TIME. With the time off
- *            (Infinite time) the clock drops TIME: each line of its text
- *            (plate lines 8-16) is the box's line 16 (frame and background
- *            only), and the lives sit in that row. Pixels outside a plate
+ *            (Infinite time) the clock is the lives box: the TIME box's
+ *            first and last 17 columns (57 wide), its text rows the box's
+ *            line 16 (frame and background only), P.n centred in it, at
+ *            the clock's right edge. Pixels outside a plate
  *            row's frame stay the world's, so the boxes keep their rounded
  *            corners. TOTAL has no plate: while paused the game shows its
  *            pause screen in the band, and the modes show that band
@@ -53,6 +54,7 @@ typedef enum {
 #define NW_PLATE_FIELD_DEN     9
 #define NW_PLATE_PURSE_W       93 /* the left box, columns 9-101: six dots (48-95) fit once the notch is gone */
 #define NW_PLATE_CLOCK_W       87 /* the TIME box, columns 161-247 */
+#define NW_PLATE_LIVES_W       57 /* the clock with the time off: the TIME box's two ends around P.n */
 #define NW_PLATE_MAX_W         93
 /* Rows above the picture a composed picture may hold: a plate and its gap. */
 #define NW_PLATES_PAD_MAX (NW_PLATE_H + NW_PLATE_LETTERBOX_GAP)
@@ -93,8 +95,9 @@ typedef struct {
 void nw_plates_build(const NwHudSource *src, NwPlate plates[NW_PLATES], bool time_shown);
 
 /* Draw the plates in `shown` into picture (width columns, l->pad_top rows
- * above line 0, then the 240 lines), but not over a pixel front marks
- * (width x 240, NULL: none). Returns the pixels drawn. */
+ * above line 0, then the 240 lines), each at its place's right edge (a
+ * plate narrower than its place: the lives box), but not over a pixel front
+ * marks (width x 240, NULL: none). Returns the pixels drawn. */
 long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], unsigned shown, uint32_t *picture,
                     int width, const uint8_t *front);
 
