@@ -37,7 +37,8 @@ def render_frame(project, recipe, fid):
     base = project.base(fid)
     frame = labels.padded(frame, base.pad)
     if frame.places:
-        return base, frame, rig.render(frame, recipe, (base.rgba.shape[0] * 2, base.rgba.shape[1] * 2))
+        shape = (base.rgba.shape[0] * 2, base.rgba.shape[1] * 2)
+        return base, frame, rig.render(frame, recipe, shape, (base.pad[0] * 2, base.pad[1] * 2))
     return base, frame, paint.render(frame, recipe)
 
 
@@ -105,6 +106,15 @@ def check_all(project, fids=None):
         for a, b, anim in _anim_pairs(project, rendered):
             if fid in (a, b) and r.rig is None:
                 out.append(checks.check_volume(rendered[a], rendered[b], recipe, limits, f'{anim}: {a}-{b}'))
+            if fid in (a, b) and r.rig is not None and rendered[a][2].rig and rendered[b][2].rig:
+                out.append(checks.check_walk(rendered[a][2], rendered[b][2], recipe, limits, f'{anim}: {a}-{b}'))
+        if r.rig is not None:
+            for anim, spec in project.anims().items():
+                seq = [rendered[f][2] for f in spec['frames'] if f in rendered and rendered[f][2].rig]
+                if fid in spec['frames'] and len(seq) == len(spec['frames']):
+                    out.append(checks.check_bob(seq, recipe, limits, anim))
+            every = [x[2] for x in rendered.values() if x[2].rig is not None]
+            out.append(checks.check_pad(every, base, limits))
         report['frames'][fid] = {
             'file': f'{base.out_name}.png',
             'pass': all(c['pass'] for c in out),

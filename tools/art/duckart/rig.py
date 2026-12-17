@@ -40,24 +40,39 @@ class RigInfo:
     nes: dict = field(default_factory=dict)  # NES landmark name -> canvas (x, y)
 
 
-def part_grid(recipe, part, variant, where):
-    """Label grid of a part variant as code points (0 = empty)."""
+def part_spec(recipe, part, variant, where):
+    """(label grid as code points, pivot, points) of a part or one of its declared variants.
+
+    A variant either changes some cells of the part (`at` + `rows`), or is a drawing of its own
+    (`replace = true` with full `rows`, and its own `pivot` and `points` where they differ).
+    """
     spec = recipe.parts.get(part)
     if spec is None:
         raise ArtError(f'{where}: part {part!r} is not in the recipe [parts]')
     rows = [list(r) for r in spec['rows']]
+    pivot = tuple(spec.get('pivot', [0, 0]))
+    points = {k: tuple(v) for k, v in spec.get('points', {}).items()}
     if variant:
         var = spec.get('variants', {}).get(variant)
         if var is None:
             raise ArtError(f'{where}: part {part!r} has no variant {variant!r}')
-        x0, y0 = var.get('at', [0, 0])
-        for dy, row in enumerate(var['rows']):
-            for dx, c in enumerate(row):
-                if c != ' ':
-                    rows[y0 + dy][x0 + dx] = c
+        if var.get('replace'):
+            rows = [list(r) for r in var['rows']]
+        else:
+            x0, y0 = var.get('at', [0, 0])
+            for dy, row in enumerate(var['rows']):
+                for dx, c in enumerate(row):
+                    if c != ' ':
+                        rows[y0 + dy][x0 + dx] = c
+        pivot = tuple(var.get('pivot', pivot))
+        points.update({k: tuple(v) for k, v in var.get('points', {}).items()})
     a = np.array([[ord(c) for c in r] for r in rows], dtype=np.int32)
     a[a == ord('.')] = 0
-    return a
+    return a, pivot, points
+
+
+def part_grid(recipe, part, variant, where):
+    return part_spec(recipe, part, variant, where)[0]
 
 
 def transform(codes, points, flip, rot):
@@ -74,28 +89,53 @@ def transform(codes, points, flip, rot):
     return np.ascontiguousarray(codes), pts
 
 
-def build_instance(recipe, place, landmarks, where):
+def build_instance(recipe, place, target, where):
+    """One placement with its pivot on `target` (canvas x, y)."""
     part = place['part']
-    spec = recipe.parts.get(part)
-    if spec is None:
-        raise ArtError(f'{where}: part {part!r} is not in the recipe [parts]')
     variant, flip, rot = place.get('variant', ''), bool(place.get('flip', False)), int(place.get('rot', 0))
     if rot % 90:
         raise ArtError(f'{where}: rot is 0, 90, 180 or 270; a part is never rotated softly')
-    points = {k: tuple(v) for k, v in spec.get('points', {}).items()}
-    points['pivot'] = tuple(spec.get('pivot', [0, 0]))
-    codes, pts = transform(part_grid(recipe, part, variant, where), points, flip, rot // 90)
-    if 'at' in place:
-        target = tuple(place['at'])
-    elif place.get('on') in landmarks:
-        ox, oy = place.get('offset', [0, 0])
-        target = (landmarks[place['on']][0] + ox, landmarks[place['on']][1] + oy)
-    else:
-        raise ArtError(f'{where}: needs at = [x, y] or on = <a landmark of this frame>')
+    grid, pivot, points = part_spec(recipe, part, variant, where)
+    points['pivot'] = pivot
+    codes, pts = transform(grid, points, flip, rot // 90)
     origin = (target[0] - pts['pivot'][0], target[1] - pts['pivot'][1])
     rgb, role, tone, _forms = paint.paint_labels(codes, recipe, outline=False)
     canvas_pts = {k: (origin[0] + x, origin[1] + y) for k, (x, y) in pts.items()}
     return Instance(place.get('name', part), part, variant, flip, rot, origin, codes, rgb, role, tone, canvas_pts)
+
+
+def resolve(frame, recipe, marks, pad_px):
+    """Build every placement. `at` is a point of the dumped 2x canvas; `on` is an NES landmark of the
+    frame or a point of another placement ("torso.hip_near"), so parts hang on each other."""
+    built = {}
+    todo = list(enumerate(frame.places))
+    names = [pl.get('name', pl['part']) for pl in frame.places]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise ArtError(f'frame {frame.fid}: two placements are named {twice[0]!r}; give one a name')
+    while todo:
+        left = []
+        for i, place in todo:
+            ox, oy = place.get('offset', [0, 0])
+            if 'at' in place:
+                target = (place['at'][0] + pad_px[0], place['at'][1] + pad_px[1])
+            elif place.get('on') in marks:
+                target = (marks[place['on']][0] + ox, marks[place['on']][1] + oy)
+            else:
+                left.append((i, place))
+                continue
+            inst = build_instance(recipe, place, target, f'frame {frame.fid} place {i}')
+            built[i] = inst
+            for k, xy in inst.points.items():
+                marks[f'{inst.name}.{k}'] = xy
+        if len(left) == len(todo):
+            i, place = left[0]
+            raise ArtError(
+                f'frame {frame.fid} place {i} ({place["part"]}): needs at = [x, y] or on = <an NES landmark '
+                f'or "<placement>.<point>">; {place.get("on")!r} is not known'
+            )
+        todo = left
+    return [built[i] for i in range(len(frame.places))]
 
 
 def _stamp(r, info, i, inst):
@@ -139,7 +179,7 @@ def _lines_between(r, info, recipe):
         info.touched[y, x] = True
 
 
-def render(frame, recipe, shape):
+def render(frame, recipe, shape, pad_px=(0, 0)):
     """Compose one frame from its placements on a canvas of `shape` (h, w) art pixels."""
     h, w = shape
     r = paint.Render(
@@ -148,12 +188,8 @@ def render(frame, recipe, shape):
     )  # fmt: skip
     info = RigInfo([], np.full((h, w), -1, dtype=np.int32), np.zeros((h, w), dtype=bool))
     info.nes = {k: (int(round(v[0] * 2)), int(round(v[1] * 2))) for k, v in frame.landmarks.items()}
-    names = set()
-    for i, place in enumerate(frame.places):
-        inst = build_instance(recipe, place, info.nes, f'frame {frame.fid} place {i}')
-        if inst.name in names:
-            raise ArtError(f'frame {frame.fid}: two placements are named {inst.name!r}; give one a name')
-        names.add(inst.name)
+    marks = dict(info.nes)
+    for i, inst in enumerate(resolve(frame, recipe, marks, pad_px)):
         _stamp(r, info, i, inst)
         info.instances.append(inst)
     for i, inst in enumerate(info.instances):

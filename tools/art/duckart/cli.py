@@ -139,6 +139,36 @@ def cmd_parts(p, args):
     print(json.dumps(out))
 
 
+MEASURES = {  # name: (numerator marks, denominator marks); a size is mark_b - mark_a
+    'head_h/figure_h': (('head_top', 'head_bottom'), ('head_top', 'feet_bottom')),
+    'torso_h/figure_h': (('torso_top', 'torso_bottom'), ('head_top', 'feet_bottom')),
+    'legs_feet_h/figure_h': (('torso_bottom', 'feet_bottom'), ('head_top', 'feet_bottom')),
+    'torso_w/head_w': (('torso_left', 'torso_right'), ('head_left', 'head_right')),
+    'feet_w/head_w': (('feet_left', 'feet_right'), ('head_left', 'head_right')),
+    'foot_w/head_w': (('foot_left', 'foot_right'), ('head_left', 'head_right')),
+    'figure_w/figure_h': (('feet_left', 'feet_right'), ('head_top', 'feet_bottom')),
+}
+
+
+def cmd_measure(p, args):
+    """Ratios of each reference from the marks typed in project.toml [refs.<name>.marks] (reference pixels)."""
+    out = {}
+    for name, ref in _refs(p).items():
+        marks = ref.get('marks', {})
+        look.measure_view(ref['path'], ref.get('crop'), marks).save(p.out('ref', f'{name}.png'))
+        ratios = {}
+        for key, ((a, b), (c, d)) in MEASURES.items():
+            if all(m in marks for m in (a, b, c, d)) and marks[d] != marks[c]:
+                ratios[key] = round((marks[b] - marks[a]) / (marks[d] - marks[c]), 3)
+        out[name] = ratios
+    keys = sorted({k for r in out.values() for k in r})
+    out['mean'] = {
+        k: round(sum(r[k] for r in out.values() if k in r) / sum(1 for r in out.values() if k in r), 3) for k in keys
+    }
+    p.out('ref', 'measure.json').write_text(json.dumps(out, indent=1) + '\n')
+    print(json.dumps(out))
+
+
 def cmd_gif(p, args):
     _recipe, done = run.render_all(p)
     out = {}
@@ -149,19 +179,18 @@ def cmd_gif(p, args):
         if missing:
             say(f'{name}: frames {missing} are not labelled yet, skipped')
             continue
-        for kind in ('harness', 'nes'):
-            if kind == 'harness':
-                seq = [(done[f][2].rgba, tuple(2 * v for v in done[f][0].anchor)) for f in anim['frames']]
-                k = args.scale
-            else:
-                seq = [(done[f][0].rgba, done[f][0].anchor) for f in anim['frames']]
-                k = args.scale * 2
-            frames = look.gif_frames(seq, k)
-            # GIF time is in 1/100 s; the game holds each frame for `hold` frames at 60 Hz
-            ms = [max(20, round(h * 1000 / 60 / 10) * 10) for h in anim['hold']]
+        # GIF time is in 1/100 s; the game holds each picture for `hold` frames at 60 Hz
+        ms = [max(20, round(h * 1000 / 60 / 10) * 10) for h in anim['hold']]
+        art = look.gif_frames(
+            [(done[f][2].rgba, tuple(2 * v for v in done[f][0].anchor)) for f in anim['frames']], args.scale
+        )
+        nes = look.gif_frames([(done[f][0].rgba, done[f][0].anchor) for f in anim['frames']], args.scale * 2)
+        both = [look.side_by_side(a, b) for a, b in zip(nes, art)]
+        for kind, frames in (('harness', art), ('nes', nes), ('both', both)):
             path = p.out('gif', f'{name}-{kind}.gif')
             frames[0].save(path, save_all=True, append_images=frames[1:], duration=ms, loop=0, disposal=2)
             out[f'{name}-{kind}'] = str(path)
+        look.stack(both, horizontal=True).save(p.out('gif', f'{name}-both-strip.png'))
         strip = look.stack(
             look.gif_frames(
                 [(done[f][2].rgba, tuple(2 * v for v in done[f][0].anchor)) for f in anim['frames']], args.scale
@@ -249,6 +278,9 @@ def build_parser():
     s.add_argument('anims', nargs='*')
     s.add_argument('--scale', type=int, default=4)
     s.set_defaults(fn=cmd_gif)
+    sub.add_parser(
+        'measure', help='ratios of the references from the marks in project.toml; ruler pictures in out/ref'
+    ).set_defaults(fn=cmd_measure)
     s = sub.add_parser('parts', help='parts.png and head.png: the library parts at 8x beside the reference crops')
     s.add_argument('--scale', type=int, default=8)
     s.set_defaults(fn=cmd_parts)

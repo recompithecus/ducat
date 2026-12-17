@@ -120,6 +120,10 @@ def _check_part(name, part, by_label):
                 if c not in '. ' and c not in by_label:
                     raise ArtError(f'recipe [parts.{name}] {what} row {y}: letter {c!r} is in no material')
     for k, v in part.get('variants', {}).items():
+        if v.get('replace'):
+            if not v.get('rows') or len({len(r) for r in v['rows']}) != 1:
+                raise ArtError(f'recipe [parts.{name}] variant {k}: rows are missing or differ in width')
+            continue
         x0, y0 = v.get('at', [0, 0])
         if y0 + len(v.get('rows', [])) > len(rows) or any(x0 + len(r) > len(rows[0]) for r in v.get('rows', [])):
             raise ArtError(f'recipe [parts.{name}] variant {k}: it leaves the part grid')

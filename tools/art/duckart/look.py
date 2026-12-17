@@ -115,7 +115,7 @@ def tone_map(r, k):
     for y, x in zip(*np.nonzero(r.rgba[:, :, 3] > 0)):
         role = r.role[y, x]
         if role == paint.ROLE_FILL:
-            g = 70 + int(170 * r.tone[y, x] / top)
+            g = 70 + int(170 * max(int(r.tone[y, x]), 0) / top)
             rgba[y, x] = (g, g, g, 255)
         elif role == paint.ROLE_OUTLINE:
             rgba[y, x] = (0, 0, 0, 255)
@@ -243,3 +243,35 @@ def room_mock(room_1x, rgba, anchor, at, k=2):
     sprite = Image.fromarray(rgba, 'RGBA')
     big.paste(sprite, (at[0] * 2 - anchor[0], at[1] * 2 - anchor[1]), sprite)
     return big.resize((big.width * k, big.height * k), Image.NEAREST)
+
+
+def measure_view(path, crop, marks, k=3):
+    """A reference crop with rulers in its own pixels and the typed marks drawn, to check them by eye."""
+    im = Image.open(path).convert('RGB')
+    x0, y0, w, h = crop if crop else (0, 0, im.width, im.height)
+    im = im.crop((x0, y0, x0 + w, y0 + h)).resize((w * k, h * k), Image.NEAREST)
+    d = ImageDraw.Draw(im)
+    for name, v in marks.items():
+        if name.endswith(('_top', '_bottom')):
+            d.line([(0, (v - y0) * k), (im.width, (v - y0) * k)], fill=(255, 0, 255))
+            d.text((2, (v - y0) * k + 1), name, fill=(255, 0, 255), font=font())
+        else:
+            d.line([((v - x0) * k, 0), ((v - x0) * k, im.height)], fill=(0, 255, 255))
+            d.text(((v - x0) * k + 2, 2 + 10 * (len(name) % 5)), name, fill=(0, 255, 255), font=font())
+    pad = 26
+    out = Image.new('RGB', (im.width + pad, im.height + pad), BG2)
+    out.paste(im, (pad, pad))
+    d = ImageDraw.Draw(out)
+    for x in range(0, w, 10):
+        d.text((pad + x * k, 2 + 9 * ((x // 10) % 2)), str(x0 + x), fill=TEXT, font=font())
+    for y in range(0, h, 10):
+        d.text((0, pad + y * k - 4), str(y0 + y), fill=TEXT, font=font())
+    return out
+
+
+def side_by_side(left, right, gap=8):
+    """Two pictures on one ground line (bottom aligned)."""
+    out = Image.new('RGB', (left.width + gap + right.width, max(left.height, right.height)), BG2)
+    out.paste(left, (0, out.height - left.height))
+    out.paste(right, (left.width + gap, out.height - right.height))
+    return out

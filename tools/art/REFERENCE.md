@@ -17,8 +17,9 @@ Exit codes: 0 pass, 2 input or usage error, 3 a check failed.
 | `check <frame> --png <file>` | Picture checks on an outside PNG for that base (an earlier attempt) | JSON on stdout |
 | `look [frames] [--scale N]` | Looking sheet and 10x view per frame | `out/look/<id>.png`, `out/look/<id>-big.png` |
 | `sheet [--scale N]` | NES, each `[sheet] columns` folder (earlier attempts) and this render at equal scale | `sheet.png` |
+| `measure` | Ratios of each reference from the marks in `project.toml`, and their mean; ruler pictures with the marks drawn | `out/ref/measure.json`, `out/ref/<name>.png` |
 | `parts [--scale N]` | Every library part and variant painted alone, beside the reference crops | `parts.png`, `head.png` |
-| `gif [anims] [--scale N]` | Animation of the harness frames and of the NES frames at the hold lengths, and a strip | `out/gif/<anim>-harness.gif`, `-nes.gif`, `-strip.png` |
+| `gif [anims] [--scale N]` | Animation of the harness frames, of the NES frames, and of both side by side, at the hold lengths; strips | `out/gif/<anim>-harness.gif`, `-nes.gif`, `-both.gif`, `-strip.png`, `-both-strip.png` |
 | `mock [frames] [--nes] [--scale N]` | The frame in the dumped room | `out/mock/<id>.png` |
 | `pack` | Renders, runs `check`; copies only passing frames; removes the pack file of a failed frame | `pack/mod.toml`, `pack/sprites@2x/<group>/<id>_<2x>_<2y>.png` |
 
@@ -48,8 +49,12 @@ dump = "../art/dump/raw/sprites/00"     # where ingest reads
 [anims.walk]
 frames = ["05", "06", "07", "06"]
 hold = [8, 8, 8, 8]                     # game frames at 60 Hz per picture
-[refs]
-large = { path = "../refs/ref3.png", crop = [x, y, w, h] }
+[refs.large]
+path = "../refs/ref3.png"
+crop = [x, y, w, h]
+[refs.large.marks]                      # reference pixels, read off out/ref/large.png; for `measure`
+head_top = 22                           # also head_bottom, torso_top, torso_bottom, feet_bottom,
+head_left = 172                         # head_right, torso_left, torso_right, feet_left, feet_right, foot_left, foot_right
 [room]
 tilemap = "..."; tiles = "..."; at = [x, y]   # the anchor's place in 1x room pixels
 air = ["08"]; air_rise = 20
@@ -70,8 +75,8 @@ foot_near = [5.5, 31.5]
 [[place]]          # rig frames: placements back to front
 part = "head"
 name = "head"      # default: the part's name; must be unique in the frame
-on = "beak"        # the pivot goes on this landmark (+ offset = [dx, dy]) ...
-# at = [8, 43]     # ... or on this point, art pixels of the grown canvas
+on = "beak"        # the pivot goes on this NES landmark or on "<placement>.<point>" (+ offset = [dx, dy]) ...
+# at = [8, 43]     # ... or on this point, art pixels of the dumped 2x canvas
 variant = "open"   # optional, a variant the part declares
 flip = false       # mirror left-right
 rot = 0            # 0, 90, 180, 270 clockwise; nothing else
@@ -127,14 +132,21 @@ rows = ["....HHHH....", "..."]
 [parts.head.variants.open]   # cells that differ: letters, '.' to clear, space to keep
 at = [0, 36]
 rows = ["..MMMM"]
+[parts.torso.variants.lean]  # or a drawing of its own, with its own pivot and points where they differ
+replace = true
+pivot = [12, 0]
+rows = ["...", "..."]
 [rig]
 line = "ink"                 # the line a part in front draws on the part behind
 required = ["head", "torso"] # placement names every frame needs
 joints = [["head", "torso"]] # pairs that must touch or overlap
 [rig.match]                  # art point against NES landmark
 "foot_near.contact" = { nes = "foot_near", tol = 4 }
-[rig.proportions]            # height of a group of placements over another ("figure" = everything)
-head_to_torso = { of = ["head"], to = ["torso"], target = 2.1, tol = 0.08 }
+[rig.proportions]            # size of a group of placements over another ("figure" = everything)
+head_h = { of = ["head"], to = "figure", target = 0.51, tol = 0.06, frames = ["04"] }   # axis = "h" (default) or "w"
+[rig.motion]
+points = ["foot_near.contact", "foot_far.contact"]   # leg landmarks that must move between neighbouring frames
+bob = "torso.pivot"                                   # the point whose height must change over an animation
 [rig.features]               # letters that must read against what is around them
 spectacles = "q"
 [required]                   # traced frames only
@@ -184,8 +196,13 @@ PNG. R: rig frames only. T: traced frames only. The rest run on both.
 | `JOINT_GAP` R | Joint partners that touch or overlap by fewer cells than the limit; the figure in more than one piece. The value also lists every placement with its variant, flip and turn | `joint_min_px` 3 |
 | `LANDMARK_OFF` R | Art point minus NES landmark, the larger of x and y | `landmark_tol` 4 art px, or the match's own `tol` |
 | `PAST_CANVAS` R | Art pixels the figure goes past the dumped 2x canvas, per side | `past_canvas_max` 8 |
-| `PROPORTION_OFF` R | Height of one group of placements over another, against the recipe's target | `proportion_tol` 0.08 |
-| `CONTRAST_LOW` R | Touching placements and named features: share of the common border where the two colours differ by `contrast_luma_min` (28) in luma, or by `contrast_hue_min` (30 degrees) in hue with both saturated; borders shorter than `contrast_border_px` (6) are skipped; two line pixels count as separated | `contrast_share_min` 0.6 |
+| `PROPORTION_OFF` R | Height or width of one group of placements over another or over the figure, against the target the recipe took from the measured references | the proportion's `tol`, else `proportion_tol` 0.08 |
+| `FIGURE_FILL` R | Figure bounding box over the dumped 2x canvas | height 0.8 to 1.15, width 0.7 to 1.15 |
+| `TOO_MANY_VARIANTS` R | Declared variants per library part | `variants_max` 4 |
+| `WALK_FROZEN` R | Largest move of a `[rig.motion]` point between neighbouring animation frames | `walk_move_min` 4 art px |
+| `BOB_OFF` R | Vertical travel of the `[rig.motion] bob` point over an animation | `bob_min` 1 to `bob_max` 3 art px |
+| `CANVAS_PAD_LOOSE` R | Canvas pad against what the frames go past the dumped canvas plus `pad_slack_max` (1 art px), rounded up to a game pixel | equal or smaller |
+| `CONTRAST_LOW` R | Touching placements and named features: share of the common border where the two colours differ by `contrast_luma_min` (28) in luma, or by `contrast_hue_min` (30 degrees) in hue with both saturated; borders shorter than `contrast_border_px` (6) are skipped; two line pixels count as separated, and a fill pixel beside a line pixel needs half the difference | `contrast_share_min` 0.6 |
 | `PART_MISSING` T | Required part letters with fewer than `part_min_px` (2) art px | none |
 | `STAMP_MISSING` T | Required stamps: share of the stamp's pixels in the final picture | `stamp_intact_min` 0.9 |
 | `TOO_MANY_PATCH_PIXELS` | Hand-typed pixels of the frame (label and colour patches) | `patch_px_max` 24 |

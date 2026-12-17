@@ -21,6 +21,15 @@ DEFAULT_LIMITS = {
     'past_canvas_max': 8,  # rig: art pixels a frame may go past the dumped 2x canvas, per side
     'joint_min_px': 3,  # rig: cells of a part that touch or overlap its joint partner
     'proportion_tol': 0.08,  # rig: a proportion against its target
+    'fill_h_min': 0.8,  # rig: figure height over the dumped 2x canvas height
+    'fill_h_max': 1.15,
+    'fill_w_min': 0.7,  # rig: figure width over the dumped 2x canvas width
+    'fill_w_max': 1.15,
+    'walk_move_min': 4,  # rig: a leg landmark moves at least this far between neighbouring animation frames
+    'bob_min': 1,  # rig: the body's vertical travel over an animation, art px
+    'bob_max': 3,
+    'variants_max': 4,  # rig: declared variants per part
+    'pad_slack_max': 1,  # rig: art px of canvas pad beyond what the frames use, rounded up to a game pixel
     'contrast_luma_min': 28,  # touching parts: luma difference (0-255) across the border...
     'contrast_hue_min': 30,  # ...or hue difference in degrees, both colours saturated
     'contrast_share_min': 0.6,  # share of the border that must show one of the two
@@ -153,7 +162,10 @@ def load_project(root):
     f = root / 'project.toml'
     if not f.exists():
         raise ArtError(f'{f} not found: --project must name a folder with project.toml')
-    cfg = tomllib.loads(f.read_text())
+    try:
+        cfg = tomllib.loads(f.read_text())
+    except tomllib.TOMLDecodeError as e:
+        raise ArtError(f'project.toml: {e}') from e
     limits = dict(DEFAULT_LIMITS)
     unknown = set(cfg.get('limits', {})) - set(DEFAULT_LIMITS)
     if unknown:

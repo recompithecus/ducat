@@ -503,19 +503,20 @@ def hue_sat(c):
     return h * 60.0, d / hi
 
 
-def separated(a, b, limits):
+def separated(a, b, limits, scale=1.0):
     """Two colours read as two things: enough luma difference, or enough hue difference when both are saturated."""
-    if abs(luma(a) - luma(b)) >= limits['contrast_luma_min']:
+    if abs(luma(a) - luma(b)) >= limits['contrast_luma_min'] * scale:
         return True
     (ha, sa), (hb, sb) = hue_sat(a), hue_sat(b)
     turn = abs(ha - hb)
-    return sa >= 0.25 and sb >= 0.25 and min(turn, 360 - turn) >= limits['contrast_hue_min']
+    return sa >= 0.25 and sb >= 0.25 and min(turn, 360 - turn) >= limits['contrast_hue_min'] * scale
 
 
 def border_contrast(r, a, b, limits):
     """(border length, share of it that is separated) between two masks, over 4-connected pixel pairs.
 
-    A pair of two line or outline pixels counts as separated: the line is the separation.
+    A pair of two line or outline pixels counts as separated: the line is the separation. Where one
+    of the two is a line pixel, the fill beside it needs half the difference.
     """
     total = ok = 0
     inked = (r.role == paint.ROLE_LINE) | (r.role == paint.ROLE_OUTLINE)
@@ -527,7 +528,8 @@ def border_contrast(r, a, b, limits):
                 ok += 1
             else:
                 one = tuple(int(v) for v in r.rgba[y, x, :3])
-                ok += separated(one, tuple(int(v) for v in r.rgba[y - dy, x - dx, :3]), limits)
+                two = tuple(int(v) for v in r.rgba[y - dy, x - dx, :3])
+                ok += separated(one, two, limits, 0.5 if inked[y, x] or inked[y - dy, x - dx] else 1.0)
     return total, (ok / total if total else 1.0)
 
 
@@ -649,15 +651,7 @@ def check_landmarks(r, base, recipe, limits):
             seen[art] = [dx, dy]
             if max(abs(dx), abs(dy)) > tol:
                 off[art] = {'offset': [dx, dy], 'tol': tol}
-    left, top, right, bottom = (2 * v for v in base.pad)
-    h, w = r.labels.shape
-    ys, xs = np.nonzero(r.rgba[:, :, 3] > 0)
-    past = {'left': 0, 'top': 0, 'right': 0, 'bottom': 0}
-    if len(ys):
-        past = {
-            'left': max(0, left - int(xs.min())), 'top': max(0, top - int(ys.min())),
-            'right': max(0, int(xs.max()) - (w - right - 1)), 'bottom': max(0, int(ys.max()) - (h - bottom - 1)),
-        }  # fmt: skip
+    past = past_canvas(r, base)
     over = {k: v for k, v in past.items() if v > limits['past_canvas_max']}
     return [
         result(
@@ -677,31 +671,122 @@ def check_landmarks(r, base, recipe, limits):
     ]
 
 
-def check_proportions(r, recipe, limits):
-    info = r.rig
-    by_name = {i.name: i for i in info.instances}
-    opaque = r.rgba[:, :, 3] > 0
+def _extent(r, what, axis):
+    """Height or width in art px of the figure, or of the union of the named placements."""
+    by_name = {i.name: i for i in r.rig.instances}
+    if what == 'figure':
+        mask = r.rgba[:, :, 3] > 0
+    else:
+        masks = [by_name[n].mask for n in what if n in by_name]
+        if not masks:
+            return 0
+        mask = np.any(masks, axis=0)
+    idx = np.nonzero(mask.any(axis=1 if axis == 'h' else 0))[0]
+    return int(idx[-1] - idx[0] + 1) if len(idx) else 0
 
-    def height(what):
-        mask = opaque if what == 'figure' else np.any([by_name[n].mask for n in what if n in by_name], axis=0)
-        ys = np.nonzero(np.atleast_2d(mask).any(axis=1))[0]
-        return int(ys[-1] - ys[0] + 1) if len(ys) else 0
 
+def check_proportions(r, frame, recipe, limits):
+    """Each proportion is `of` over `to` (heights or widths) against a target measured on the references."""
     off = {}
     seen = {}
     for name, spec in recipe.rig.get('proportions', {}).items():
-        top, bottom = height(spec['of']), height(spec['to'])
+        if 'frames' in spec and frame.fid not in spec['frames']:
+            continue
+        axis = spec.get('axis', 'h')
+        top, bottom = _extent(r, spec['of'], axis), _extent(r, spec['to'], spec.get('to_axis', axis))
         if top and bottom:
             ratio = round(top / bottom, 3)
             seen[name] = ratio
             if abs(ratio - spec['target']) > spec.get('tol', limits['proportion_tol']):
-                off[name] = {'ratio': ratio, 'target': spec['target']}
+                off[name] = {'ratio': ratio, 'target': spec['target'], 'tol': spec.get('tol', limits['proportion_tol'])}
+    what = 'size of one group of parts over another (or over the figure), against the target the recipe took from the references'
+    return result('PROPORTION_OFF', not off, {'off': off, 'ratios': seen}, limits['proportion_tol'], what)
+
+
+def check_fill(r, base, limits):
+    """The figure uses its container: bounding box against the dumped 2x canvas."""
+    left, top, right, bottom = (2 * v for v in base.pad)
+    h, w = r.labels.shape
+    fh = round(_extent(r, 'figure', 'h') / (h - top - bottom), 3)
+    fw = round(_extent(r, 'figure', 'w') / (w - left - right), 3)
+    ok = limits['fill_h_min'] <= fh <= limits['fill_h_max'] and limits['fill_w_min'] <= fw <= limits['fill_w_max']
+    limit = {
+        'height': [limits['fill_h_min'], limits['fill_h_max']],
+        'width': [limits['fill_w_min'], limits['fill_w_max']],
+    }
     return result(
-        'PROPORTION_OFF',
-        not off,
-        {'off': off, 'ratios': seen},
-        limits['proportion_tol'],
-        'height of one group of parts over the height of another, against the target in the recipe',
+        'FIGURE_FILL',
+        ok,
+        {'height': fh, 'width': fw},
+        limit,
+        'figure bounding box over the dumped 2x canvas, height and width',
+    )
+
+
+def check_variants(recipe, limits):
+    count = {name: len(part.get('variants', {})) for name, part in recipe.parts.items()}
+    over = {k: v for k, v in count.items() if v > limits['variants_max']}
+    return result('TOO_MANY_VARIANTS', not over, count, limits['variants_max'], 'declared variants per library part')
+
+
+def check_walk(ra, rb, recipe, limits, pair):
+    """Neighbouring animation frames must differ in the leg landmarks: no frozen walk."""
+    moves = {}
+    for point in recipe.rig.get('motion', {}).get('points', []):
+        if point in ra.landmarks and point in rb.landmarks:
+            (ax, ay), (bx, by) = ra.landmarks[point], rb.landmarks[point]
+            moves[point] = max(abs(ax - bx), abs(ay - by))
+    best = max(moves.values()) if moves else 0
+    return result(
+        'WALK_FROZEN',
+        best >= limits['walk_move_min'],
+        {'pair': pair, 'moves': moves},
+        limits['walk_move_min'],
+        'largest move of a leg landmark between neighbouring animation frames, art px',
+    )
+
+
+def check_bob(seq, recipe, limits, anim):
+    """The body rises and falls over the animation."""
+    point = recipe.rig.get('motion', {}).get('bob')
+    ys = [r.landmarks[point][1] for r in seq if point in r.landmarks]
+    travel = max(ys) - min(ys) if ys else 0
+    ok = not point or limits['bob_min'] <= travel <= limits['bob_max']
+    return result(
+        'BOB_OFF',
+        ok,
+        {'anim': anim, 'point': point, 'y': ys, 'travel': travel},
+        [limits['bob_min'], limits['bob_max']],
+        'vertical travel of the body point over the animation, art px',
+    )
+
+
+def past_canvas(r, base):
+    left, top, right, bottom = (2 * v for v in base.pad)
+    h, w = r.labels.shape
+    ys, xs = np.nonzero(r.rgba[:, :, 3] > 0)
+    if not len(ys):
+        return {'left': 0, 'top': 0, 'right': 0, 'bottom': 0}
+    return {
+        'left': max(0, left - int(xs.min())), 'top': max(0, top - int(ys.min())),
+        'right': max(0, int(xs.max()) - (w - right - 1)), 'bottom': max(0, int(ys.max()) - (h - bottom - 1)),
+    }  # fmt: skip
+
+
+def check_pad(every, base, limits):
+    """The canvas pad is what the frames use plus the slack, rounded up to a game pixel; no more."""
+    need = {}
+    for i, side in enumerate(('left', 'top', 'right', 'bottom')):
+        used = max(past_canvas(r, base)[side] for r in every)
+        need[side] = -(-(used + limits['pad_slack_max']) // 2) if used else 0
+    have = dict(zip(('left', 'top', 'right', 'bottom'), base.pad))
+    loose = {k: {'pad': have[k], 'needed': need[k]} for k in have if have[k] > need[k]}
+    return result(
+        'CANVAS_PAD_LOOSE',
+        not loose,
+        {'pad': have, 'needed': need},
+        limits['pad_slack_max'],
+        'canvas pad in game pixels against what the frames go past the dumped canvas, plus the slack',
     )
 
 
@@ -709,6 +794,8 @@ def rig_checks(r, frame, base, recipe, limits):
     out = check_part_pixels(r)
     out += check_rig_structure(r, frame, base, recipe, limits)
     out += check_landmarks(r, base, recipe, limits)
-    out.append(check_proportions(r, recipe, limits))
+    out.append(check_proportions(r, frame, recipe, limits))
+    out.append(check_fill(r, base, limits))
+    out.append(check_variants(recipe, limits))
     out.append(check_contrast(r, recipe, limits))
     return out
