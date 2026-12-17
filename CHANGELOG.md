@@ -87,6 +87,10 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   HUD covers them: an object in the band (the Transylvania ghost) now passes behind the purse and
   TIME plates instead of in front. Scrooge and the game's own sprites let into the band stay in
   front (docs/WIDESCREEN.md "HUD modes").
+- Compact and Hidden HUD draw the Amazon spider's thread up to the top of the picture: the game's
+  thread is a fixed length, and once the spider dropped its top end hung in mid-air where the HUD no
+  longer covers it (docs/WIDESCREEN.md "The dangler's thread"). Original and Widescreen off keep the
+  console's picture, with its short gap under the HUD.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

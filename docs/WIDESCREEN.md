@@ -1484,6 +1484,21 @@ So an object in the margins shows whole above line 48, and an object that leaves
 high up is no longer cut at the guest's edge. Original draws none of this (its band is the HUD), and
 `--wide-band-sprites off` turns it off with the band fill's own sprites.
 
+**The dangler's thread.** The dangler (kind 6, `Obj_Dangler`: the Amazon's spider) hangs from a
+thread that its metasprite draws as a fixed column of 11 sprites of one tile above its body, from
+OAM Y - 104 to Y - 17 (action `$10`, metasprites `$20` and `$21`, bank 5). Under its ceiling it rests
+where the column runs past the screen's top (Y 80 in the Amazon's row 2: the builder's Y carry drops
+the top three sprites and the HUD covers the rest). As it drops (3 pixels a frame, to Y `$B0` or
+until it is within 24 pixels of Scrooge's Y) the whole column comes down with it, so its top end shows. On the console it
+shows only on the lines from the HUD's bottom (line 48) to Y - 105, once Y passes 152: 7 lines at Y
+158, 24 at `$B0`. With the band filled it shows from line 0, a thread that ends in the stone. While the
+band shows the world, the band and whole lists (`nw_actors_build_band`, `nw_actors_build_all`)
+continue the column upward, 8 lines at a time, until it covers line 0, with the art's own sprite there
+that the Y carry dropped (`thread`, `cut`). They are drawn by the band sprites' rules: in the guest's
+columns over the band's world and the guest's background, in the margins, and for objects off the
+page or parked. The thread of a dangler at rest gains line 0. Original and Widescreen off draw none of
+it, so the console's own gap stays in Original (results below).
+
 **Hidden's reveals** (`native_wide_reveal.h`, stepped once after every machine frame from the RAM,
 so they follow the run's frames, not the wall clock or which frames the window showed):
 
@@ -1759,6 +1774,52 @@ which is what looked like the 4:3 picture.
 | `--wide-continuity off` | RAM hash and `--wide-log` identical to 1615cef on the seven routes |
 | No `--wide-*` option | RAM hash identical to 1615cef on the five full routes |
 | Actors on (`--wide-objects on --lag faithful`, Compact) | RAM differs from 1615cef from the land's entry: frame 355 (Amazon), 375 (Transylvania, Mines), 415 (Himalayas), 533 (Moon). The objects log shows the game's window active from frame 339 of the Amazon (before 361): the hookup above, intended |
+
+## Results: the dangler's thread (2026-12-17, unzen, ROMLESS builds on Linux)
+
+Base 1615cef, fix 4074f3d ("The dangler's thread" under "HUD modes"). unzen had no owner session (no
+`korri-game-*` unit, no Jellyfin transcode) at any start. GCC Release; offline renders and the window
+player in Xvfb (software rendering) with the frame harness's test hooks. Not Windows evidence. Proof:
+`proof/2026-12-17-spider-string/` in the main checkout (ignored).
+
+No route had a live dangler ("Resident kinds"), so the case comes from a state: the Amazon state of
+frame 1600 with `$7E = $86` poked in (warp 6: row 2, Scrooge at world X 1120, the respawn table's own
+entry), then a route that walks right, waits for the thrower to pass and stands under the first
+spider (record 71, world X 1360). The spider rests at Y 80, drops from route frame 2174 and reaches Y
+158 at 2198 (Scrooge at Y 180), then climbs back by 2237. The same input does this with Widescreen
+actors off and on, at both shapes.
+
+Where the thread ends at the bottom of the drop (window frame 199, route frame 2199, picture lines,
+both shapes the same):
+
+| Picture | Thread drawn | Gap above it |
+|---|---|---|
+| Widescreen off (the console) | lines 55-172 | lines 48-54 under the HUD (7 lines) |
+| Original, actors off or on | lines 55-172 | lines 48-54 under the docked HUD |
+| Compact or Hidden, before | lines 55-172 | lines 0-54 in the band's world (55 lines) |
+| Compact or Hidden, after | lines 0-172 | none |
+
+The thread is the metasprite's (11 sprites, ROM bank 5); neither the handler nor the band code writes
+or culls background tiles for it, and the Widescreen actors logic loses none of its sprites: the
+margins and the guest's columns draw the same column. The console's own gap is the column's fixed
+length. Without the sprite compositor (No sprite flicker off, and every offline guest picture) the
+console also loses the thread's top sprites on every other frame where two spiders are built: the
+builder fills all 64 OAM entries, and the slot built last loses its last sprites, the top of the
+thread (route frame 2199 offline: the thread from line 71). The window's compositor draws them.
+
+| Check (fix against base) | Result |
+|---|---|
+| Unit tests | the eight wide tests ok; `wide_actors_test` adds the thread (`test_thread`) |
+| clang-format 23.1.5 | the 3 changed C files: no change after the format pass |
+| RAM hash, spider route (659 frames) | base = fix with no option, and with Widescreen in each HUD mode, actors off and on, at 1920x1080 and 2688x1216 (13 of 13); the HUD mode changes no RAM; actors off equals no option |
+| Original's picture, spider route | identical on 659 of 659 frames, actors off and on, both shapes |
+| Compact and Hidden pictures, spider route | differ on the frames with a live dangler only: 139 of 659 (actors off), 554 and 493 of 659 (actors on, 2688x1216 and 1920x1080, where the spiders are live in the margins earlier) |
+| Five full routes, 2688x1216, Compact with actors (`--lag faithful`) and without | RAM hash and every frame's picture identical, 10 of 10 (9,480 to 13,400 frames each) |
+| Window, 2 shapes x 6 settings, 120 frames from a state at route frame 2150 | Widescreen off (actors on and Compact in the file), Original actors off, Original actors on: fix = base in pixels and RAM on 120 of 120 frames, 6 of 6; Compact and Hidden: RAM = base's and = Original's, pixels differ on 120 of 120 frames (the thread's line 0 at rest, the thread to the top while it drops) |
+
+Not verified: the Himalayas' kind-6 records (not reached), a dangler whose metasprite has no column,
+a dangler parked by Widescreen actors (the band list covers it, no run had one), Windows and the
+phone's build, live resize.
 
 ## Not built (follow-ups)
 

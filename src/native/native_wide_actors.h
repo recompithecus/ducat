@@ -56,6 +56,7 @@ typedef struct {
     bool anchor_on; /* the slot's X is on the camera's page: the builder drew it */
     bool x_fits;    /* the builder's carry test across X passes (it kept this sprite) */
     bool cut;       /* the builder deletes it in the HUD band (nw_actors_build_all only) */
+    bool thread;    /* a dangler's thread continued past its art, also cut (band and whole lists only) */
 } NwActorSprite;
 
 /* The sprites of the live world objects in game->ram, front first. */
@@ -64,12 +65,17 @@ int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap);
 /* The sprites the builder deletes in the HUD band (an OAM Y under $30, for
  * every slot but Scrooge's and those whose $0600 bit 4 lets them in): of
  * the live world objects on the camera's page, those both of the builder's
- * carry tests keep, front first. The machine draws none of them. */
+ * carry tests keep, front first. The machine draws none of them. A dangler
+ * (kind 6) also gets its thread continued upward to the top of the screen,
+ * where it reaches at rest (marked thread): its art is a fixed column of 11
+ * tiles that the HUD hides the top of, and the band shows the world. */
 int nw_actors_build_band(const NwGame *game, NwActorSprite *out, int cap);
 
 /* Every sprite of the live world objects, those the builder deletes in the
- * HUD band too (marked cut, wherever the slot's X), in the builder's order:
- * the band's sprites while the band shows the world (native_wide.h). */
+ * HUD band too (marked cut, wherever the slot's X), in the builder's order,
+ * and the danglers' threads continued (marked cut and thread, as
+ * nw_actors_build_band): the band's sprites while the band shows the world
+ * (native_wide.h). */
 int nw_actors_build_all(const NwGame *game, NwActorSprite *out, int cap);
 
 typedef struct {
