@@ -30,9 +30,10 @@ The keys live in `[Game]` because the host rewrites `[Display]` from its own lis
 whenever it saves. Everything but Frame pacing applies at once. With Widescreen on, the native
 window draws the Hor+ picture of docs/WIDESCREEN.md at a whole scale of its own: Integer scaling,
 Pixels and Crop overscan do not apply to it (the menu greys them out), Pixel aspect and HUD split
-line do. The title, Land Select and the ending fill the margins with their own border
-(docs/WIDESCREEN.md "Menus"). HUD and Widescreen actors are greyed out while Widescreen is off and in
-force only with it.
+line do. Land Select and the ending fill the margins with their own border
+(docs/WIDESCREEN.md "Menus"); the title with side margins shows the ending's wall and gold and
+Launchpad's clouds, without its credit lines (docs/WIDESCREEN.md "Title"). HUD and Widescreen
+actors are greyed out while Widescreen is off and in force only with it.
 HUD chooses how the HUD sits over the wide picture: Original (the game's band, its boxes docked to
 the picture's edges), Compact or Hidden (the band shows the level and the game's own boxes come
 back as plates in the top corners, always or only when a value changes; docs/WIDESCREEN.md "HUD

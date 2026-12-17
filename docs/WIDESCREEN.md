@@ -22,6 +22,8 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide.[ch]` | The picture: the decoded pages drawn by the native renderer, the guest frame placed on top, the seam check |
 | `src/native/native_wide_menu.[ch]` | The full-screen menus (title, Land Select, the ending's screens): their border repeated in the margins |
 | `tests/wide_menu_test.c` | Unit test of the menus' margins: the layout over the window ladder, the gate, the drawing (no ROM) |
+| `src/native/native_wide_title.[ch]` | The title's picture with side margins: the sky, Launchpad's clouds, the ending's wall and gold, the credit rows left out ("Title") |
+| `tests/wide_title_test.c` | Unit test of the title's picture: the layout over the window ladder and every width, the tiles through made-up CHR lists, the fade, the drawing (no ROM) |
 | `src/native/native_wide_dump.[ch]` | `ducktales_native --wide-*`: window PNGs, game-pixel PNGs for a video, a per-frame log |
 | `src/native/native_wide_window.[ch]` | The player's window: the plan for this frame's drawable, the picture of the last machine frame, the rectangle it is drawn to |
 | `src/native/native_wide_edits.[ch]` | The tile edit model: what the nametables hold beyond the level data, by world block |
@@ -197,7 +199,7 @@ with `--lag faithful`, and a poke run of the ending, `$AC` = 1, as GAME-STATE.md
 
 | Screen | Drawn as | Past the 256 columns | Margins |
 |---|---|---|---|
-| Title (`$D4E6`) | one segment, scroll 0, nametable 0; backdrop `$11`; Scrooge's head is 25 sprites; columns 0-3 and 29-31 hold the blank tile `$24` | nametable 1 cleared to `$24` (`$D50C`) | the blue field |
+| Title (`$D4E6`) | one segment, scroll 0, nametable 0; backdrop `$11`; Scrooge's head is 25 sprites; columns 0-3 and 29-31 hold the blank tile `$24` | nametable 1 cleared to `$24` (`$D50C`) | the title's picture ("Title"); the blue field when its tiles do not verify |
 | Land Select (`$D630`), with the LAND CLEAR tally and the bank transfer | one segment, scroll 0, nametable 0; the curtain (fabric `64 65 75`, swag, tie band `66 67 / 38 39 / 74 74`, hem `3A 3B`) in columns 0-1 and 30-31, the stage floor `A4 A5 / B4 B5` on rows 28-29 | first visit: nametable 1 blank; after a land: that land's stale screens, drawn with Land Select's tiles | the curtain fabric with its tie band and hem, the floor |
 | Ending: the money pile | one segment, nametable 0: sky and a brick wall | nametable 1: the next screen (Duck Press) | the sky and the bricks |
 | Ending: Duck Press | one segment, nametable 1 (X = `$100`): the page on a blue border | - | the blue border |
@@ -232,6 +234,128 @@ land entry). Game over is the time box's sprites over a wide gameplay frame. The
   the band stops at the seam. Flipped tiles: the NES background cannot flip a tile, so it would not
   read as the game's art. Nametable 1: never shown, it holds stale level tiles or the next screen.
   The mocks of these are in the proof folder.
+
+## Title
+
+With side margins the title is a picture of its own, from the round-2 brief's variant S (Launchpad's
+sky; proof folder `2026-12-17-title-moneybin-v2`). Simon's playtest of 2026-12-17 asked for more
+than the plain blue field. The picture uses only the game's own tiles, palette entries and scale.
+
+- **Where.** A menu frame (above) whose loaded palette (`$0100`) is the title's: background set
+  `$60` read from the PRG (`Title_Chr`, `$D534`), the backdrop `$11` in `$0110` and the cursor's
+  `$2C`/`$20` in `$011A`, `$011E`, `$011F`. This holds through the title's fade-in, the title and its
+  fade-out; Land Select loads its own palette. Each line's background must be on (a blanked frame
+  keeps the menus' margins, the backdrop). With no margin (4:3, 8:7, or Widescreen off) the title is
+  the original, credits included.
+- **Kept.** The guest's rows 0-151 (the logo, the TM, GAME START, the difficulty row, Scrooge's
+  sprites and the cursor) stay the guest picture, pixel for pixel. Rows 152-239 hold only the five
+  green credit lines and the backdrop, so in the guest's columns they show the composition instead.
+  The game still writes the lines: nothing changes in RAM, the PPU state or the machine picture.
+  The About page carries the five lines word for word.
+- **Composition**, back to front: the sky `$11`; Launchpad's clouds (the sky scene, `$78` = 2: top
+  `9D 9E`, middle `AE 25.. AF`, bottom `BE BF`, colours `21 20 11`), 4 or 6 tiles wide, in rows 3-14
+  of the margins and at least 3 tiles from each seam; the ending's brick wall (`D6`/`D7` by column
+  and row parity, colours `11 16 27 0F`) on rows 24-29 across every column of the picture; piles of
+  the ending's gold (colours `27 20 17`, colour 0 the sky) standing on row 23.
+- **Piles.** Four sizes from the ending's pile tiles (`B4` and `B7` edges, `B5`/`B6` coins,
+  `A5`/`A6` lumps, `A8 A9 / B8 B9` bags, `A7` a bag on the edge): BIG, 16x6, is the ending's own
+  pile (nametable 0, rows 18-23, columns 12-27); MED 12x5, SMALL 8x4 and TINY 4x2 follow its rules.
+  Each side has a list by guest tile column (the guest is 0-31, the left margin below 0, the right
+  margin from 32): left (-13 BIG) (-3 TINY) (-23 SMALL) (-36 MED) (-41 TINY) (-60 BIG), right (28 MED)
+  (27 SMALL) (41 TINY) (47 SMALL) (58 BIG) (78 MED). A pile shows when it fits whole in the picture
+  and keeps at least one tile from every pile of its side placed before it. The first entry of
+  each side crosses its seam; the second stands in for it on a narrow window. No pile tile lies in
+  the guest's rows 0-151 (`wide_title_test` over every width).
+- **Clouds.** Left (-8, row 6, 4 wide) (-17, 11, 6) (-23, 3, 4) (-34, 8, 6) (-44, 4, 4) (-52, 12, 4)
+  (-62, 7, 6); right (36, 4, 6) (41, 12, 4) (50, 7, 4) (58, 3, 6) (66, 10, 4) (74, 5, 6) (84, 9, 4).
+  A cloud shows when it fits whole.
+- **Layout** (`nw_title_layout`): a pure function of the picture's width and the guest's column in
+  it. Content near a seam never moves when the window grows; a wider window adds content outward.
+
+| Window | Margins | Left | Right | Clouds |
+|---|---|---|---|---|
+| 1240x1080 | 27/27 | TINY across the seam | SMALL across the seam | 0 |
+| 1440x1080 | 52/52 | TINY | SMALL | 0 |
+| 1920x1080 | 112/112 | BIG across the seam | MED across the seam, TINY | 3 |
+| 2688x1216 | 140/141 | BIG | MED, TINY | 4 |
+| 3440x1440 | 158/159 | BIG | MED, TINY | 4 |
+| 2560x1080 | 192/192 | BIG, SMALL | MED, TINY, SMALL | 6 |
+| 5120x1440 | 298/299 | BIG, SMALL, MED | MED, TINY, SMALL | 8 |
+| 3840x1080 | 352/352 | BIG, SMALL, MED, TINY | MED, TINY, SMALL, BIG | 10 |
+| 1024x960 | 0/0 | the original title | | |
+
+- **Tiles** (`nw_title_art`). Read once, at the first title frame, from the player's
+  imported ROM (the PRG in memory) the way `Chr_LoadList` (`$C301`) loads them: the list pointer at
+  `$C358`/`$C363` + list, records of (PRG bank << 4 | pages - 1, source page, PPU page) up to a byte
+  with bit 7, the last record that writes a tile's page wins. The ending's pile screen takes list
+  `$E121` + screen (9 for screens 0-3); the sky scene list 8 (`Scene_ScreenOff`, `$DF45`: scene + 6).
+  Both were checked against the CHR RAM of the game's own frames (the decoded dumps of the ending's
+  pile and the sky scene: CRC-32 41E557D0 and 21EC8A3D, equal to the lists read from the ROM). The
+  tiles go to a buffer of the module, never to a file, the repository or the Nix store. A CRC-32 of
+  each set decides: when a list, a page or a CRC does not verify, the title keeps the menus' margins
+  (the blue field) for the run.
+- **Fade.** Every composition colour follows the game's fade rule (`Fade_Step`, `$C28D`): shown =
+  loaded - level, `$0F` when that sets bit 7. The level is the one that takes the loaded background
+  colours (`$0100`) to the frame's own palette, the level most of the 12 colours agree on, the lowest
+  of a tie. That is the game's fade variable `$000F` as the NMI showed it: `$000F` after the frame
+  before on 188 of 188 title frames of `full_amazon` (`$F0`, left after the fade-in, read as 0; `$40`
+  and `$30` both all black). `$000F` of the same frame is one frame early at each step (the NMI uploads
+  a step's palette in the vblank after `Fade_Step` runs), and the margins would flash against the
+  guest's own blue.
+- **Colour.** Each line's emphasis and greyscale from its segment, and for each palette index the
+  colour the guest picture shows for it on its background pixels, the native palette for the others
+  (as the menus' margins), so a palette mod stays continuous at the seam.
+- **Logs.** `--wide-log` marks the title's frames ` title=1 fade=<level>`; the window's exit line
+  counts them (`... <menus> menu frames, <titles> of them the title's picture`).
+- **Held back** (the brief's reasons): piles cut by the frame's edge, a dark top band, a gradient
+  behind the logo, pickups or a second Scrooge on the piles, a Money Bin interior (the game has none).
+
+## Results: title (2026-12-17, aka, ROMLESS builds on Linux)
+
+Code ee784fb (the picture) and 47c4e6e (the About page). Base e0342af: its code is d1d6df9's
+(e0342af changed docs only), so the base builds of the title merge were reused. The builds ran on
+the tree before a clang-format pass that moved line breaks only. aka had no `korri-game-*` unit
+(CPU pressure some avg10 0-15 at the starts); every step ran in a low-weight unit. GCC Release; the
+window player in Xvfb (software rendering) with the frame harness's test hooks outside the
+repository. Not Windows evidence. Proof: `proof/2026-12-17-title-moneybin-build/` in the main
+checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player and 13 unit tests: exit 0, no new warning |
+| Unit tests | `wide_title_test` (new) and the other twelve (`wide_menu_test`, the wide tests, `ducktales_state_test`, `app_rom_test`): ok |
+| clang-format 23.1.5 | the 10 changed C and C++ files: no change after the format pass |
+| Tiles from the ROM | lists 9 (`$E121`, screens 0-3) and 8 (the sky scene) hold every tile; their CRC-32 equal the CHR RAM of the game's own frames (ending pile 41E557D0, sky scene 21EC8A3D) |
+| Offline RAM hash, `full_amazon` 0-459 (the title into the Amazon) with five window shapes | identical to the base, and the 942,080-byte RAM dump too |
+| Offline RAM hash, the five full routes, no option and `--wide-window 2688x1216` | identical to the base, 10 of 10; Widescreen = no option on every route |
+| Offline `--wide-log` | equal to the base's but for ` title=1 fade=N` on 188 frames per shape with margins (frames 28-215), 0 at 1024x960 |
+| Offline pictures, frame 150, against the brief's S mocks | 0 differing pixels at 2688x1216, 1920x1080, 2560x1080, 1240x1080, and at 1024x960 against its stress mock (the original title) |
+| Fade level against `$000F` | 188 of 188 title frames equal `$000F` after the frame before (above); levels `$30` 28-32, `$20` 33-36, `$10` 37-40, `$00` 41-200, `$10` 201-204, `$20` 205-208, `$30` 209-215 |
+
+Window: the state of `full_amazon` frame 21 loaded before window frame 151, the route's input, 420
+frames (the title's fade-in, the title, START and its fade-out, Land Select, the Amazon's entry).
+
+| Shape | Widescreen off against the base | RAM (on = off = base) | Title frames | Guest rows 0-151 = base | Credit pixels | Sky across both seams | 4:3 frames | Window frame 300 against the S mock |
+|---|---|---|---|---|---|---|---|---|
+| 2688x1216 | 420 of 420 identical | identical | 179 (160-338) | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 3,268,608 pixels differ |
+| 1920x1080 | 420 of 420 | identical | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 2,073,600 |
+| 2560x1080 | 420 of 420 | identical | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 2,764,800 |
+| 1240x1080 | 420 of 420 | identical | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 1,339,200 |
+| 2688x1216, Compact with Widescreen actors | - | identical to the base's | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 3,268,608 |
+| 1024x960 (4:3, no margin) | 420 of 420 | identical | 0 | - | - | - | - | Widescreen on = the base's on every frame (420 of 420) |
+| 1171x960 with Pixel aspect 8:7 (k 4, 256 columns) | 420 of 420 | identical | 0 | - | - | - | - | Widescreen on = the base's on every frame (420 of 420) |
+
+Title frames are the frames whose margins differ from the base's blue field; the fade's black steps
+(`$30` and `$40`: window frames 157-159, and 339 until Land Select lights up) are black in both. Credit pixels: the green the base's guest
+rows 152-239 show (`66EF00`) in the candidate's picture on title frames. The window's exit line
+counts 318 title frames of 570 shown (the 150 frames before the load included). The About page
+(the menu's self-test at 768x720 and 3840x2160) shows the five lines under the disclaimer, the
+copyright sign included.
+
+Not verified: the Windows build (MSVC, D3D, DPI), the ARM64 build and the phone, live resize over
+the title, full screen, a palette mod in a run (the unit test covers the colour rule), the sprite
+compositor off, Hidden, a ROM whose tiles do not verify in a run (the unit test covers the refusal),
+frame rate (a title frame renders the guest once for its colours instead of the menus' two renders).
 
 ## Results: menus and land entry (2026-12-17, unzen, ROMLESS builds on Linux)
 

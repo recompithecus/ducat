@@ -91,6 +91,13 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   thread is a fixed length, and once the spider dropped its top end hung in mid-air where the HUD no
   longer covers it (docs/WIDESCREEN.md "The dangler's thread"). Original and Widescreen off keep the
   console's picture, with its short gap under the HUD.
+- With Widescreen and side margins the title is a picture of its own (docs/WIDESCREEN.md "Title"):
+  the title's sky with Launchpad's clouds in the upper margins, the ending's brick wall under the
+  whole picture and piles of the ending's gold of four sizes, more of them on wider windows. The
+  five green credit lines are left out there (the game still writes them) and the About page now
+  shows them word for word. The tiles come from the player's ROM at run time and follow the game's
+  fades; the logo and menu rows are the original pixels, and 4:3, 8:7 and Widescreen off show the
+  original title.
 - Widescreen widens the title, Land Select (with its LAND CLEAR tally) and the ending's screens
   (docs/WIDESCREEN.md "Menus"): none holds more picture than the guest frame, so their margins
   repeat the screen's own border, the guest's outermost 16 columns of background in its own

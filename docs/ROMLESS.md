@@ -22,8 +22,9 @@ it.
 
 What was already the player's ROM at run time stays so: the decompiled code reads level data,
 sound streams, messages and tables through `Game_ReadRom()`; the tiles are CHR RAM, written by the
-program from PRG; the mods' `prg_sha256` is hashed from the running PRG and their tile hashes from
-CHR RAM. The 6502 timing table, the APU's tables and the power-on palette are the hardware's.
+program from PRG, and the Widescreen title reads its few tiles from the loaded PRG through the same
+CHR lists (docs/WIDESCREEN.md "Title"); the mods' `prg_sha256` is hashed from the running PRG and
+their tile hashes from CHR RAM. The 6502 timing table, the APU's tables and the power-on palette are the hardware's.
 
 ## Building
 

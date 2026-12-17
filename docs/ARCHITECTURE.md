@@ -319,8 +319,9 @@ assets/brand/formae.png  the About page's logo, embedded by formae_ui_embed_file
   the style are built again when it changes. The menu's background is the game picture under a
   dark layer of `MenuOpacity` percent.
 - The About tab shows the version (`git describe --tags --always --dirty` when CMake configures),
-  the configure date, "Developed by Formae" with the logo, the credits and licences, and that the
-  project is not affiliated with Disney or Capcom. The logo is `assets/brand/formae.png` (the mark
+  the configure date, "Developed by Formae" with the logo, the credits and licences, that the
+  project is not affiliated with Disney or Capcom, and the title screen's five credit lines word for
+  word (the Widescreen title leaves them out). The logo is `assets/brand/formae.png` (the mark
   and wordmark in the menu's text colour on a transparent background). formae-ui's
   `formae_ui_embed_file` turns it into the byte array `app_about_logo_png`, so the program needs
   no loose file; formae-ui decodes it (its own copy of `stb_image`), area-averages it to the size

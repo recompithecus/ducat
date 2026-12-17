@@ -996,6 +996,17 @@ routes at 2688x1216 (77 of 77), with actors on equal to both branches; in the wi
 equals 1615cef on 10 of 10 cases and the title into the Amazon at 2688x1216 with Compact and actors
 shows no 4:3 frame. On aarch64 the five full routes equal x86.
 
+## Widescreen title (2026-12-17)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: title". The title's picture with side
+margins equals the brief's S mocks pixel for pixel offline and in the window at 2688x1216,
+1920x1080, 2560x1080 and 1240x1080 (also with Compact and Widescreen actors), keeps the guest's rows
+0-151 identical to the base on every frame, shows no credit pixel and no 4:3 frame from the title
+through Land Select into the Amazon, and follows the game's fade step for step. RAM hashes equal the
+base on the five full routes and in every window run; Widescreen off, 4:3 and 8:7 without margins
+equal the base in pixels on every frame. Unit tests `wide_title_test` and twelve others: ok. No
+route check ran: no game code, hook or seed changed.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
