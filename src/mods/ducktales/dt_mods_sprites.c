@@ -9,6 +9,8 @@
  *             digits, and the anchor (the pixel at the object's position) in
  *             decimal; _flip before .png is the art for the flipped frame,
  *             else the plain art is mirrored about the game's own axis
+ *   2x        the same names under sprites@2x/: the picture and its anchor
+ *             are in art pixels, two to a game pixel (docs/MODS.md "2x art")
  *   table     first added wins (mods are added top first)
  *   dump      --mods-dump: every frame drawn, once, as DIR/sprites/<kind>/
  *             <frame>_<x>_<y>.png, unflipped, in the colours it was drawn in
@@ -64,12 +66,14 @@ static const char *number(const char *s, int *out)
     return c;
 }
 
-bool dt_mods_sprite_key(const char *name, uint8_t *kind, uint8_t *frame, bool *flip, int *ax, int *ay)
+bool dt_mods_sprite_key(const char *name, uint8_t *kind, uint8_t *frame, bool *flip, int *ax, int *ay, int *scale)
 {
-    if (_strnicmp(name, "sprites/", 8)) {
+    bool twice = !_strnicmp(name, "sprites@2x/", 11);
+    if (!twice && _strnicmp(name, "sprites/", 8)) {
         return false;
     }
-    const char *s = name + 8;
+    const char *s = name + (twice ? 11 : 8);
+    *scale = twice ? 2 : 1;
     int k = hex2(s), f = s[2] == '/' ? hex2(s + 3) : -1;
     if (k < 0 || f < 0 || s[5] != '_') {
         return false;
@@ -107,6 +111,7 @@ bool dt_mods_sprite_insert(uint8_t kind, uint8_t frame, bool flip, const AppMods
     }
     s_entries = grown;
     s_entries[s_count++] = (Entry){ kind, frame, flip, *art };
+    dt_mods_art_loaded(art->scale);
     return true;
 }
 

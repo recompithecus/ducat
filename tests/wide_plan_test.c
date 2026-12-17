@@ -67,6 +67,12 @@ static void check_plans(void)
     CHECK(!nw_plan(&(NwPlanInput){ 1920, 0, 1, 1 }, &p));
     CHECK(nw_plan(&(NwPlanInput){ 200, 100, 1, 1 }, &p) && p.scale == 1 && p.picture_w == NW_GUEST_WIDTH &&
           p.origin_x < 0);
+    /* 2x art: a whole number of window pixels per art pixel */
+    CHECK(nw_plan(&(NwPlanInput){ 2688, 1216, 1, 1, 2 }, &p) && p.scale == 4 && p.canvas_w == 672 &&
+          p.canvas_h == 304 && p.budget_left == 208 && p.budget_right == 208 && p.origin_y == 128);
+    CHECK(nw_plan(&(NwPlanInput){ 1920, 1080, 1, 1, 2 }, &p) && p.scale == 4 && p.canvas_w == 480);
+    CHECK(nw_plan(&(NwPlanInput){ 3840, 2160, 1, 1, 2 }, &p) && p.scale == 8 && p.canvas_w == 480);
+    CHECK(nw_plan(&(NwPlanInput){ 300, 250, 1, 1, 2 }, &p) && p.scale == 1);
 }
 
 static void check_slide(void)

@@ -334,9 +334,10 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
         if (!n) {
             continue;
         }
-        bool tile = !_strnicmp(n, "tiles/", 6), pal = !_strnicmp(n, "palettes/", 9);
+        bool twice = !_strnicmp(n, "tiles@2x/", 9), pal = !_strnicmp(n, "palettes/", 9);
+        bool tile = twice || !_strnicmp(n, "tiles/", 6);
         bool music = !_strnicmp(n, "music/", 6), sfx = !_strnicmp(n, "sfx/", 4);
-        bool sprite = !_strnicmp(n, "sprites/", 8);
+        bool sprite = !_strnicmp(n, "sprites/", 8) || !_strnicmp(n, "sprites@2x/", 11);
         if (!tile && !pal && !music && !sfx && !sprite) {
             continue;
         }
@@ -353,7 +354,8 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
         uint32_t palette = 0;
         int land = 0, id = 0;
         PendingSprite key = { 0 };
-        if (sprite && !dt_mods_sprite_key(n, &key.kind, &key.frame, &key.flip, &key.art.ax, &key.art.ay)) {
+        if (sprite &&
+            !dt_mods_sprite_key(n, &key.kind, &key.frame, &key.flip, &key.art.ax, &key.art.ay, &key.art.scale)) {
             snprintf(err, cap,
                      "%s: a sprite is sprites/<kind in 2 hex digits>/<frame in 2 hex digits>_<x>_<y>.png, "
                      "or _<x>_<y>_flip.png.",
@@ -415,9 +417,11 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
             if (!argb) {
                 snprintf(err, cap, "%s: not a readable PNG.", n);
                 ok = false;
-            } else if (w > NV_WIDTH || h > NV_HEIGHT) {
+            } else if (w > NV_WIDTH * key.art.scale || h > NV_HEIGHT * key.art.scale || w % key.art.scale ||
+                       h % key.art.scale) {
                 free(argb);
-                snprintf(err, cap, "%s: %dx%d; a sprite is at most %dx%d.", n, w, h, NV_WIDTH, NV_HEIGHT);
+                snprintf(err, cap, "%s: %dx%d; a sprite is at most %dx%d%s.", n, w, h, NV_WIDTH * key.art.scale,
+                         NV_HEIGHT * key.art.scale, key.art.scale > 1 ? ", with an even width and height" : "");
                 ok = false;
             } else if (!grown) {
                 free(argb);
@@ -437,9 +441,10 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
             if (!argb) {
                 snprintf(err, cap, "%s: not a readable PNG.", n);
                 ok = false;
-            } else if (w != 8 || h != 8) {
+            } else if (w != (twice ? 16 : 8) || h != w) {
                 free(argb);
-                snprintf(err, cap, "%s: %dx%d; replacement tiles must be 8x8 for now.", n, w, h);
+                snprintf(err, cap, "%s: %dx%d; replacement tiles must be 8x8 for now, and 16x16 in tiles@2x/.", n, w,
+                         h);
                 ok = false;
             } else {
                 FmNesTile *grown = realloc(tiles, (size_t)(tile_n + 1) * sizeof *grown);
@@ -501,6 +506,7 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
     fm_archive_close(&a);
     if (ok && use) {
         for (int i = 0; i < tile_n; i++) {
+            dt_mods_art_loaded(tiles[i].w / 8);
             fm_nes_tile_insert(&tiles[i]);
         }
         for (int i = 0; i < sprite_n; i++) {

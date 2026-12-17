@@ -45,8 +45,9 @@ extern "C" {
 #endif
 
 typedef struct {
-    const uint32_t *pixels; /* w x h ARGB game pixels */
+    const uint32_t *pixels; /* w x h ARGB game pixels (art pixels while 2x art is loaded: twice as many) */
     int w, h;
+    int columns;                    /* the picture's width in game pixels */
     int dst_x, dst_y, dst_w, dst_h; /* drawable pixels it is drawn to */
     NwResult result;                /* the composition's result (wide or why not) */
 } NwShown;

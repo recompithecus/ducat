@@ -19,7 +19,10 @@ bool nw_plan(const NwPlanInput *in, NwPlan *out)
     }
     long long by_width = w * den / ((long long)NW_GUEST_WIDTH * num);
     long long by_height = h / NW_GUEST_HEIGHT;
-    long long k = by_width < by_height ? by_width : by_height;
+    long long k = by_width < by_height ? by_width : by_height, a = in->art_scale > 1 ? in->art_scale : 1;
+    if (k / a >= 1) {
+        k = k / a * a;
+    }
     if (k < 1) {
         k = 1;
     }

@@ -105,6 +105,7 @@ set(_ducktales_mods
     "${CMAKE_SOURCE_DIR}/src/mods/nes/fm_nes.c"
     "${CMAKE_SOURCE_DIR}/src/mods/ducktales/dt_mods.c"
     "${CMAKE_SOURCE_DIR}/src/mods/ducktales/dt_mods_audio.c"
+    "${CMAKE_SOURCE_DIR}/src/mods/ducktales/dt_mods_art.c"
     "${CMAKE_SOURCE_DIR}/src/mods/ducktales/dt_mods_picture.c"
     "${CMAKE_SOURCE_DIR}/src/mods/ducktales/dt_mods_sprites.c"
     "${CMAKE_SOURCE_DIR}/src/mods/ducktales/dt_mods_script.c")

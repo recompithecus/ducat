@@ -26,6 +26,12 @@
  *   sprites     a whole object frame (sprites/<kind>/<frame>_<x>_<y>.png)
  *               drawn by the compositor in place of that frame's 8x8
  *               sprites (host/ducktales_sprites.c, dt_mods_sprites.c)
+ *   2x art      tiles@2x/ and sprites@2x/ hold art at twice the console's
+ *               density (a game pixel is 2x2 art pixels). While any is
+ *               loaded (app_mods_art_scale) the window presents the picture
+ *               at that density: the game-pixel picture doubled, the art's
+ *               own pixels where it shows (app_mods_art_compose,
+ *               dt_mods_art.c, docs/MODS.md "2x art")
  *   key dumps   app_mods_dump_dir: every tile drawn is written once as
  *               <key>.png, the template a tile replacement starts from, and
  *               every object frame as sprites/<kind>/<frame>_<x>_<y>.png
@@ -134,6 +140,7 @@ bool app_mods_dump_dir(const char *dir);
 typedef struct {
     int w, h, ax, ay;
     const uint32_t *argb;
+    int scale; /* art pixels per game pixel: 1, or 2 (sprites@2x/: w, h, ax and ay are art pixels) */
 } AppModsSprite;
 
 /* The art for frame (metasprite id) of an object of kind facing flip: the
@@ -159,6 +166,55 @@ void app_mods_keep_overlay(uint32_t *pic, const uint32_t *src, int width, int he
  * painted, or argb when none applies (presentation that redraws pixels after
  * the compositor, ui/app_present.c). */
 uint32_t app_mods_color(uint16_t index, uint32_t argb);
+
+/* ---- 2x art (dt_mods_art.c) ---- */
+
+/* Art pixels per game pixel of the presented picture: 2 while a tile of
+ * tiles@2x/ or a sprite of sprites@2x/ is loaded, else 1. */
+int app_mods_art_scale(void);
+
+/* What a game pixel of a picture shows at 2x: the art pixel of its top left
+ * quarter (NULL: no art, the game pixel doubled), the one beside it at px +
+ * step (-1: mirrored) and the row below at px + stride. The art is drawn
+ * only where the game-pixel picture still shows expect at that pixel; an
+ * art pixel with alpha under 0x80 shows under. fade: quarters of the colour
+ * taken off (sprites, the game's fades). */
+typedef struct {
+    const uint32_t *px;
+    int stride;
+    int8_t step;
+    uint8_t fade;
+    uint32_t expect, under;
+} AppModsArt;
+
+/* A new guest picture is composed: forgets the art of the last one and
+ * returns the 256x240 table the sprite compositor fills for the pixels its
+ * 2x sprite replacements drew (their game pixel carries alpha 0xFE, so no
+ * other pixel equals expect). NULL while the scale is 1. */
+AppModsArt *app_mods_art_begin(void);
+
+/* The level data's background (index: count colour indices as nv_render
+ * draws them, 0xFFFF where there is none; source: each pixel's tile) as art
+ * entries: expect and under the pixel's colour, px the 2x tile loaded for
+ * its tile and palette. */
+void app_mods_art_world(const NvVideo *video, const NvSource *source, const uint16_t *index, int count,
+                        AppModsArt *out);
+
+/* A game-pixel picture and where the guest's 256x240 frame lies in it. */
+typedef struct {
+    const uint32_t *picture; /* w x h */
+    int w, h;
+    int guest_x, guest_y;    /* the picture's column and row of the guest's pixel (0, 0) */
+    int split;               /* the guest's tiles show from this guest line on (0: the whole frame) */
+    const AppModsArt *world; /* w x 240 from row guest_y: what is outside the guest's columns (NULL: nothing) */
+    bool world_band;         /* the lines above split show the world in every column */
+    const uint8_t *cover;    /* w x 240 from row guest_y (or NULL): 1 where something was drawn over the tiles */
+} AppModsArtFrame;
+
+/* out (2w x 2h): the picture doubled, then the world's tiles, the guest's
+ * tiles (app_mods_video_apply's last picture) and the guest's sprites
+ * (app_mods_art_begin's table) at the art's density. */
+void app_mods_art_compose(const AppModsArtFrame *f, uint32_t *out);
 
 /* ---- audio ---- */
 

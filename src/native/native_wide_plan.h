@@ -10,6 +10,11 @@
  *          game pixels on each axis, the sub-k remainder black and centred.
  *          The horizontal budget is the canvas width less the guest's 256
  *          columns, split evenly, each side capped at NW_MAX_MARGIN.
+ *   art    with art at a pixels per game pixel (2x art: a = 2) k is a times
+ *          the largest whole number of window pixels per art pixel that
+ *          fits, floor(min(width / (256 * a * aspect), height / (240 * a))),
+ *          so an art pixel is never an uneven size; when not even one fits,
+ *          the plain k
  *   slide  the canvas follows the guest's view in open world, and slides
  *          against a bound so every column shows world; black only where the
  *          room is narrower than the canvas, with the room centred.
@@ -30,6 +35,7 @@ extern "C" {
 typedef struct {
     int drawable_w, drawable_h; /* window pixels */
     int aspect_num, aspect_den; /* pixel aspect: 1:1 square, 8:7 NTSC */
+    int art_scale;              /* art pixels per game pixel (2x art, mods/app_mods.h); 0 or 1: none */
 } NwPlanInput;
 
 typedef struct {

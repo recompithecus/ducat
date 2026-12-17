@@ -461,6 +461,22 @@ static void set_logical_size(int w, int h)
     }
 }
 
+/* 2x art without Widescreen (mods/app_mods.h): the plain 256x240 picture at
+ * the art's density, so the window's whole scale counts art pixels. A
+ * picture of another size (crop, aspect, filter) stays as it is. */
+static const uint32_t *art_picture(const uint32_t *pic, int *w, int *h)
+{
+    static uint32_t art[4 * NV_WIDTH * NV_HEIGHT];
+    if (app_mods_art_scale() < 2 || *w != NV_WIDTH || *h != NV_HEIGHT) {
+        return pic;
+    }
+    AppModsArtFrame f = { pic, NV_WIDTH, NV_HEIGHT, 0, 0, 0, NULL, false, NULL };
+    app_mods_art_compose(&f, art);
+    *w *= 2;
+    *h *= 2;
+    return art;
+}
+
 static void show(void)
 {
     int ow = 0, oh = 0, w, h;
@@ -477,6 +493,7 @@ static void show(void)
         if (!pic || w <= 0 || h <= 0) {
             pic = cyc_render_present(&w, &h);
         }
+        pic = art_picture(pic, &w, &h);
     }
     if (!ensure_texture(w, h)) {
         return;

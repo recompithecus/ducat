@@ -16,13 +16,20 @@
 extern int dt_mods_palette_count;
 extern const uint32_t *dt_mods_palette_for[LANDS + 1];
 
-/* A sprite file's name (sprites/<kind>/<frame>_<x>_<y>[_flip].png) as its key. */
-bool dt_mods_sprite_key(const char *name, uint8_t *kind, uint8_t *frame, bool *flip, int *ax, int *ay);
+/* A sprite file's name (sprites/<kind>/<frame>_<x>_<y>[_flip].png, or the
+ * same under sprites@2x/) as its key; *scale is 1 or 2. */
+bool dt_mods_sprite_key(const char *name, uint8_t *kind, uint8_t *frame, bool *flip, int *ax, int *ay, int *scale);
 /* Takes art->argb; false (and frees it) when the key is taken or memory is short. */
 bool dt_mods_sprite_insert(uint8_t kind, uint8_t frame, bool flip, const AppModsSprite *art);
 int dt_mods_sprite_count(void);
 /* --mods-dump also writes object frames under dir/sprites. */
 bool dt_mods_sprites_dump_to(const char *dir);
+
+/* 2x art (dt_mods_art.c): art of this scale was loaded. */
+void dt_mods_art_loaded(int scale);
+/* The 256x240 table of the guest picture's 2x tiles (app_mods_video_apply
+ * fills it), NULL while the scale is 1. */
+AppModsArt *dt_mods_art_tiles(void);
 
 /* Tells the core about this game and its scripts, once (dt_mods_script.c). */
 void dt_mods_configure(void);
