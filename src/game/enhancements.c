@@ -116,15 +116,14 @@ static EventResult no_damage(EventId id, void *user)
     return EVENT_CANCEL;
 }
 
-/* A frame of the HUD timer: cancel it, so $B0 gets a full second again, the
- * decrement never reaches 0 and the HUD time never drops. */
+/* A frame of the HUD timer: cancel it, so $B0 gets a full second again and
+ * timer_tick returns: the HUD time never drops and the low-time warning never
+ * sounds. Counts the frames held. */
 static EventResult infinite_time(EventId id, void *user)
 {
     (void)id;
     (void)user;
-    if (gTickFrames == 1) {
-        s_applied[DT_ENH_INFINITE_TIME]++;
-    }
+    s_applied[DT_ENH_INFINITE_TIME]++;
     return EVENT_CANCEL;
 }
 
