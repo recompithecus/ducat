@@ -113,6 +113,21 @@ static bool decodes_screen(const NwGame *g, int screen, int page)
     return id != 0xFF && data == DT_SCREEN_BASE + id * SCREEN_BYTES;
 }
 
+/* The screen index a decode of the row scroll draws (level/row_scroll.c):
+ * the camera's screen $2D into the odd nametable ($CAA1), the screen to its
+ * right from block column 0 or to its left from column 4 into the even one
+ * ($CB5A/$CB6E). -1 when the decoder works on none of them (an even camera
+ * page, a pointer that is not that screen's). */
+static int row_scroll_screen(const NwGame *g, uint8_t page, uint8_t pos)
+{
+    int camera = ram(g, DT_ADDR_CAMERA_SCREEN), stride = ram(g, DT_ADDR_MAP_STRIDE);
+    int screen = page & 1 ? camera : (pos >> 3 & 7) < 4 ? camera + 1 : camera - 1;
+    if (!stride || screen < 0 || ((screen % stride) & 1) != (page & 1)) {
+        return -1;
+    }
+    return decodes_screen(g, screen, screen % stride) ? screen : -1;
+}
+
 void nw_edits_decoding(NwEdits *e, const NwGame *g)
 {
     if (!sync_land(e, g)) {
@@ -123,7 +138,13 @@ void nw_edits_decoding(NwEdits *e, const NwGame *g)
     memset(&ev, 0, sizeof ev);
     ev.slot = (uint8_t)((page & 1) << 6 | (pos & 7) << 3 | (pos >> 3 & 7));
     ev.screen = ram(g, DT_ADDR_STREAM_SCREEN);
-    ev.bind = !ram(g, DT_ADDR_ROW_SCROLL) && decodes_screen(g, ev.screen, page);
+    if (ram(g, DT_ADDR_ROW_SCROLL)) {
+        int screen = row_scroll_screen(g, page, pos);
+        ev.bind = screen >= 0;
+        ev.screen = (uint8_t)(screen >= 0 ? screen : 0);
+    } else {
+        ev.bind = decodes_screen(g, ev.screen, page);
+    }
     if (ram(g, DT_ADDR_PPU_OFF)) {
         begin_blank(e);
         apply_decode(e, &ev);
