@@ -183,6 +183,16 @@ static void test_message(void)
     CHECK(s_pic[(7 + 38) * WIDE + 60] == WORLD && s_pic[(7 + 38) * WIDE + 62] == FRAME);
     CHECK(s_pic[(7 + 10) * WIDE + 310 + 164] == FRAME && s_pic[(7 + 10) * WIDE + 310 + 165] == WORLD);
     CHECK(s_pic[(7 + 10) * WIDE + 200] == WORLD && s_pic[(7 + 20) * WIDE + 60 + 21] == TEXT);
+    static const int LADDER[][2] = { { 640, 480 },   { 1240, 1080 }, { 1600, 1200 }, { 1080, 1920 }, { 1920, 1080 },
+                                     { 2688, 1216 }, { 2560, 1080 }, { 3440, 1440 }, { 5120, 1440 }, { 1337, 777 } };
+    for (size_t k = 0; k < sizeof LADDER / sizeof LADDER[0]; k++) {
+        NwPlanInput s_in = { LADDER[k][0], LADDER[k][1], 1, 1 };
+        CHECK(nw_plan(&s_in, &p));
+        nw_plates_layout(&p, &l);
+        nw_plates_message_place(&l, x, y);
+        CHECK(x[0] >= 0 && x[0] + NW_MESSAGE_LABEL_W < x[1] && x[1] + NW_MESSAGE_TEXT_W <= p.picture_w);
+        CHECK(y[0] >= -l.pad_top && y[0] + NW_PAUSE_H <= NW_GUEST_HEIGHT);
+    }
 }
 
 static void test_hud_ready(void)
