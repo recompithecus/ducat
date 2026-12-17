@@ -889,6 +889,15 @@ line 48 on 1,679 pictures of `full_transylvania` at 1920x1080 and on 23 and 18 p
 1920x1080 and 2688x1216, Original's pictures are identical offline and in the window, Widescreen off
 is identical in the window, and no pixel is drawn twice.
 
+## Plates over band sprites (2026-12-16)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: plates over band sprites". With
+Widescreen actors and Compact, the plates now cover the band sprites the picture draws (the band
+fill's and the margins'); the guest's own kept band pixels stay in front. RAM hashes and objects
+logs are unchanged on the five full routes at 1920x1080 and 2688x1216, Original's pictures are
+identical offline and in the window, Widescreen off is identical in the window, and the Compact
+pictures that change differ only inside a plate.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

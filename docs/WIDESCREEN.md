@@ -1632,6 +1632,26 @@ parked object had band sprites on these runs: the fix's new pixels equal the pro
 | Double draw | no pixel drawn by two passes for the same sprite, and no pass draws over a pixel another pass drew, in every fix run (offline and window); 94 sprites of `full_transylvania` 1920x1080 are now split at the guest's edge between the margins and the band fill (0 pixels in common) |
 | Window, 7 cases (Himalayas 1300 at both shapes, Transylvania 2690, Amazon 1600 and Himalayas 2500 at 2688x1216, Transylvania 2500 and the Moon 4000 at 1920x1080), 240 frames each from a state with the route's input | Widescreen off (actors on and Compact in the file), Original with actors and Original without actors: fix = base in pixels and RAM on every frame, 21 of 21; Compact and Hidden: RAM and objects log = base's and = Original's, 7 of 7; Compact pixels differ only on frames 360-369 of Himalayas 1300 at 2688x1216 (50 to 5,625 pixels, the goat) |
 
+## Results: plates over band sprites (2026-12-16, aka, ROMLESS builds on Linux)
+
+Base 1615cef, fix c074ed8 ("In front, behind" under "HUD modes": the band sprites the fill redraws
+and the margins' band sprites no longer mark the plates' front mask). aka had no `korri-game-*`
+unit and CPU pressure some avg10 under 2 at every start. GCC Release; offline renders in low-weight
+units, the window player in Xvfb (software rendering) with the frame harness's test hooks and the
+draw counter (outside the repository). Not Windows evidence. Proof:
+`proof/2026-12-16-plates-on-top/` in the main checkout (ignored).
+
+| Check (fix against base) | Result |
+|---|---|
+| Unit tests | the eight wide tests ok |
+| clang-format 23.1.5 | the 3 changed C files: no change |
+| RAM hash, objects log | five full routes x two shapes (Widescreen actors on, `--lag faithful`): base Compact = fix Compact = fix without the counter = base and fix Hidden = base and fix Original, 10 of 10; band states x two shapes, 4 of 4 |
+| Original, offline | the picture's md5 on every frame equal, five routes x two shapes and the band states, 14 of 14 |
+| Sprite passes | the draw counter's totals equal in Compact and Hidden on every run; no pixel drawn twice |
+| `--wide-log` | every field equal but `platepx`, which only grows: Compact `full_transylvania` 1920x1080 on 1,547 pictures (282,364 plate pixels more), `full_african_mines` 1920x1080 on 2,507 (it repeats Transylvania, above), Transylvania 2690 at 1920x1080 on 66, Himalayas 1300 at 2688x1216 on 8; Hidden on none (no reveal fell on a band sprite on these runs); every other run on none |
+| Compact pictures that change | exactly those pictures; on each, the differing pixels lie inside one plate's rectangle and number no more than the plate pixels added (201,677 pixels on `full_transylvania` 1920x1080: the ghost, slot 15, kind `$11`, under the TIME plate) |
+| Window, 7 cases (as "Results: band sprites in the margins"), 240 frames each | Widescreen off (actors on and Compact in the file), Original with actors and Original without actors: fix = base in pixels and RAM on every frame, 21 of 21; Compact and Hidden: RAM and objects log = base's and = Original's, 7 of 7; Compact pixels differ only on frames 356-390 of Transylvania 2500 at 1920x1080 (up to 1,728 pixels: the ghost now under the TIME plate) and frames 357-364 of Himalayas 1300 at 2688x1216 (175 to 1,050 pixels: the goat under the purse) |
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
