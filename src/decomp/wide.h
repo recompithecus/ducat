@@ -25,9 +25,12 @@
  *            255 instead of keeping the low byte: in a window wider than
  *            256 an object 256 + n pixels away would otherwise test as n
  *   collision a probe of a 32x32 block the game does not hold in $0580
- *            reads the level data's class (Wide_SetCollision)
+ *            reads the level data's class (Wide_SetCollision). A block
+ *            that overlaps the camera's 256 columns is always the game's:
+ *            the console shows it, so $0580 holds it with every edit
  *   records  a record of a kind the window keeps native (its spawn edits
- *            the nametables) waits until the guest's 256 columns reach it;
+ *            the nametables, or a boss, whose arena code runs from its
+ *            first step) waits until the guest's 256 columns reach it;
  *            a record that finds no free slot waits until one frees. Both
  *            wait in a list of WIDE_WAIT_MAX, in force while they are in
  *            L..R
@@ -100,6 +103,9 @@ int Wide_OffPage(uint16_t world_x);
 typedef bool (*WideCollisionFn)(uint8_t page, uint8_t cell, uint8_t *byte);
 void Wide_SetCollision(WideCollisionFn fn);
 uint8_t Wide_Collision(uint8_t page, uint8_t cell, uint8_t game_byte);
+/* Whether the 32x32 block of cell at world page overlaps the camera's 256
+ * columns (the game holds it there). */
+bool Wide_InGuest(uint8_t page, uint8_t cell);
 
 /* ---- the spawner's state (spawn.c) ---- */
 typedef struct {
@@ -112,8 +118,11 @@ typedef struct {
 } WideSpawner;
 
 WideSpawner *Wide_Spawner(void);
-/* Whether a record of this kind spawns only in the guest's columns. */
+/* Whether a record of this kind spawns only in the guest's columns: a hidden
+ * block or dropper, or a boss. */
 bool Wide_KindNative(uint8_t kind, uint8_t status);
+/* The five land bosses ($26, $28, $29, $2A, $2E). */
+bool Wide_KindBoss(uint8_t kind);
 
 WideStats *Wide_Stats(void);
 /* The state a save state carries: edges, spawner, on. */
