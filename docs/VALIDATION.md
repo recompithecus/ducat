@@ -973,6 +973,19 @@ continuity's head, Easy pogo and Infinite time as their branch's head), the live
 in the window Widescreen off as 1615cef, the ghost and the pause as their branches; the spider's thread
 now passes behind the clock plate. On aarch64 the five full routes equal x86.
 
+## Widescreen menus and land entry (2026-12-17)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: menus and land entry". The RAM hash
+equals 1615cef's on the five full routes with no option, with the wide picture and with Compact;
+the wide log differs only by `menu=1` on the menu frames and by the land entry frames now wide
+(0 seam pixels differing on 354 of 354 lines). In the window, Widescreen off is identical to
+1615cef in pixels and RAM on 10 of 10 cases (the title into a land, the LAND CLEAR tally and three
+ending screens, both shapes), Widescreen on keeps the RAM hash and the guest frame, and the 4:3
+frames of the title into a land go from 274 to 0 at both shapes. With Widescreen actors the RAM
+changes from each land's first frame of play (the window opens at the fade-in). Unit tests
+`wide_menu_test` and the eight other wide tests: ok. No route check ran: no game code, hook or
+seed changed.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

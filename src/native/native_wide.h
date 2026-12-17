@@ -5,10 +5,15 @@
  * native renderer (native_render.h) with the frame's own pattern tables,
  * palette, control and mask, at the frame's own playfield scroll. Outside
  * gameplay, or when the level data does not reproduce the guest's own
- * background, the picture is the guest frame centred on black.
+ * background, the picture is the guest frame centred on black, except on
+ * the game's full-screen menus (title, Land Select, the ending's screens),
+ * whose margins repeat the screen's own border (native_wide_menu.h).
  * docs/WIDESCREEN.md.
  *
- *   continuity a land's entry (one segment: split at line 47), row scrolls
+ *   continuity a land's entry (one segment: split at line 47; the picture
+ *              is wide from the first frame the level is visible, after a
+ *              land load or a respawn, and the actors' window opens with
+ *              it, nw_result_edges), row scrolls
  *              (two rows from the verified world Y, native_wide_rows.h), the
  *              boss pan and boss fights are wide too, and while paused the
  *              band is the pause screen, docked (Original) or as two plates
@@ -145,6 +150,7 @@ typedef struct {
     NwHudResult hud;                  /* where the HUD went */
     NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
     int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
+    bool menu;                        /* not wide: a menu frame, its margins the screen's border (native_wide_menu.h) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
     int kind;          /* NwWideKind */

@@ -91,6 +91,11 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   thread is a fixed length, and once the spider dropped its top end hung in mid-air where the HUD no
   longer covers it (docs/WIDESCREEN.md "The dangler's thread"). Original and Widescreen off keep the
   console's picture, with its short gap under the HUD.
+- Widescreen widens the title, Land Select (with its LAND CLEAR tally) and the ending's screens
+  (docs/WIDESCREEN.md "Menus"): none holds more picture than the guest frame, so their margins
+  repeat the screen's own border, the guest's outermost 16 columns of background in its own
+  colours (the title's blue, Land Select's curtain and stage floor, the ending's sky, bricks and
+  Duck Press border), never a sprite, while the guest frame stays centred and unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

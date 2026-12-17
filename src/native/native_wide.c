@@ -6,6 +6,8 @@
  */
 #include "native/native_wide.h"
 
+#include "native/native_wide_menu.h"
+
 #include "game/ducktales_symbols.h"
 #include "native/native_wide_rows.h"
 
@@ -55,12 +57,18 @@ static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, u
     }
 }
 
-static void native_picture(const NwFrame *f, const NwPlan *plan, uint32_t *picture)
+/* The guest frame centred; on black, or on a menu frame
+ * (native_wide_menu.h) with the margins repeating the screen's border. */
+static void native_picture(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
     for (int i = 0; i < plan->picture_w * plan->picture_h; i++) {
         picture[i] = BLACK;
     }
     place_guest(plan, plan->budget_left, f->argb, picture);
+    r->menu = plan->picture_w <= MAX_PICTURE_W && plan->picture_h == NV_HEIGHT && nw_menu_frame(f->video, f->game.ram);
+    if (r->menu) {
+        nw_menu_margins(f->video, f->argb, plan->budget_left, plan->picture_w, picture);
+    }
 }
 
 /* The playfield segment of a gameplay frame: the HUD from line 0, the
@@ -536,7 +544,7 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
     int width = plan->picture_w;
     if (width > MAX_PICTURE_W || plan->picture_h != NV_HEIGHT) {
         r->why = "picture too large";
-        native_picture(f, plan, picture);
+        native_picture(f, plan, picture, r);
         return;
     }
     if (f->band_fill && f->band_ram && f->video->segment_count >= 2) {
@@ -546,7 +554,7 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         if (!f->classic && compose_rows(f, plan, picture, r)) {
             return;
         }
-        native_picture(f, plan, picture);
+        native_picture(f, plan, picture, r);
         if (f->band_fill) {
             fill_scroll(f, plan, picture, r);
         }
@@ -564,7 +572,7 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
     seam(f, r, width, r);
     if (r->seam_differ * 1000 > r->seam_checked * NW_SEAM_LIMIT_PERMILLE) {
         r->why = "level data differs from the guest's background";
-        native_picture(f, plan, picture);
+        native_picture(f, plan, picture, r);
         return;
     }
     if (f->actors) {
@@ -669,7 +677,7 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     r->pad_top = l.pad_top;
     if (r->fill.map == NW_FILL_NONE) {
         if (g.argb != f->argb) {
-            native_picture(f, plan, pic);
+            native_picture(f, plan, pic, r);
         }
         return;
     }

@@ -11,10 +11,12 @@
  *   --wide-range A:B        frames whose game-pixel pictures (first window
  *   --wide-canvas-out DIR   size) are written as DIR/<frame>.png, for a video
  *   --wide-log FILE         one line per frame and window size:
- *       <frame> <W>x<H> wide=0|1 [why="..."] view=<x> world=<x> guest=<col>
+ *       <frame> <W>x<H> wide=0|1 [why="..."] [menu=1] view=<x> world=<x> guest=<col>
  *       room=<row>:<first page>-<last page> seam=<differ>/<checked>
  *       edits=<quadrants drawn from the tile edit model>
  *       hud=<docked|whole|guest|none> band=<gameplay>/<covered>
+ *       (menu=1: a menu frame, its margins the screen's border,
+ *       native_wide_menu.h)
  *       (native_wide_hud.h: where the HUD went, the band pixels kept with
  *       the guest frame and the HUD pixels drawn from its own render)
  *   and at the end, on stdout, the model's counts (native_wide_edits.h):
@@ -244,6 +246,9 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     fprintf(d->log, "%ld %dx%d wide=%d", frame, d->w[k], d->h[k], r->wide);
     if (!r->wide && r->why) {
         fprintf(d->log, " why=\"%s\"", r->why);
+    }
+    if (r->menu) {
+        fprintf(d->log, " menu=1");
     }
     fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d", r->view_x, r->span.world_x,
             r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
