@@ -141,6 +141,24 @@ addr = 0xE689
 length = 8
 crc32 = 0xD9D3D3B7
 
+# Infinite time's tally (src/game/enhancements.c, docs/PLAYER.md mode 16):
+# enabled only while the InfiniteTime enhancement is on, so the treasure pays
+# no time bonus and TIME stays as it stopped. Each is reached only by falling
+# through from the instruction before it.
+# In the time bonus tick ($EF70): the LDA #$00 / STA $0630 / STA $0159 after
+# the every-other-frame test (keeps the ones digit).
+[[mod_function_hook]]
+id = "ducktales.enh.infinite-time.keep"
+addr = 0xEF76
+length = 8
+crc32 = 0x03D79DCA
+# The BEQ $EFDA after LDA $0151 / ORA $0155 (taken: no time to pay).
+[[mod_function_hook]]
+id = "ducktales.enh.infinite-time.skip"
+addr = 0xEF84
+length = 8
+crc32 = 0x0F7B336A
+
 # Decompiled routines (src/decomp/, docs/DECOMPILATION.md): a site at the
 # entry of each routine that original code calls (routines only decompiled
 # code calls have none), enabled only with --decomp check or replace.

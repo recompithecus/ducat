@@ -19,6 +19,7 @@
 #include "ducktales/player.h"
 #include "ducktales/tune.h"
 #include "game/ducktales_pogo.h"
+#include "game/enhancements.h"
 
 #define P_ PLAYER_SLOT
 
@@ -86,6 +87,13 @@ static inline uint16_t Tune_Value(TuneId id, uint16_t original)
 static inline bool Player_EasyPogo(void)
 {
     return dt_pogo_easy() && dc_replacing();
+}
+
+/* Infinite time (game/enhancements.h) at the treasure's tally while the C
+ * replaces the original: no time bonus. Check mode keeps the original rule. */
+static inline bool Player_NoTimeBonus(void)
+{
+    return dt_enh_get(DT_ENH_INFINITE_TIME) && dc_replacing();
 }
 
 static inline void Player_SetAction(uint8_t action)

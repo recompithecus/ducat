@@ -10,7 +10,8 @@
  *
  *   JumpScale      take-off velocity percent (25-400, 100 = stock), game/ducktales_jump.c
  *   NoDamage       hits still knock Scrooge back but never cost an HP dot
- *   InfiniteTime   the HUD timer never counts down
+ *   InfiniteTime   the HUD timer never counts down; the treasure pays no
+ *                  time bonus (its own two sites in the tally)
  *   InfiniteLives  a death never costs a life
  *   StartLives     extra lives on a new game (0-9; -1 = stock, which is 2)
  *   EasyPogo       B alone pogos in the air, game/ducktales_pogo.c (its own

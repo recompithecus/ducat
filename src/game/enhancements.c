@@ -1,6 +1,9 @@
 #include "enhancements.h"
 #include "ducktales_jump.h"
 #include "ducktales_pogo.h"
+#include "ducktales_symbols.h"
+
+#include "decomp/decomp.h"
 
 #include "ducktales/events.h"
 #include "ducktales/game.h"
@@ -8,6 +11,8 @@
 
 #include "cpu6502.h"
 #include "cyc_mod.h"
+#include "mod_function_hooks.h"
+#include "mod_runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +25,8 @@ static const DtEnhInfo INFO[DT_ENH_COUNT] = {
     [DT_ENH_NO_DAMAGE] = { "NoDamage", "--no-damage", "No damage",
                            "Hits still knock Scrooge back but never cost health", DT_ENH_KIND_TOGGLE, 0, 1, 0, 1 },
     [DT_ENH_INFINITE_TIME] = { "InfiniteTime", "--infinite-time", "Infinite time",
-                               "The level timer stops counting down", DT_ENH_KIND_TOGGLE, 0, 1, 0, 1 },
+                               "The level timer stops counting down and the treasure pays no time bonus",
+                               DT_ENH_KIND_TOGGLE, 0, 1, 0, 1 },
     [DT_ENH_INFINITE_LIVES] = { "InfiniteLives", "--infinite-lives", "Infinite lives",
                                 "Losing a life never lowers the lives counter", DT_ENH_KIND_TOGGLE, 0, 1, 0, 1 },
     [DT_ENH_START_LIVES] = { "StartLives", "--start-lives", "Extra lives at start",
@@ -151,6 +157,47 @@ static EventResult start_lives(EventId id, void *user)
     return EVENT_CONTINUE;
 }
 
+/* ---- Infinite time's tally: the sites (cyc_hooks.h), before the instruction ---- */
+
+static uint8_t s_time_ones;
+
+static bool time_bonus_applies(void)
+{
+    return s_value[DT_ENH_INFINITE_TIME] && !(cyc_mod_isolated() && Decomp_Mode() == DECOMP_CHECK);
+}
+
+/* The tick is about to clear TIME's ones digit: remember it. */
+static int on_time_bonus_keep(uint16_t addr)
+{
+    (void)addr;
+    s_time_ones = cyc_mod_peek(DT_ADDR_TIME_DIGITS + 8);
+    return 0;
+}
+
+/* BEQ $EFDA after the test for time left: put the ones digit back and take
+ * the branch, so no time turns into money and the land is left as with no
+ * time left (docs/PLAYER.md mode 16). */
+static int on_time_bonus_skip(uint16_t addr)
+{
+    (void)addr;
+    if (!time_bonus_applies()) {
+        return 0;
+    }
+    cyc_mod_poke(DT_ADDR_TIME_DIGITS + 8, s_time_ones);
+    CycModRegs r;
+    cyc_mod_regs(&r);
+    r.p |= P_Z;
+    cyc_mod_set_regs(&r);
+    s_applied[DT_ENH_INFINITE_TIME]++;
+    return 0;
+}
+
+NES_MOD_CONSTRUCTOR(dt_register_time_bonus_sites)
+{
+    nes_mod_register_function_entry_plugin(DT_SITE_TIME_BONUS_KEEP_ID, DT_SITE_TIME_BONUS_KEEP, on_time_bonus_keep);
+    nes_mod_register_function_entry_plugin(DT_SITE_TIME_BONUS_SKIP_ID, DT_SITE_TIME_BONUS_SKIP, on_time_bonus_skip);
+}
+
 static const struct {
     EventId event;
     EventHandler fn;
@@ -171,6 +218,10 @@ bool dt_enh_set(DtEnh e, int value)
     }
     if (e == DT_ENH_EASY_POGO) {
         dt_pogo_set_easy(value != 0);
+    }
+    if (e == DT_ENH_INFINITE_TIME) {
+        nes_mod_set_function_hook_enabled(DT_SITE_TIME_BONUS_KEEP_ID, value != 0);
+        nes_mod_set_function_hook_enabled(DT_SITE_TIME_BONUS_SKIP_ID, value != 0);
     }
     s_value[e] = value;
     if (HANDLER[e].fn) {

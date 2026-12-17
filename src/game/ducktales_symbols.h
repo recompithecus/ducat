@@ -989,6 +989,18 @@
 #define DT_SITE_EASY_POGO_BOUNCE    0xE689
 #define DT_SITE_EASY_POGO_BOUNCE_ID "ducktales.enh.easy-pogo.bounce"
 
+/* Infinite time's tally (game/enhancements.c): in the treasure's time bonus
+ * tick ($EF70, mode 16 $EF62), enabled only while InfiniteTime is on. Each is
+ * reached only by falling through from the instruction before it (a scan of
+ * the PRG: no branch, JMP, JSR or code address word names either). The
+ * LDA #0 / STA $0630 / STA $0159 after the every-other-frame test (the ones
+ * digit is about to be cleared), and the BEQ $EFDA after LDA $0151 /
+ * ORA $0155 (taken when no time is left: the land is left 60 frames on). */
+#define DT_SITE_TIME_BONUS_KEEP    0xEF76
+#define DT_SITE_TIME_BONUS_KEEP_ID "ducktales.enh.infinite-time.keep"
+#define DT_SITE_TIME_BONUS_SKIP    0xEF84
+#define DT_SITE_TIME_BONUS_SKIP_ID "ducktales.enh.infinite-time.skip"
+
 /* Widescreen watch sites (native/native_wide_watch.c, docs/WIDESCREEN.md
  * "Tile edits"): read-only, enabled only while the Hor+ picture is in force.
  * The block decoder's entry, reached by JSR only from $C852 (the column
