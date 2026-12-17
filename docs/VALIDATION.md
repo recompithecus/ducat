@@ -802,6 +802,16 @@ margin 42 frames early on a scripted left route. Unit tests `wide_world_test`, `
 `wide_edits_test`, `wide_plan_test`, `wide_hud_test`: ok. No route check ran: `ducktales_native`
 only, option off by default.
 
+## Widescreen continuity (2026-12-17)
+
+docs/WIDESCREEN.md "Results: continuity": gameplay frames that are not wide at 2688x1216 fall from
+2,818 to 32 on `full_transylvania` (0 visible: blanked or one-colour frames), 190 to 22 on
+`full_moon`, 47 to 22 on `full_amazon`, 31 to 9 on `full_himalayas`, and to 0 on the vine and pause
+routes; three land-end frames stay. RAM hash identical to 1615cef with Widescreen on and actors off
+on seven routes; `--wide-continuity off` identical in RAM and `--wide-log`; window cases by frame
+in the section. Not verified: Windows, `tests/quick_verify.py` (no game code or hook site changed),
+fps.
+
 ## Widescreen actors in the window (2026-12-16)
 
 On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: window actors". Window player (Linux,

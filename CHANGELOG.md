@@ -7,6 +7,13 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- Widescreen keeps the picture wide in play (docs/WIDESCREEN.md "Continuity"): a land's entry and
+  fade-in, row scrolls (the vine and every vertical transition, each row in its own room), the boss
+  pan and boss fights (the arena from the land's map with the bounds and walls rule) are wide; while
+  paused the game's ITEM screen docks like the HUD (Original) or shows as two plates over the world
+  (Compact, Hidden); the in-game menu draws the wide picture behind it. With Widescreen actors on,
+  the game's window starts at a land's first frame. `ducktales_native --wide-continuity off`
+  composes as before; `tools/wide_continuity.py` measures the frames that are not wide.
 - A Hor+ widescreen spike (docs/WIDESCREEN.md), offline only: `ducktales_native --wide-*` renders
   wider windows with the room drawn from the level data around the unchanged guest frame, at the
   same pixel size, sliding against the room's bounds.

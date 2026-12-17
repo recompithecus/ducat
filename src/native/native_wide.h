@@ -8,6 +8,13 @@
  * background, the picture is the guest frame centred on black.
  * docs/WIDESCREEN.md.
  *
+ *   continuity a land's entry (one segment: split at line 47), row scrolls
+ *              (two rows from the verified world Y, native_wide_rows.h), the
+ *              boss pan and boss fights are wide too, and while paused the
+ *              band is the pause screen, docked (Original) or as two plates
+ *              (Compact, Hidden). NwFrame.classic composes as before
+ *              (docs/WIDESCREEN.md "Continuity")
+ *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the
  *              gameplay drawn over it kept with the guest frame

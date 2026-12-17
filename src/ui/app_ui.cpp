@@ -204,8 +204,8 @@ void page_graphics(SDL_Window *win)
     if (ui::toggle("Widescreen", &widescreen,
                    "In a window wider than the NES picture, show more of the level at the sides, drawn from the "
                    "game's own level data, in whole-pixel steps with no crop. Enemies and items appear only in the "
-                   "middle part unless Widescreen actors is on. Title, menus, boss fights and transitions keep the "
-                   "NES picture. Changes only the picture.")) {
+                   "middle part unless Widescreen actors is on. The title and Land Select keep the NES picture. "
+                   "Changes only the picture.")) {
         d.widescreen = widescreen;
     }
     static const char *const HUD[] = { "Original", "Compact", "Hidden" };
@@ -215,14 +215,15 @@ void page_graphics(SDL_Window *win)
               "the top, with its boxes moved to the picture's edges. Compact: money and HP in a small box at the "
               "top left, time and lives at the top right, with the level behind and between them. Hidden: no HUD "
               "while you play; HP shows when it changes, the time when under 30 seconds, and lives after a death. "
-              "Pause, the title, menus, boss fights and transitions keep the NES HUD. Changes only the picture.");
+              "Pause shows the game's ITEM boxes where the HUD sits; messages, the title and Land Select keep "
+              "the NES HUD. Changes only the picture.");
     ImGui::EndDisabled();
     bool actors = d.widescreen_actors != 0;
     ImGui::BeginDisabled(!wide);
     if (ui::toggle("Widescreen actors", &actors,
                    "With Widescreen on, enemies and items appear and leave at the edges of the wider picture, "
                    "and move, touch Scrooge and make their sounds there as in the middle. The game meets them "
-                   "earlier than on the NES. Boss fights keep the NES picture. Changes the game, not only the "
+                   "earlier than on the NES. In boss fights they act as on the NES. Changes the game, not only the "
                    "picture.")) {
         d.widescreen_actors = actors;
     }
