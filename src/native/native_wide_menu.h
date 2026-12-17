@@ -49,6 +49,15 @@ bool nw_menu_frame(const NvVideo *video, const uint8_t *ram);
  * not written. */
 void nw_menu_margins(const NvVideo *video, const uint32_t *guest_argb, int guest_x, int width, uint32_t *picture);
 
+/* Take the colour the guest picture (256x240 ARGB) shows for each palette
+ * index (colour | emphasis << 6) on its background pixels, for
+ * nw_menu_colour. */
+void nw_menu_colours(const NvVideo *video, const uint32_t *guest_argb);
+
+/* The colour of a palette index: the guest's (nw_menu_colours), or the
+ * native palette's where the guest does not show the index. */
+uint32_t nw_menu_colour(uint16_t index);
+
 #ifdef __cplusplus
 }
 #endif

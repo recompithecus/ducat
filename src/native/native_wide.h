@@ -7,7 +7,8 @@
  * gameplay, or when the level data does not reproduce the guest's own
  * background, the picture is the guest frame centred on black, except on
  * the game's full-screen menus (title, Land Select, the ending's screens),
- * whose margins repeat the screen's own border (native_wide_menu.h).
+ * whose margins repeat the screen's own border (native_wide_menu.h); on the
+ * title with side margins the title's own picture (native_wide_title.h).
  * docs/WIDESCREEN.md.
  *
  *   continuity a land's entry (one segment: split at line 47; the picture
@@ -151,6 +152,8 @@ typedef struct {
     NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
     int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
     bool menu;                        /* not wide: a menu frame, its margins the screen's border (native_wide_menu.h) */
+    bool title;                       /* a menu frame drawn as the title's picture (native_wide_title.h) */
+    int title_fade;                   /* the fade level its colours took (nw_title_fade) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
     int kind;          /* NwWideKind */

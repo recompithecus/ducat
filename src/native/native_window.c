@@ -143,7 +143,7 @@ static char s_pad_guid[CYC_INPUT_MAX_PADS][40];
 static int s_pad_count;
 static bool s_fullscreen_chord;
 static char s_note_title[64], s_note_body[128];
-static long s_wide_shown, s_wide_frames, s_wide_plates, s_wide_menus;
+static long s_wide_shown, s_wide_frames, s_wide_plates, s_wide_menus, s_wide_titles;
 static uint64_t s_note_until;
 
 static void save_settings(void)
@@ -447,6 +447,7 @@ static bool wide_picture(int ow, int oh, NwShown *wide)
     s_wide_shown++;
     s_wide_frames += wide->result.wide;
     s_wide_menus += wide->result.menu;
+    s_wide_titles += wide->result.title;
     s_wide_plates += wide->result.plates != 0;
     return true;
 }
@@ -818,8 +819,9 @@ int player_run_window(bool hidden, bool uncapped, long exit_after, const char *p
     app_ui_set_menu_tick(NULL);
     app_ui_set_menu_picture(NULL);
     if (s_wide_shown) {
-        printf("[ducktales] Widescreen: %ld of %ld shown frames wide, %ld menu frames\n", s_wide_frames, s_wide_shown,
-               s_wide_menus);
+        printf("[ducktales] Widescreen: %ld of %ld shown frames wide, %ld menu frames, %ld of them the title's "
+               "picture\n",
+               s_wide_frames, s_wide_shown, s_wide_menus, s_wide_titles);
         printf("[ducktales] HUD: %s, plates on %ld of %ld shown frames\n", app_present_hud_mode_name(), s_wide_plates,
                s_wide_shown);
         fflush(stdout);

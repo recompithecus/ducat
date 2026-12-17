@@ -7,6 +7,7 @@
 #include "native/native_wide.h"
 
 #include "native/native_wide_menu.h"
+#include "native/native_wide_title.h"
 
 #include "game/ducktales_symbols.h"
 #include "native/native_wide_rows.h"
@@ -58,7 +59,8 @@ static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, u
 }
 
 /* The guest frame centred; on black, or on a menu frame
- * (native_wide_menu.h) with the margins repeating the screen's border. */
+ * (native_wide_menu.h) with the margins repeating the screen's border, or
+ * on the title with its own picture (native_wide_title.h). */
 static void native_picture(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
     for (int i = 0; i < plan->picture_w * plan->picture_h; i++) {
@@ -66,7 +68,17 @@ static void native_picture(const NwFrame *f, const NwPlan *plan, uint32_t *pictu
     }
     place_guest(plan, plan->budget_left, f->argb, picture);
     r->menu = plan->picture_w <= MAX_PICTURE_W && plan->picture_h == NV_HEIGHT && nw_menu_frame(f->video, f->game.ram);
-    if (r->menu) {
+    r->title = false;
+    if (!r->menu) {
+        return;
+    }
+    const NwTitleArt *art = nw_title_screen(f->game.ram, f->game.prg, f->game.prg_size)
+                                ? nw_title_art(f->game.prg, f->game.prg_size)
+                                : NULL;
+    r->title = art && nw_title_draw(f->video, f->game.ram, art, f->argb, plan->budget_left, plan->picture_w, picture);
+    if (r->title) {
+        r->title_fade = nw_title_fade(f->video, f->game.ram);
+    } else {
         nw_menu_margins(f->video, f->argb, plan->budget_left, plan->picture_w, picture);
     }
 }
