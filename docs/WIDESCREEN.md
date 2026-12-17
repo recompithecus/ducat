@@ -268,7 +268,8 @@ frames earlier, while the land fades in. The RAM hash differs from 1615cef's fro
 frame of play on every route (`full_amazon` from frame 356, `full_transylvania` 376,
 `full_himalayas` 416, `full_moon` 534, `full_african_mines` 376), and in the window from frame 466 of
 the title run (spawns 10 against 4 by then). This follows the rule that activation follows the
-picture the window shows; with actors off nothing of it runs.
+picture the window shows; with actors off nothing of it runs. Since the title merge the land entry
+is continuity's rule alone (`single_segment`), which covers the same frames ("Results: title merge").
 
 Not verified: the Windows build (MSVC, D3D, DPI), the ARM64 build, full screen, live resize over a
 menu, palette mods (the unit test covers the colour rule), the sprite compositor off, 8:7 pixel
@@ -1963,6 +1964,32 @@ does not reach the pause plates, which `nw_plates_pause_draw` places.
 | Window, the ghost (Transylvania 2500, 1920x1080, actors on, Compact) | the ghost passes behind the TIME plate as with 7d036cd (frames 356-390 = 7d036cd); merge = b546e3f except those frames; = 7d036cd except frames 322-351, where continuity shows no plate while the faded HUD is redrawn. Original with and without actors = 7d036cd. RAM and objects log equal |
 | Window, pause (`amazon_pause` 1880, 2688x1216) | Original, Compact, Compact with actors: = b546e3f in pixels, RAM and objects log on every frame |
 | Window, the spider (2688x1216) | Original with actors = c5dd432; Compact with and without actors: the thread to line 0 as c5dd432, but every differing pixel (86 and 119 frames) lies inside the clock plate: the thread passes behind it. RAM and objects log equal |
+| aarch64 (fuji) | five full routes x no option, actors, actors + Compact: RAM hash, objects log and RAM dump = x86, 15 of 15; `ldd`: only the three store paths |
+
+## Results: title merge (2026-12-17, aka and fuji, ROMLESS builds on Linux)
+
+`local/wide-title-select` (22713b8 menus, 3b1e68d land fade-in, 9cffae9 docs) merged into
+`local/widescreen` (8ae0840) as d1d6df9. Both branches composed a land's one-segment fade-in as the
+split frame at line 47: continuity in `nw_compose` (`single_segment`, kind `NW_WIDE_ENTRY`, whose
+edges `nw_result_edges` gives to Widescreen actors' window), 3b1e68d inside `compose`
+(`entry_video`). The merge keeps one rule, continuity's, and drops `entry_video`: the picture is
+wide from the first frame the level is visible, and the actors' window takes that picture's edges.
+aka had no `korri-game-*` unit (CPU pressure some avg10 3 at the start); every step ran in
+low-weight units. Not Windows evidence. Proof: `proof/2026-12-17-title-merge/` in the main checkout
+(ignored).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player (`ducktales`, `ducktales_player`) and 12 unit tests: exit 0. `mods_catalogue_test` does not link on Linux (no `-lm`), at 1615cef too |
+| Unit tests | `ducktales_state_test`, `app_rom_test` and the ten wide tests (with `wide_menu_test`): ok |
+| clang-format 23.1.5 | the 48 C files that differ from 1615cef: no change |
+| Land entry, which frames each rule covered (`--wide-log`, 2688x1216, Original and Compact with actors, 7 routes) | the same frames: 3b1e68d's wide frames that 1615cef did not show wide equal continuity's `kind=entry` frames on every route (`full_amazon` 339-360 and 2957-2959, `full_transylvania` and `full_african_mines` 359-380 and 929, `full_himalayas` 399-420, `full_moon` 517-538 and 3039-3060, `amazon_vine` and `amazon_pause` 339-360); 0 frames covered by one rule only. The merge's wide frames equal continuity's, and every frame either branch showed wide is wide in the merge |
+| Title through Land Select into the land (7 routes, both option sets) | 0 visible frames that are neither wide nor a menu: the menus' frames are `menu=1` (the same frames as 9cffae9), the rest blanked or one colour, and the first wide frame is the land's first frame with the HUD split on (339, 359, 359, 399, 517). In the whole routes one visible frame per land end is left (rendering turned off at line 60, "Continuity") |
+| RAM hash, 2688x1216, 7 routes | no option = 1615cef = 8ae0840; Compact, actors off = b546e3f = 1615cef = 8ae0840; actors + Compact = b546e3f = 8ae0840, objects log too; Original with `--wide-log` = 1615cef; Easy pogo, Infinite time, Infinite time + Compact = 51e7afc. 77 of 77 |
+| Widescreen actors (information) | 9cffae9, b546e3f and the merge give the same RAM and objects log on all 7 routes: each rule opened the actors' window at the same frame. Against 1615cef the objects log differs from frame 339 (Amazon; Transylvania and Mines 359, Himalayas 399, Moon 517: the land's first entry frame) and the RAM from frame 355 (375, 375, 415, 533): the margins' objects are spawned from the fade-in, 22 frames before 1615cef's window opened |
+| Window, Widescreen off, against 1615cef | the picture and the RAM hash identical on every frame: the title into the Amazon (410 frames), the LAND CLEAR tally (120) and the ending's three screens (60 each), at 2688x1216 and 1920x1080: 10 of 10 |
+| Window, Widescreen on, Original | RAM = 1615cef; every whole window frame = 9cffae9's (10 of 10 cases) |
+| Window, the title into the Amazon, 2688x1216, Compact with actors | 0 frames 4:3 (margins black while the guest's outermost 16 columns are not) of 410; 1615cef 274. 47 frames have black margins and black guest edges (fades whose border colours are black, and black frames). RAM and objects log = 9cffae9's. Pixels = 9cffae9's but window frames 455-465 (route 344-354): in Compact the fade-in now shows the world band as continuity does, where 9cffae9 showed the NES HUD band docked. Offline, the merge's Compact pictures of `full_amazon` 330-372 equal b546e3f's, 43 of 43 |
 | aarch64 (fuji) | five full routes x no option, actors, actors + Compact: RAM hash, objects log and RAM dump = x86, 15 of 15; `ldd`: only the three store paths |
 
 ## Not built (follow-ups)

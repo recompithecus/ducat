@@ -986,6 +986,16 @@ changes from each land's first frame of play (the window opens at the fade-in). 
 `wide_menu_test` and the eight other wide tests: ok. No route check ran: no game code, hook or
 seed changed.
 
+## Title merge (2026-12-17)
+
+On aka and fuji, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: title merge". The merge of
+`local/wide-title-select` into `local/widescreen` keeps one land entry rule (continuity's); 3b1e68d's
+covered the same frames on seven routes. From the title through Land Select into each land no
+visible frame is left that is neither wide nor a menu. RAM hashes equal each reference on seven
+routes at 2688x1216 (77 of 77), with actors on equal to both branches; in the window Widescreen off
+equals 1615cef on 10 of 10 cases and the title into the Amazon at 2688x1216 with Compact and actors
+shows no 4:3 frame. On aarch64 the five full routes equal x86.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
