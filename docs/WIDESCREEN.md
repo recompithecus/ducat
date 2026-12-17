@@ -22,6 +22,10 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide.[ch]` | The picture: the decoded pages drawn by the native renderer, the guest frame placed on top, the seam check |
 | `src/native/native_wide_menu.[ch]` | The full-screen menus (title, Land Select, the ending's screens): their border repeated in the margins |
 | `tests/wide_menu_test.c` | Unit test of the menus' margins: the layout over the window ladder, the gate, the drawing (no ROM) |
+| `src/native/native_wide_title.[ch]` | The title's picture with side margins: the sky, Launchpad's clouds, the ending's wall and gold, the credit rows left out ("Title") |
+| `tests/wide_title_test.c` | Unit test of the title's picture: the layout over the window ladder and every width, the tiles through made-up CHR lists, the fade, the drawing (no ROM) |
+| `src/native/native_wide_edge.[ch]` | Edge fill: beside a room narrower than the picture, the room's own wall material repeated outward |
+| `tests/wide_edge_test.c` | Unit test of the edge fill's sources and repeat on made-up collision classes (no ROM) |
 | `src/native/native_wide_dump.[ch]` | `ducktales_native --wide-*`: window PNGs, game-pixel PNGs for a video, a per-frame log |
 | `src/native/native_wide_window.[ch]` | The player's window: the plan for this frame's drawable, the picture of the last machine frame, the rectangle it is drawn to |
 | `src/native/native_wide_edits.[ch]` | The tile edit model: what the nametables hold beyond the level data, by world block |
@@ -111,8 +115,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   view. A class 3 metatile is not solid for this: kinds 4-7 draw Scrooge behind the background and
   let him through (the Transylvania wall below). A column with a tile edit is not a wall.
 - Slide: the picture follows the guest's view. Near a bound it stops at the bound, and the margin
-  goes to the other side. When the room is narrower than the picture (a one-screen shaft), the
-  room is centred on black.
+  goes to the other side. When the room is narrower than the picture (a one-screen shaft, or bounds
+  its walls narrow), the room is centred, and the columns beside it show the room's own walls
+  ("Edge fill"; black before 2026-12-17).
 - Boss fights are wide since 2026-12-17 ("Continuity"). The earlier decision kept the guest frame;
   it was made when the arena was thought to come from map 5. The Transylvania fight shows the land's
   own row 3, page 5 (LEVELS.md "Boss trigger and checkpoint"), so the arena is a room of the land's
@@ -132,6 +137,52 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 - The seam check: inside the guest's columns the decoded background is drawn too, and is compared
   with the guest's own background on each playfield line below the first one. When more than 2 %
   (`NW_SEAM_LIMIT_PERMILLE`) of those pixels differ, the frame falls back to the guest frame.
+
+## Edge fill
+
+Simon's playtest of 2026-12-17 (phone, 2688x1216, Compact): narrow rooms (the Amazon's vine shaft,
+Transylvania's rope shafts) showed black beside the room, and he asked for the sides to be filled
+"with a pattern from the level's own walls". Where the picture's room span ends inside the picture,
+the columns beside it now repeat the room's own wall material outward (`native_wide_edge.[ch]`).
+The margins of a room wider than the picture are untouched: they show real level data as before.
+
+- **Source** (`nw_edge_choose`, a pure function of the map row's collision classes and the room's
+  bounds). Per side, in that side's half of the room, the wall column nearest the room's edge: a
+  16-pixel column whose 15 metatiles are all class 1 (solid), the same test as "Room and bounds"
+  (`nw_world_walls`) but over the bounds the picture uses. Failing one, per 16-pixel metatile row,
+  the solid metatile nearest the edge in that half; a row with none takes the nearest row's.
+  Failing every row, the room's outermost column. A source is a whole 32x32 block (two columns)
+  when both of its columns qualify, else one column, and the nearest whole block is taken before a
+  nearer lone column: half a pillar cut by a bound would repeat as stripes.
+- **Repeat** (`nw_edge_source`). Margin world column x shows the source's column at x modulo the
+  source's width; the source starts on a multiple of its width, so the margin continues the room's
+  32x32 block grid. Tiled, never mirrored (the NES background cannot flip a tile, as "Menus" notes),
+  never stretched, at the picture's scale.
+- **Same world Y.** Each fill pixel is the source's pixel on the same line, so the fill scrolls with
+  the room. In a row scroll ("Continuity") each row takes its own room's sources (`rows_strip`), so
+  the fill stays continuous through the climb. Tile edits in the source show in the fill.
+- **Never over the room.** Only columns outside the room's span are drawn, before any sprite: the
+  actors' canvas stops at the room, so no object is drawn in the fill. With Compact and Hidden the
+  band shows the fill too (it is the same level data's picture); Original's band is the HUD, as
+  before.
+- **Off.** `ducktales_native --wide-edge off` draws black as before, to compare, and so does
+  `--wide-continuity off`. `--wide-log` adds ` edge=<pixels drawn>` on a frame with a fill. With
+  Widescreen off nothing here runs.
+
+| Case (Simon's screenshot) | Map | Bounds | Left source | Right source |
+|---|---|---|---|---|
+| Amazon vine shaft (01) | row 4 page 7, one screen | 1792-2048 | wall block 1824-1855 (stone and vines) | wall block 2016-2047 |
+| Transylvania rope shaft (06) | row 5, pages 1-7, Scrooge on the rope at x 368-392 | 256-528 (walls) | wall block 256-287 (grey stone) | wall block 480-511 (grey stone; the half pillar at 512-527 stays the room's) |
+| Transylvania rope beside the curtained room (07) | row 4, pages 1-7, x 288-472 | 256-608 (walls) | wall block 256-287 (stone, a pillar on its middle rows) | wall block 512-543 (grey stone) |
+| Transylvania treasure room | row 7 page 1, one screen | 256-512 | wall block 256-287 (a pillar) | wall block 480-511 (a pillar) |
+| Amazon pillar room (amazon_vine) | row 4 page 5, one screen | 1280-1536 | no wall column: per row, the totem pillars and the floor | the same |
+
+Considered and left out (mocks in the proof folder): black (the playtest's complaint); the room's
+outermost column (the Amazon shaft's is open sky, which reads as more room to play in); a mirror
+(the NES has no flipped background tiles); the fill shaded one NES fade step darker (colour -
+`$10`) to mark it as outside the playfield: Transylvania's dotted stone turns into dots on black,
+which reads as a night sky, and the Amazon's totems go nearly black, so the plain material reads
+more clearly as wall.
 
 ## HUD
 
@@ -198,7 +249,7 @@ with `--lag faithful`, and a poke run of the ending, `$AC` = 1, as GAME-STATE.md
 
 | Screen | Drawn as | Past the 256 columns | Margins |
 |---|---|---|---|
-| Title (`$D4E6`) | one segment, scroll 0, nametable 0; backdrop `$11`; Scrooge's head is 25 sprites; columns 0-3 and 29-31 hold the blank tile `$24` | nametable 1 cleared to `$24` (`$D50C`) | the blue field |
+| Title (`$D4E6`) | one segment, scroll 0, nametable 0; backdrop `$11`; Scrooge's head is 25 sprites; columns 0-3 and 29-31 hold the blank tile `$24` | nametable 1 cleared to `$24` (`$D50C`) | the title's picture ("Title"); the blue field when its tiles do not verify |
 | Land Select (`$D630`), with the LAND CLEAR tally and the bank transfer | one segment, scroll 0, nametable 0; the curtain (fabric `64 65 75`, swag, tie band `66 67 / 38 39 / 74 74`, hem `3A 3B`) in columns 0-1 and 30-31, the stage floor `A4 A5 / B4 B5` on rows 28-29 | first visit: nametable 1 blank; after a land: that land's stale screens, drawn with Land Select's tiles | the curtain fabric with its tie band and hem, the floor |
 | Ending: the money pile | one segment, nametable 0: sky and a brick wall | nametable 1: the next screen (Duck Press) | the sky and the bricks |
 | Ending: Duck Press | one segment, nametable 1 (X = `$100`): the page on a blue border | - | the blue border |
@@ -233,6 +284,128 @@ land entry). Game over is the time box's sprites over a wide gameplay frame. The
   the band stops at the seam. Flipped tiles: the NES background cannot flip a tile, so it would not
   read as the game's art. Nametable 1: never shown, it holds stale level tiles or the next screen.
   The mocks of these are in the proof folder.
+
+## Title
+
+With side margins the title is a picture of its own, from the round-2 brief's variant S (Launchpad's
+sky; proof folder `2026-12-17-title-moneybin-v2`). Simon's playtest of 2026-12-17 asked for more
+than the plain blue field. The picture uses only the game's own tiles, palette entries and scale.
+
+- **Where.** A menu frame (above) whose loaded palette (`$0100`) is the title's: background set
+  `$60` read from the PRG (`Title_Chr`, `$D534`), the backdrop `$11` in `$0110` and the cursor's
+  `$2C`/`$20` in `$011A`, `$011E`, `$011F`. This holds through the title's fade-in, the title and its
+  fade-out; Land Select loads its own palette. Each line's background must be on (a blanked frame
+  keeps the menus' margins, the backdrop). With no margin (4:3, 8:7, or Widescreen off) the title is
+  the original, credits included.
+- **Kept.** The guest's rows 0-151 (the logo, the TM, GAME START, the difficulty row, Scrooge's
+  sprites and the cursor) stay the guest picture, pixel for pixel. Rows 152-239 hold only the five
+  green credit lines and the backdrop, so in the guest's columns they show the composition instead.
+  The game still writes the lines: nothing changes in RAM, the PPU state or the machine picture.
+  The About page carries the five lines word for word.
+- **Composition**, back to front: the sky `$11`; Launchpad's clouds (the sky scene, `$78` = 2: top
+  `9D 9E`, middle `AE 25.. AF`, bottom `BE BF`, colours `21 20 11`), 4 or 6 tiles wide, in rows 3-14
+  of the margins and at least 3 tiles from each seam; the ending's brick wall (`D6`/`D7` by column
+  and row parity, colours `11 16 27 0F`) on rows 24-29 across every column of the picture; piles of
+  the ending's gold (colours `27 20 17`, colour 0 the sky) standing on row 23.
+- **Piles.** Four sizes from the ending's pile tiles (`B4` and `B7` edges, `B5`/`B6` coins,
+  `A5`/`A6` lumps, `A8 A9 / B8 B9` bags, `A7` a bag on the edge): BIG, 16x6, is the ending's own
+  pile (nametable 0, rows 18-23, columns 12-27); MED 12x5, SMALL 8x4 and TINY 4x2 follow its rules.
+  Each side has a list by guest tile column (the guest is 0-31, the left margin below 0, the right
+  margin from 32): left (-13 BIG) (-3 TINY) (-23 SMALL) (-36 MED) (-41 TINY) (-60 BIG), right (28 MED)
+  (27 SMALL) (41 TINY) (47 SMALL) (58 BIG) (78 MED). A pile shows when it fits whole in the picture
+  and keeps at least one tile from every pile of its side placed before it. The first entry of
+  each side crosses its seam; the second stands in for it on a narrow window. No pile tile lies in
+  the guest's rows 0-151 (`wide_title_test` over every width).
+- **Clouds.** Left (-8, row 6, 4 wide) (-17, 11, 6) (-23, 3, 4) (-34, 8, 6) (-44, 4, 4) (-52, 12, 4)
+  (-62, 7, 6); right (36, 4, 6) (41, 12, 4) (50, 7, 4) (58, 3, 6) (66, 10, 4) (74, 5, 6) (84, 9, 4).
+  A cloud shows when it fits whole.
+- **Layout** (`nw_title_layout`): a pure function of the picture's width and the guest's column in
+  it. Content near a seam never moves when the window grows; a wider window adds content outward.
+
+| Window | Margins | Left | Right | Clouds |
+|---|---|---|---|---|
+| 1240x1080 | 27/27 | TINY across the seam | SMALL across the seam | 0 |
+| 1440x1080 | 52/52 | TINY | SMALL | 0 |
+| 1920x1080 | 112/112 | BIG across the seam | MED across the seam, TINY | 3 |
+| 2688x1216 | 140/141 | BIG | MED, TINY | 4 |
+| 3440x1440 | 158/159 | BIG | MED, TINY | 4 |
+| 2560x1080 | 192/192 | BIG, SMALL | MED, TINY, SMALL | 6 |
+| 5120x1440 | 298/299 | BIG, SMALL, MED | MED, TINY, SMALL | 8 |
+| 3840x1080 | 352/352 | BIG, SMALL, MED, TINY | MED, TINY, SMALL, BIG | 10 |
+| 1024x960 | 0/0 | the original title | | |
+
+- **Tiles** (`nw_title_art`). Read once, at the first title frame, from the player's
+  imported ROM (the PRG in memory) the way `Chr_LoadList` (`$C301`) loads them: the list pointer at
+  `$C358`/`$C363` + list, records of (PRG bank << 4 | pages - 1, source page, PPU page) up to a byte
+  with bit 7, the last record that writes a tile's page wins. The ending's pile screen takes list
+  `$E121` + screen (9 for screens 0-3); the sky scene list 8 (`Scene_ScreenOff`, `$DF45`: scene + 6).
+  Both were checked against the CHR RAM of the game's own frames (the decoded dumps of the ending's
+  pile and the sky scene: CRC-32 41E557D0 and 21EC8A3D, equal to the lists read from the ROM). The
+  tiles go to a buffer of the module, never to a file, the repository or the Nix store. A CRC-32 of
+  each set decides: when a list, a page or a CRC does not verify, the title keeps the menus' margins
+  (the blue field) for the run.
+- **Fade.** Every composition colour follows the game's fade rule (`Fade_Step`, `$C28D`): shown =
+  loaded - level, `$0F` when that sets bit 7. The level is the one that takes the loaded background
+  colours (`$0100`) to the frame's own palette, the level most of the 12 colours agree on, the lowest
+  of a tie. That is the game's fade variable `$000F` as the NMI showed it: `$000F` after the frame
+  before on 188 of 188 title frames of `full_amazon` (`$F0`, left after the fade-in, read as 0; `$40`
+  and `$30` both all black). `$000F` of the same frame is one frame early at each step (the NMI uploads
+  a step's palette in the vblank after `Fade_Step` runs), and the margins would flash against the
+  guest's own blue.
+- **Colour.** Each line's emphasis and greyscale from its segment, and for each palette index the
+  colour the guest picture shows for it on its background pixels, the native palette for the others
+  (as the menus' margins), so a palette mod stays continuous at the seam.
+- **Logs.** `--wide-log` marks the title's frames ` title=1 fade=<level>`; the window's exit line
+  counts them (`... <menus> menu frames, <titles> of them the title's picture`).
+- **Held back** (the brief's reasons): piles cut by the frame's edge, a dark top band, a gradient
+  behind the logo, pickups or a second Scrooge on the piles, a Money Bin interior (the game has none).
+
+## Results: title (2026-12-17, aka, ROMLESS builds on Linux)
+
+Code ee784fb (the picture) and 47c4e6e (the About page). Base e0342af: its code is d1d6df9's
+(e0342af changed docs only), so the base builds of the title merge were reused. The builds ran on
+the tree before a clang-format pass that moved line breaks only. aka had no `korri-game-*` unit
+(CPU pressure some avg10 0-15 at the starts); every step ran in a low-weight unit. GCC Release; the
+window player in Xvfb (software rendering) with the frame harness's test hooks outside the
+repository. Not Windows evidence. Proof: `proof/2026-12-17-title-moneybin-build/` in the main
+checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player and 13 unit tests: exit 0, no new warning |
+| Unit tests | `wide_title_test` (new) and the other twelve (`wide_menu_test`, the wide tests, `ducktales_state_test`, `app_rom_test`): ok |
+| clang-format 23.1.5 | the 10 changed C and C++ files: no change after the format pass |
+| Tiles from the ROM | lists 9 (`$E121`, screens 0-3) and 8 (the sky scene) hold every tile; their CRC-32 equal the CHR RAM of the game's own frames (ending pile 41E557D0, sky scene 21EC8A3D) |
+| Offline RAM hash, `full_amazon` 0-459 (the title into the Amazon) with five window shapes | identical to the base, and the 942,080-byte RAM dump too |
+| Offline RAM hash, the five full routes, no option and `--wide-window 2688x1216` | identical to the base, 10 of 10; Widescreen = no option on every route |
+| Offline `--wide-log` | equal to the base's but for ` title=1 fade=N` on 188 frames per shape with margins (frames 28-215), 0 at 1024x960 |
+| Offline pictures, frame 150, against the brief's S mocks | 0 differing pixels at 2688x1216, 1920x1080, 2560x1080, 1240x1080, and at 1024x960 against its stress mock (the original title) |
+| Fade level against `$000F` | 188 of 188 title frames equal `$000F` after the frame before (above); levels `$30` 28-32, `$20` 33-36, `$10` 37-40, `$00` 41-200, `$10` 201-204, `$20` 205-208, `$30` 209-215 |
+
+Window: the state of `full_amazon` frame 21 loaded before window frame 151, the route's input, 420
+frames (the title's fade-in, the title, START and its fade-out, Land Select, the Amazon's entry).
+
+| Shape | Widescreen off against the base | RAM (on = off = base) | Title frames | Guest rows 0-151 = base | Credit pixels | Sky across both seams | 4:3 frames | Window frame 300 against the S mock |
+|---|---|---|---|---|---|---|---|---|
+| 2688x1216 | 420 of 420 identical | identical | 179 (160-338) | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 3,268,608 pixels differ |
+| 1920x1080 | 420 of 420 | identical | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 2,073,600 |
+| 2560x1080 | 420 of 420 | identical | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 2,764,800 |
+| 1240x1080 | 420 of 420 | identical | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 1,339,200 |
+| 2688x1216, Compact with Widescreen actors | - | identical to the base's | 179 | 420 of 420 | 0 | 420 of 420 | 0 | 0 of 3,268,608 |
+| 1024x960 (4:3, no margin) | 420 of 420 | identical | 0 | - | - | - | - | Widescreen on = the base's on every frame (420 of 420) |
+| 1171x960 with Pixel aspect 8:7 (k 4, 256 columns) | 420 of 420 | identical | 0 | - | - | - | - | Widescreen on = the base's on every frame (420 of 420) |
+
+Title frames are the frames whose margins differ from the base's blue field; the fade's black steps
+(`$30` and `$40`: window frames 157-159, and 339 until Land Select lights up) are black in both. Credit pixels: the green the base's guest
+rows 152-239 show (`66EF00`) in the candidate's picture on title frames. The window's exit line
+counts 318 title frames of 570 shown (the 150 frames before the load included). The About page
+(the menu's self-test at 768x720 and 3840x2160) shows the five lines under the disclaimer, the
+copyright sign included.
+
+Not verified: the Windows build (MSVC, D3D, DPI), the ARM64 build and the phone, live resize over
+the title, full screen, a palette mod in a run (the unit test covers the colour rule), the sprite
+compositor off, Hidden, a ROM whose tiles do not verify in a run (the unit test covers the refusal),
+frame rate (a title frame renders the guest once for its colours instead of the menus' two renders).
 
 ## Results: menus and land entry (2026-12-17, unzen, ROMLESS builds on Linux)
 
@@ -1524,9 +1697,10 @@ outside the repository).
   game's messages and its pause screen stay readable. `TOTAL` is not shown on pause, as on the
   console. This replaces the Compact brief's pause rule (purse, clock and a TOTAL plate), which
   assumed the HUD stays during pause; the brief noted that it had not checked. Since 2026-12-17
-  ("Continuity") a message still shows Original's band; the pause screen shows as two plates
-  docked where the purse and the clock sit, over the world, and a land's entry (the gate shut by
-  `$7F` alone, the band holding the HUD's empty boxes) shows the plates.
+  ("Continuity") the pause screen shows as two plates docked where the purse and the clock sit,
+  over the world, a message box does the same ("Continuity", messages), and a land's entry (the
+  gate shut by `$7F` alone, the band holding the HUD's empty boxes) shows the plates. The mode
+  `$0F` the gate names "frozen" is Scrooge's message box mode (PLAYER.md).
 
 **Plates** (`nw_plates_build`). Every pixel is a pixel of the game's own HUD render at the picture's
 scale; nothing is redrawn or scaled. The source (`nw_hud_source`) is the band's own background and
@@ -1847,11 +2021,24 @@ before, to compare; its `--wide-log` is byte for byte 1615cef's (results below).
   at the centre. Compact and Hidden fill the band with the world and draw the two boxes as plates
   cut from the guest's own band, the `ITEM` box's left edge on the purse's, the item box's right
   edge on the clock's (`nw_plates_pause_build`, `nw_plates_pause_place`).
+- **Messages.** While a message box shows (Scrooge's mode `$39` = `$0F`, PLAYER.md; not the
+  ending) the band is the message screen: a MESSAGE box (columns 9-77) and the text box (81-245),
+  band lines 10-46, the pause screen's frame and corners. Original keeps the band as before (whole
+  at the centre, on black). Compact and Hidden fill the band with the world and draw the two boxes
+  as plates docked as the pause screen's: the MESSAGE box's left edge on the purse's, the text
+  box's right edge on the clock's (`nw_plates_message_build`, `nw_plates_message_place`). A plate
+  line is opaque inside the box's outline (the corners cut by two pixels on lines 10 and 46 and
+  by one on lines 11 and 45), so the split sprite beside the MESSAGE box's corner is not cut with
+  it. The text types into the plate as the game writes it. Before 2026-12-17 Compact and Hidden
+  showed Original's band during a message (Simon's screenshot 03).
 - **Screens being drawn.** The game erases the HUD and draws the pause screen tile row by tile row
   over about 10 frames, and back after the pause. Plates are cut only from a whole screen: its
   boxes' bottom edge (band line 43) drawn (`nw_plates_pause_ready`, `nw_plates_hud_ready`). In
   between, Compact and Hidden show the world band with no plate (10 frames each way on
-  `amazon_pause`). Before, Compact cut plates from the half-drawn band after an unpause.
+  `amazon_pause`). Before, Compact cut plates from the half-drawn band after an unpause. A message
+  screen is whole when both boxes' top (line 12) and bottom (line 43) edges are drawn and the gap
+  between them is empty (`nw_plates_message_ready`): on `full_transylvania` the HUD is erased and
+  the boxes drawn in route frames 958-969, which show the world band with no plate.
 - **The menu.** The in-game menu draws the window's Hor+ picture behind it, in the HUD mode in
   force (`app_ui_set_menu_picture`), instead of the normal picture.
 - **Actors' edges.** Widescreen actors' window takes the edges of play and entry frames
@@ -2075,6 +2262,75 @@ the scroll's blocks unknown: Widescreen falls back there until the game draws th
 collision is right, as the camera's columns are the game's), `tests/quick_verify.py --runtime
 cycle` and `decomp_test.py` (no route of the cycle host runs Widescreen; `spawn.c` changes only the
 window's path).
+
+## Results: edge fill and message plates (2026-12-17, aka, ROMLESS builds on Linux)
+
+Base e0342af; code 459bbe2 (edge fill), 33b7e09 (message plates), 523e9d1 (its unit test). aka had
+no `korri-game-*` unit; other users' builds held CPU pressure at some avg10 0.2-26 during the runs
+(low-weight units; every check is frame-indexed). GCC Release; the window player in Xvfb (software
+rendering) with the frame harness's test hooks outside the repository. Not Windows evidence. Proof:
+`proof/2026-12-17-narrow-fill/` in the main checkout (ignored). Inputs: the five full routes
+(`full_african_mines` with `--lag faithful`), `amazon_vine` and `amazon_pause` of the continuity
+harness, and two states of the base build with Scrooge put on a climbable column (the frames after
+it are the game's own): `rope` (Transylvania row 6 under the page-1 rope, `$0640` = `$20`, `$39` = 3,
+Up held: rows 5 and 4, Simon's 06 and 07) and `vine01` (Amazon row 3 page 7, `$0720` = `$AD`,
+`$0640` = `$D0`, `$39` = 3, Down: row 4 page 7, Simon's 01); in the window also the
+`full_transylvania` message (a state at frame 900) and warp 0 (Transylvania row 7 page 1).
+
+| Check | Result |
+|---|---|
+| Unit tests | `wide_edge_test` (new), `wide_pause_test` (the message plates: whole-screen check, cut, corners, sprite 0 left out, places over 10 window shapes, drawing) and the nine other wide tests, `ducktales_state_test`, `app_rom_test`: ok |
+| clang-format 23.1.5 | the 12 changed C files: no change after the format pass |
+| Offline RAM hash, 9 inputs | cand = base with no option, Original (both shapes), Compact (both shapes), Hidden, and Widescreen actors with Compact (`--lag faithful`, objects log too): 45 of 45 |
+| Offline `--wide-log`, Original | cand = base line for line once ` edge=` is removed, 9 of 9; ` edge=` on 1,020 lines of `full_african_mines` (frames 8465-8970, 9791-9792, 10573-10574), 58 of `full_moon` (1947-2004), 772 of `amazon_vine` (1652-2037), 790 of `rope`, 302 of `vine01` |
+| Offline `--wide-log`, Compact and Hidden | the lines that differ are the edge lines above and the message frames (`full_transylvania` 958-1140, `full_african_mines` also 7746-7949); 0 other lines, 9 of 9 each |
+| Offline `--wide-edge off` | its Compact log = the base's but for the message frames, 9 of 9 |
+| Window, Widescreen off | the picture (256x240 at k) and the RAM hash = base on every frame: rope 360, vine01 200, message 270, treasure room 150 frames, both shapes (8 of 8 cases) |
+| Window, RAM | Original and Compact = Widescreen off's on every frame; actors with Compact: RAM and objects log = base's (8 of 8) |
+| Window, black beside the room (a run of 8 or more black columns on every playfield line) | rope: base 297 of 360 frames (the longest run 104 columns at 1920x1080, 133 at 2688x1216), cand 0; vine01: base 134 and 136 of 200, cand 0; treasure room: base 85 of 150, cand 21 (the warp's black frames, the whole picture black in both builds) |
+| Window, message | Original: every pixel = base on 270 of 270 frames (both shapes); Compact differs on window frames 208-390, route 958-1140, exactly the message box mode |
+
+Media (`media/`): `wpairs/<case>-<shape>-w<frame>-<mode>.png` window shots, base on top, and
+`pairs/offline-*` offline renders for the Amazon pillar room and the treasure room's message
+(`full_african_mines` 8700, 8800: both changes at once); `videos/rope-*` the climb from row 5
+through the row scroll into row 4, `videos/vine01-*` the vine down into row 4 page 7,
+`videos/message-*` the message from its start to the HUD's return, each `-after-compact` and
+`-before-top-after-bottom`; `mocks/` the design round (plain, shaded, the first rule's half-pillar
+stripes).
+
+Not verified: the Windows build, the phone (asama, not touched), Hidden in the window (offline only),
+live resize, 8:7 pixel aspect, fps (the fill adds a copy of the margin columns per narrow frame and
+the plan's collision decode of the room's pages; not timed), the Amazon, Himalayas and Moon shafts
+other than these, and a fill whose source column holds a tile edit.
+
+## Results: round 4 merge (2026-12-17, aka, ROM and ROMLESS builds on Linux)
+
+`local/invisible-blocks` (d198bc1) and `local/narrow-fill` (d3738dd), both from e0342af, merged
+into `local/widescreen` (0e9177c, the title) as fda04d4 and 687d095. Git merged the code without a
+conflict; only VALIDATION.md and this file's file table and Results sections conflicted, and both
+sides were kept. The two branches touch different code: invisible-blocks the tile edit model's row
+scroll, Widescreen actors' collision and the spawner (`native_wide_edits.c`, `native_wide_objects.c`,
+`src/decomp/wide.c`, `spawn.c`); narrow-fill the picture (`native_wide_edge.c`, `edge_fill` and
+`rows_strip` in `native_wide.c`, the message plates). `NwFrame.edge_off` is the last field, so the
+window's positional `NwFrame` leaves it false. aka had no `korri-game-*` unit (CPU pressure some
+avg10 1-39 from other users' builds); every step ran in low-weight units. GCC Release. Not Windows
+evidence. Proof: `proof/2026-12-17-round4-ship/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player (`ducktales`, `ducktales_player`), the ROM build's cycle host and 14 unit tests: exit 0. `mods_catalogue_test` does not link on Linux (no `-lm`), as before |
+| Unit tests | `ducktales_state_test`, `app_rom_test` and the 12 wide tests (with `wide_edge_test` and `wide_title_test`): ok |
+| `tests/wide_routes_test.py` | 6 of 6 pass |
+| clang-format 23.1.5 | the 27 C/C++ files that differ from e0342af: no change |
+| Offline RAM hash, 7 routes (five full routes, `amazon_vine`, `amazon_pause`) | = e0342af with no option, Compact, Original (`--wide-log`), Hidden, Easy pogo, Infinite time, Infinite time + Compact (49 of 49); with actors + Compact and with Simon's settings (actors, Compact, Easy pogo, Infinite time) = d198bc1, objects log too (14 of 14) |
+| Actors + Compact against e0342af (information) | Himalayas, `amazon_vine`, `amazon_pause` identical; Amazon, Transylvania, the Mines and the Moon differ only in the stack page (RAM dumps: 1,842, 606, 6,853 and 6,201 frames differ there, 0 frames elsewhere), as "Results: invisible blocks" |
+| Cycle runtime, the 13 routes of `tests/routes` (ROM builds, `ducktales --align 0`, frames + 120) | the default run and `--decomp replace` = e0342af's in the RAM and full hash files on every frame, the replace statistics identical (391 routines); `--decomp check`: exit 0, statistics identical. 13 of 13 |
+| Window, Widescreen off, against e0342af | the picture and the RAM hash identical on every frame: the title into the Amazon (410 frames), the rope shaft (360, both shapes), the message (270), the Amazon's row 0 (600) and the Transylvania arena (500) |
+| Window, the title into the Amazon, actors + Compact | every pixel, the RAM and the objects log = 0e9177c's (410 frames) |
+| Window, the rope shaft (Simon's 06 and 07), 2688x1216 and 1920x1080 | Compact: every pixel = d3738dd's, no black beside the room (0 of 360 frames); RAM = Widescreen off. Actors + Compact: RAM and objects log = d198bc1's; against d3738dd they differ in the row scroll (window frames 371-372: the spawner's ends, "Results: invisible blocks") |
+| Window, the message | Compact: every pixel = d3738dd's (the plates), RAM = Widescreen off |
+| Window, Simon's settings, the Amazon's row 0 (both shapes) | RAM and objects log = d198bc1's; probes from the level data 0 (e0342af 570); the pixels differ from d198bc1's on every frame by the edge fill beside the room: d198bc1 shows black columns there on 600 of 600 frames, the merge on 0, and on the 12 kept frames (both shapes) every pixel that differs is black in d198bc1's. Compact with actors off: RAM = d198bc1's, the same picture difference |
+| Window, Simon's settings, the Transylvania arena (both shapes) | every pixel, the RAM and the objects log = d198bc1's: the boss spawns in the fight and the pan runs |
 
 ## Not built (follow-ups)
 

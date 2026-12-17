@@ -7,6 +7,12 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- Widescreen fills the sides of narrow rooms (docs/WIDESCREEN.md "Edge fill"): beside a one-screen
+  shaft or a room whose walls narrow the picture, the room's own wall material repeats outward on
+  its 32x32 block grid, at the same world Y, so it scrolls with the room; black before.
+  `ducktales_native --wide-edge off` draws black as before. In Compact and Hidden a message box
+  shows over the world as two plates docked like the pause screen's (the MESSAGE box left, the
+  text box right) instead of the game's band on a black bar; Original keeps the band.
 - Widescreen keeps the picture wide in play (docs/WIDESCREEN.md "Continuity"): a land's entry and
   fade-in, row scrolls (the vine and every vertical transition, each row in its own room), the boss
   pan and boss fights (the arena from the land's map with the bounds and walls rule) are wide; while
@@ -91,6 +97,13 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   thread is a fixed length, and once the spider dropped its top end hung in mid-air where the HUD no
   longer covers it (docs/WIDESCREEN.md "The dangler's thread"). Original and Widescreen off keep the
   console's picture, with its short gap under the HUD.
+- With Widescreen and side margins the title is a picture of its own (docs/WIDESCREEN.md "Title"):
+  the title's sky with Launchpad's clouds in the upper margins, the ending's brick wall under the
+  whole picture and piles of the ending's gold of four sizes, more of them on wider windows. The
+  five green credit lines are left out there (the game still writes them) and the About page now
+  shows them word for word. The tiles come from the player's ROM at run time and follow the game's
+  fades; the logo and menu rows are the original pixels, and 4:3, 8:7 and Widescreen off show the
+  original title.
 - Widescreen widens the title, Land Select (with its LAND CLEAR tally) and the ending's screens
   (docs/WIDESCREEN.md "Menus"): none holds more picture than the guest frame, so their margins
   repeat the screen's own border, the guest's outermost 16 columns of background in its own

@@ -51,9 +51,7 @@ bool nw_menu_frame(const NvVideo *v, const uint8_t *ram)
     return true;
 }
 
-/* The colour the guest picture shows for each palette index on its
- * background pixels (s_known); the native palette for the others. */
-static void colours(const NvVideo *v, const uint32_t *guest)
+void nw_menu_colours(const NvVideo *v, const uint32_t *guest)
 {
     memset(s_known, 0, sizeof s_known);
     nv_render_source(v, NULL, s_index, s_source);
@@ -67,6 +65,12 @@ static void colours(const NvVideo *v, const uint32_t *guest)
     }
 }
 
+uint32_t nw_menu_colour(uint16_t index)
+{
+    index = (uint16_t)(index & (INDEX_COUNT - 1));
+    return s_known[index] ? s_colour[index] : nv_palette_argb()[index];
+}
+
 void nw_menu_margins(const NvVideo *v, const uint32_t *guest, int guest_x, int width, uint32_t *picture)
 {
     s_video = *v;
@@ -76,8 +80,7 @@ void nw_menu_margins(const NvVideo *v, const uint32_t *guest, int guest_x, int w
     static const NvSprite none[1];
     NvRenderOptions bg_only = { 0, none, 0 };
     nv_render(&s_video, &bg_only, s_bg, NULL);
-    colours(v, guest);
-    const uint32_t *native = nv_palette_argb();
+    nw_menu_colours(v, guest);
     for (int x = 0; x < width; x++) {
         int gx = x - guest_x;
         if (gx >= 0 && gx < NV_WIDTH) {
@@ -86,7 +89,7 @@ void nw_menu_margins(const NvVideo *v, const uint32_t *guest, int guest_x, int w
         int column = nw_menu_source_column(gx);
         for (int y = 0; y < NV_HEIGHT; y++) {
             uint16_t index = (uint16_t)(s_bg[y * NV_WIDTH + column] & (INDEX_COUNT - 1));
-            picture[y * width + x] = s_known[index] ? s_colour[index] : native[index];
+            picture[y * width + x] = nw_menu_colour(index);
         }
     }
 }

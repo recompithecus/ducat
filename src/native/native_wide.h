@@ -7,7 +7,8 @@
  * gameplay, or when the level data does not reproduce the guest's own
  * background, the picture is the guest frame centred on black, except on
  * the game's full-screen menus (title, Land Select, the ending's screens),
- * whose margins repeat the screen's own border (native_wide_menu.h).
+ * whose margins repeat the screen's own border (native_wide_menu.h); on the
+ * title with side margins the title's own picture (native_wide_title.h).
  * docs/WIDESCREEN.md.
  *
  *   continuity a land's entry (one segment: split at line 47; the picture
@@ -19,6 +20,13 @@
  *              band is the pause screen, docked (Original) or as two plates
  *              (Compact, Hidden). NwFrame.classic composes as before
  *              (docs/WIDESCREEN.md "Continuity")
+ *
+ *   edge fill  where the room is narrower than the picture (a one-screen
+ *              shaft, a room its walls narrow), the columns beside it show
+ *              the room's own wall material repeated outward
+ *              (native_wide_edge.h), on every line, the HUD band's too, by
+ *              the same world Y; black before. NwFrame.edge_off and
+ *              NwFrame.classic draw black as before
  *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the
@@ -69,7 +77,9 @@
  *              (a message box, a scene, the ending, a land's start) or it is
  *              paused, the band holds the game's message or pause screen, or
  *              nothing yet, and the picture is Original's (the docked
- *              band), with no plate. The picture
+ *              band), with no plate; with continuity a message and the
+ *              pause screen show over the world band as two plates each,
+ *              docked at the purse's and the clock's places. The picture
  *              then holds the layout's pad_top rows above its 240 lines
  *              (nw_compose_rows), black but for the plates. A filled frame
  *              is composed from NwFrame.argb_raw when given: the clean HUD
@@ -119,6 +129,8 @@ typedef struct {
                                        frame of the kinds after NW_WIDE_PLAY is wide, and pause and a land's
                                        entry keep Original's band */
     bool hud_time_off;              /* Compact and Hidden: the clock plate without TIME (Infinite time) */
+    bool edge_off;                  /* no edge fill (ducktales_native --wide-edge off, to compare): black beside a
+                                       room narrower than the picture, as before */
 } NwFrame;
 
 /* What made a frame wide (docs/WIDESCREEN.md "Continuity"). */
@@ -151,11 +163,15 @@ typedef struct {
     NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
     int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
     bool menu;                        /* not wide: a menu frame, its margins the screen's border (native_wide_menu.h) */
+    bool title;                       /* a menu frame drawn as the title's picture (native_wide_title.h) */
+    int title_fade;                   /* the fade level its colours took (nw_title_fade) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
-    int kind;          /* NwWideKind */
-    bool flat;         /* the guest frame is one colour (a black or faded frame) */
-    bool pause_plates; /* the pause screen's plates were drawn (Compact, Hidden) */
+    int kind;            /* NwWideKind */
+    bool flat;           /* the guest frame is one colour (a black or faded frame) */
+    bool pause_plates;   /* the pause screen's plates were drawn (Compact, Hidden) */
+    bool message_plates; /* a message's plates were drawn (Compact, Hidden) */
+    long edge_pixels;    /* pixels the edge fill drew beside a narrow room (native_wide_edge.h) */
 } NwResult;
 
 /* The picture's edges are the ones Widescreen actors' window takes

@@ -168,7 +168,7 @@ sound only ([docs/AUDIO.md](docs/AUDIO.md#extra-voices)).
 
 Frame pacing applies at the next launch: *Auto* uses VSync on displays up to 70 Hz and a steady
 present hold above that. Measurements are in [docs/PRESENTATION.md](docs/PRESENTATION.md). The About
-tab shows the version, the build date and the credits.
+tab shows the version, the build date, the credits and the title screen's copyright lines.
 
 ### Enhancements
 

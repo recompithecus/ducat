@@ -33,6 +33,8 @@
  *            console's HUD covers band sprites
  *   pause    while paused, the pause screen's two boxes as plates at the
  *            purse's and the clock's places (nw_plates_pause_build)
+ *   message  while a message shows, its two boxes the same way
+ *            (nw_plates_message_build)
  */
 #pragma once
 #include "native/native_wide_hud.h"
@@ -149,6 +151,30 @@ bool nw_plates_hud_ready(const NwHudSource *src);
 /* Draw them as nw_plates_draw does. Returns the pixels drawn. */
 long nw_plates_pause_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_PAUSE_PLATES], uint32_t *picture,
                           int width, const uint8_t *front);
+
+/* A message's plates: while a message shows (Scrooge's mode $0F) the
+ * game draws two boxes in the band, the MESSAGE box (columns 9-77) and the
+ * text box (columns 81-245), lines 10-46, with the pause screen's frame and
+ * corners. Compact and Hidden show them as two plates over the world band,
+ * docked as the pause screen's: the MESSAGE box's left edge on the purse's,
+ * the text box's right edge on the clock's. A plate line is opaque inside
+ * the box's outline (its corners cut by two pixels on lines 10 and 46 and by
+ * one on lines 11 and 45), so nothing outside the box (sprite 0 at the
+ * split) is cut with it. The plates are NwPausePlate, band lines 8-46. */
+#define NW_MESSAGE_PLATES  2
+#define NW_MESSAGE_LABEL_X 9 /* the MESSAGE box: columns 9-77 */
+#define NW_MESSAGE_LABEL_W 69
+#define NW_MESSAGE_TEXT_X  81 /* the text box: columns 81-245 */
+#define NW_MESSAGE_TEXT_W  165
+
+/* The message screen is whole: both boxes' top (band line 12) and bottom
+ * (band line 43) edges drawn and the gap between them (columns 78-80)
+ * empty. Plates are cut only from a whole screen. */
+bool nw_plates_message_ready(const uint32_t *guest);
+void nw_plates_message_build(const uint32_t *guest, NwPausePlate plates[NW_MESSAGE_PLATES]);
+void nw_plates_message_place(const NwPlatesLayout *l, int x[NW_MESSAGE_PLATES], int y[NW_MESSAGE_PLATES]);
+long nw_plates_message_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_MESSAGE_PLATES], uint32_t *picture,
+                            int width, const uint8_t *front);
 
 #ifdef __cplusplus
 }

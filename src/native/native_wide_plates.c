@@ -31,6 +31,8 @@
 #define LIVES_CAP        17     /* lives alone: the box's first and last 17 columns, frame and TIME's inset */
 #define LIVES_ALONE_X    (-104) /* lives alone: P (column 120) to plate column 16, 11 px from each inner edge */
 #define LIVES_ALONE_Y    (-21)  /* lives alone: lines 32-40 to plate lines 11-19, 6 px from each inner edge */
+#define MESSAGE_TOP      10     /* a message box's first and last band lines */
+#define MESSAGE_BOTTOM   46
 
 typedef struct {
     int box_x, w;
@@ -213,13 +215,13 @@ void nw_plates_pause_place(const NwPlatesLayout *l, int x[NW_PAUSE_PLATES], int 
     y[0] = y[1] = purse->y + (NW_PAUSE_LINE - LEFT_FIRST_LINE);
 }
 
-long nw_plates_pause_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_PAUSE_PLATES], uint32_t *picture,
-                          int width, const uint8_t *front)
+/* Two band-screen plates at picture columns x0 and lines y0, as
+ * nw_plates_draw draws. */
+static long draw_screen(const NwPlatesLayout *l, const NwPausePlate plates[2], const int x0[2], const int y0[2],
+                        uint32_t *picture, int width, const uint8_t *front)
 {
-    int x0[NW_PAUSE_PLATES], y0[NW_PAUSE_PLATES];
-    nw_plates_pause_place(l, x0, y0);
     long drawn = 0;
-    for (int id = 0; id < NW_PAUSE_PLATES; id++) {
+    for (int id = 0; id < 2; id++) {
         const NwPausePlate *p = &plates[id];
         for (int py = 0; py < NW_PAUSE_H; py++) {
             int y = y0[id] + py;
@@ -240,6 +242,51 @@ long nw_plates_pause_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_
     return drawn;
 }
 
+long nw_plates_pause_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_PAUSE_PLATES], uint32_t *picture,
+                          int width, const uint8_t *front)
+{
+    int x0[NW_PAUSE_PLATES], y0[NW_PAUSE_PLATES];
+    nw_plates_pause_place(l, x0, y0);
+    return draw_screen(l, plates, x0, y0, picture, width, front);
+}
+
+void nw_plates_message_build(const uint32_t *guest, NwPausePlate plates[NW_MESSAGE_PLATES])
+{
+    static const int X0[NW_MESSAGE_PLATES] = { NW_MESSAGE_LABEL_X, NW_MESSAGE_TEXT_X };
+    static const int W[NW_MESSAGE_PLATES] = { NW_MESSAGE_LABEL_W, NW_MESSAGE_TEXT_W };
+    for (int id = 0; id < NW_MESSAGE_PLATES; id++) {
+        NwPausePlate *p = &plates[id];
+        p->w = W[id];
+        for (int py = 0; py < NW_PAUSE_H; py++) {
+            int line = NW_PAUSE_LINE + py;
+            int cut = line == MESSAGE_TOP || line == MESSAGE_BOTTOM           ? 2
+                      : line == MESSAGE_TOP + 1 || line == MESSAGE_BOTTOM - 1 ? 1
+                                                                              : 0;
+            bool inside = line >= MESSAGE_TOP && line <= MESSAGE_BOTTOM;
+            for (int px = 0; px < p->w; px++) {
+                p->argb[py * NW_PAUSE_MAX_W + px] = guest[line * NV_WIDTH + X0[id] + px];
+                p->opaque[py * NW_PAUSE_MAX_W + px] = inside && px >= cut && px < p->w - cut;
+            }
+        }
+    }
+}
+
+void nw_plates_message_place(const NwPlatesLayout *l, int x[NW_MESSAGE_PLATES], int y[NW_MESSAGE_PLATES])
+{
+    const NwPlateRect *purse = &l->plate[NW_PLATE_PURSE], *clock = &l->plate[NW_PLATE_CLOCK];
+    x[0] = purse->x - (LEFT_BOX_X - NW_MESSAGE_LABEL_X);
+    x[1] = clock->x + (TIME_BOX_LAST - TIME_BOX_X) - (NW_MESSAGE_TEXT_W - 1);
+    y[0] = y[1] = purse->y + (NW_PAUSE_LINE - LEFT_FIRST_LINE);
+}
+
+long nw_plates_message_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_MESSAGE_PLATES], uint32_t *picture,
+                            int width, const uint8_t *front)
+{
+    int x0[NW_MESSAGE_PLATES], y0[NW_MESSAGE_PLATES];
+    nw_plates_message_place(l, x0, y0);
+    return draw_screen(l, plates, x0, y0, picture, width, front);
+}
+
 /* Columns x0-x1 of guest line `line` all differ from the line's backdrop
  * (column 0), or (ink false) none does. */
 static bool line_ink(const uint32_t *guest, int line, int x0, int x1, bool ink)
@@ -258,6 +305,19 @@ bool nw_plates_pause_ready(const uint32_t *guest)
     return line_ink(guest, NW_PLATES_EDGE_LINE, PAUSE_ITEM_FIRST, PAUSE_ITEM_LAST, true) &&
            line_ink(guest, NW_PLATES_EDGE_LINE, PAUSE_BOX_FIRST, PAUSE_BOX_LAST, true) &&
            line_ink(guest, NW_PLATES_EDGE_LINE, PAUSE_ITEM_LAST + 3, PAUSE_BOX_FIRST - 3, false);
+}
+
+bool nw_plates_message_ready(const uint32_t *guest)
+{
+    static const int LINES[2] = { MESSAGE_TOP + 2, NW_PLATES_EDGE_LINE };
+    int label_last = NW_MESSAGE_LABEL_X + NW_MESSAGE_LABEL_W - 1, text_last = NW_MESSAGE_TEXT_X + NW_MESSAGE_TEXT_W - 1;
+    for (int k = 0; k < 2; k++) {
+        if (!line_ink(guest, LINES[k], NW_MESSAGE_LABEL_X, label_last, true) ||
+            !line_ink(guest, LINES[k], NW_MESSAGE_TEXT_X, text_last, true)) {
+            return false;
+        }
+    }
+    return line_ink(guest, NW_PLATES_EDGE_LINE, label_last + 1, NW_MESSAGE_TEXT_X - 1, false);
 }
 
 bool nw_plates_hud_ready(const NwHudSource *s)

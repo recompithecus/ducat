@@ -390,6 +390,12 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
     target_include_directories(wide_pause_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the edge fill beside a narrow room: the sources and the repeat (pure C, made-up classes, no ROM).
+    add_executable(wide_edge_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_edge_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edge.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_edge_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
     # Unit test of the menus' margins: the layout, the gate and the drawing (pure C, a made-up screen, no ROM).
     add_executable(wide_menu_test
         "${CMAKE_SOURCE_DIR}/tests/wide_menu_test.c"
@@ -398,6 +404,18 @@ if(DUCKTALES_HEADLESS)
     target_include_directories(wide_menu_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
     if(NOT MSVC)
         target_link_libraries(wide_menu_test PRIVATE m)
+    endif()
+    # Unit test of the title's Widescreen picture: the layout over the window ladder, the tiles read through made-up
+    # CHR lists, the fade and the drawing (pure C, made-up data, no ROM).
+    add_executable(wide_title_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_title_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_title.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_title_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_title_test PRIVATE m)
     endif()
     # Unit test of Hidden mode's reveal model (pure C, made-up RAM, no ROM).
     add_executable(wide_reveal_test
@@ -475,8 +493,10 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edge.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_title.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
@@ -516,8 +536,10 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edge.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_title.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"

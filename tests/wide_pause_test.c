@@ -3,7 +3,8 @@
  * game and no ROM: a made-up pause screen in a guest picture, the check that
  * it is whole, the two plates cut from it with their rounded corners, their
  * places at the purse's and the clock's, their drawing, and the HUD's
- * whole-screen check on a made-up HUD render. */
+ * whole-screen check on a made-up HUD render; a message screen's plates the
+ * same way, with the split sprite's pixels beside the MESSAGE box left out. */
 #include "native/native_wide_plates.h"
 
 #include <stdio.h>
@@ -122,6 +123,78 @@ static void test_place_draw(void)
     CHECK(s_pic[(7 + 10) * WIDE + 200] == WORLD);
 }
 
+#define DOT 0xFF303030u
+
+static void message_screen(void)
+{
+    for (int i = 0; i < NV_WIDTH * NV_HEIGHT; i++) {
+        s_guest[i] = BACK;
+    }
+    box(9, 77);
+    box(81, 245);
+    put(30, 28, TEXT);
+    put(120, 20, TEXT);
+    put(8, 46, DOT);
+    put(9, 46, DOT);
+}
+
+static void test_message(void)
+{
+    message_screen();
+    CHECK(nw_plates_message_ready(s_guest));
+    CHECK(!nw_plates_pause_ready(s_guest));
+    pause_screen();
+    CHECK(!nw_plates_message_ready(s_guest));
+    message_screen();
+    for (int x = 0; x < NV_WIDTH; x++) {
+        put(x, 12, BACK);
+    }
+    CHECK(!nw_plates_message_ready(s_guest));
+    message_screen();
+    put(79, NW_PLATES_EDGE_LINE, FRAME);
+    CHECK(!nw_plates_message_ready(s_guest));
+    message_screen();
+    static NwPausePlate pl[NW_MESSAGE_PLATES];
+    nw_plates_message_build(s_guest, pl);
+    const NwPausePlate *label = &pl[0], *text = &pl[1];
+    CHECK(label->w == 69 && text->w == 165);
+    CHECK(px(label, 5, 0) == 0 && px(label, 5, 1) == 0);
+    CHECK(px(label, 1, 2) == 0 && px(label, 2, 2) == FRAME && px(label, 66, 2) == FRAME && px(label, 67, 2) == 0);
+    CHECK(px(label, 0, 3) == 0 && px(label, 1, 3) == FRAME && px(label, 0, 4) == FRAME && px(label, 68, 4) == FRAME);
+    CHECK(px(label, 21, 20) == TEXT && px(label, 30, 20) == BACK);
+    CHECK(px(label, 0, NW_PAUSE_H - 1) == 0 && px(label, 1, NW_PAUSE_H - 1) == 0 &&
+          px(label, 2, NW_PAUSE_H - 1) == FRAME);
+    CHECK(px(text, 39, 12) == TEXT && px(text, 164, 10) == FRAME && px(text, 164, 2) == 0);
+    NwPlanInput in = { 2688, 1216, 1, 1 };
+    NwPlan p;
+    CHECK(nw_plan(&in, &p) && p.picture_w == WIDE);
+    NwPlatesLayout l;
+    nw_plates_layout(&p, &l);
+    int x[NW_MESSAGE_PLATES], y[NW_MESSAGE_PLATES];
+    nw_plates_message_place(&l, x, y);
+    CHECK(x[0] == l.plate[NW_PLATE_PURSE].x && x[0] == 60);
+    CHECK(x[1] + 164 == l.plate[NW_PLATE_CLOCK].x + 85 && x[1] == 310);
+    CHECK(y[0] == 7 && y[1] == 7);
+    for (size_t i = 0; i < sizeof s_pic / sizeof s_pic[0]; i++) {
+        s_pic[i] = WORLD;
+    }
+    memset(s_front, 0, sizeof s_front);
+    CHECK(nw_plates_message_draw(&l, pl, s_pic, WIDE, s_front) > 0);
+    CHECK(s_pic[(7 + 38) * WIDE + 60] == WORLD && s_pic[(7 + 38) * WIDE + 62] == FRAME);
+    CHECK(s_pic[(7 + 10) * WIDE + 310 + 164] == FRAME && s_pic[(7 + 10) * WIDE + 310 + 165] == WORLD);
+    CHECK(s_pic[(7 + 10) * WIDE + 200] == WORLD && s_pic[(7 + 20) * WIDE + 60 + 21] == TEXT);
+    static const int LADDER[][2] = { { 640, 480 },   { 1240, 1080 }, { 1600, 1200 }, { 1080, 1920 }, { 1920, 1080 },
+                                     { 2688, 1216 }, { 2560, 1080 }, { 3440, 1440 }, { 5120, 1440 }, { 1337, 777 } };
+    for (size_t k = 0; k < sizeof LADDER / sizeof LADDER[0]; k++) {
+        NwPlanInput s_in = { LADDER[k][0], LADDER[k][1], 1, 1 };
+        CHECK(nw_plan(&s_in, &p));
+        nw_plates_layout(&p, &l);
+        nw_plates_message_place(&l, x, y);
+        CHECK(x[0] >= 0 && x[0] + NW_MESSAGE_LABEL_W < x[1] && x[1] + NW_MESSAGE_TEXT_W <= p.picture_w);
+        CHECK(y[0] >= -l.pad_top && y[0] + NW_PAUSE_H <= NW_GUEST_HEIGHT);
+    }
+}
+
 static void test_hud_ready(void)
 {
     static NwHudSource s;
@@ -144,6 +217,7 @@ int main(void)
     test_ready();
     test_build();
     test_place_draw();
+    test_message();
     test_hud_ready();
     if (failures) {
         printf("wide_pause_test: %d failure(s)\n", failures);

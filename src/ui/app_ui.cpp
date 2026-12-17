@@ -499,7 +499,12 @@ ui::About about(ui::Logo *logo)
         { "SDL2", "Sam Lantinga and contributors", "zlib" },
         { "TriCNES", "Chris Siebert, the verification reference", "MIT" },
     };
-    a.disclaimer = "DuckTales Recompiled is not affiliated with Disney or Capcom.";
+    a.disclaimer = "DuckTales Recompiled is not affiliated with Disney or Capcom.\n\n"
+                   "\xC2\xA9 THE WALT DISNEY COMPANY\n"
+                   "PRODUCED BY CAPCOM LTD./\n"
+                   "CAPCOM U.S.A.INC\n"
+                   "LICENSED BY\n"
+                   "NINTENDO OF AMERICA.INC";
     return a;
 }
 

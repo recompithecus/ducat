@@ -996,6 +996,17 @@ routes at 2688x1216 (77 of 77), with actors on equal to both branches; in the wi
 equals 1615cef on 10 of 10 cases and the title into the Amazon at 2688x1216 with Compact and actors
 shows no 4:3 frame. On aarch64 the five full routes equal x86.
 
+## Widescreen title (2026-12-17)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: title". The title's picture with side
+margins equals the brief's S mocks pixel for pixel offline and in the window at 2688x1216,
+1920x1080, 2560x1080 and 1240x1080 (also with Compact and Widescreen actors), keeps the guest's rows
+0-151 identical to the base on every frame, shows no credit pixel and no 4:3 frame from the title
+through Land Select into the Amazon, and follows the game's fade step for step. RAM hashes equal the
+base on the five full routes and in every window run; Widescreen off, 4:3 and 8:7 without margins
+equal the base in pixels on every frame. Unit tests `wide_title_test` and twelve others: ok. No
+route check ran: no game code, hook or seed changed.
+
 ## Invisible blocks (2026-12-17)
 
 On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: invisible blocks". After a row scroll
@@ -1006,6 +1017,32 @@ e0342af. RAM hashes equal e0342af on seven routes with every option set that lea
 actors off (42 of 42); with actors on they differ only in the stack page. In the window Widescreen
 off equals e0342af in picture and RAM on both cases; at 2688x1216 the Amazon room after the vine is
 wide on 600 of 600 frames (284 were 4:3) and Scrooge's path in it equals the console's.
+
+## Widescreen edge fill and message plates (2026-12-17)
+
+Beside a room narrower than the picture the window shows the room's own walls instead of black, and in
+Compact and Hidden a message box shows as two plates over the world (docs/WIDESCREEN.md "Edge fill",
+"Continuity" messages, "Results: edge fill and message plates"). On aka, ROMLESS GCC builds: RAM hashes
+equal e0342af's on 9 inputs with no option, Original, Compact, Hidden and actors with Compact (45 of 45,
+objects log too); the Original wide log equals the base's once ` edge=` is removed; in the window
+Widescreen off equals e0342af in picture and RAM on every frame of 8 cases (two shafts, the message, a
+one-screen room; both shapes), black beside the room goes from 297, 136 and 85 frames to 0 (the last
+case's 21 black frames are the warp's own), and Original's message frames are identical. Unit tests
+`wide_edge_test` (new) and `wide_pause_test` (message plates) and the other wide tests: ok. Not run:
+the Windows build, `quick_verify.py` (no game code, hook or seed changed), Hidden in the window, fps.
+
+## Round 4 merge (2026-12-17)
+
+On aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: round 4 merge". `local/invisible-blocks`
+and `local/narrow-fill` merged into `local/widescreen` after the title. Builds and 14 unit tests:
+ok; `tests/wide_routes_test.py` 6 of 6; clang-format: no change. RAM hashes equal e0342af on seven
+routes with every option set that leaves Widescreen actors off (49 of 49) and equal
+`local/invisible-blocks` with actors on (14 of 14). `spawn.c` changed, so the cycle runtime ran on the
+13 routes of `tests/routes` from ROM builds: the default run and `--decomp replace` equal e0342af in
+every hash field on every frame, and `--decomp check` passes (13 of 13). In the window Widescreen off
+equals e0342af in picture and RAM on five cases; the title, the rope shaft, the message and the
+Transylvania arena equal each branch's own pictures, and the Amazon's row 0 with Simon's settings
+equals `local/invisible-blocks` in RAM with the edge fill beside the room.
 
 ## Not verified
 
