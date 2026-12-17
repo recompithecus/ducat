@@ -145,6 +145,16 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 - A mod's `dt.tune` gravity, walk speed and pogo velocity did nothing with Widescreen actors on and
   the decompiled code off: actors run Scrooge's update as C there, and the C used the tuned values
   in replace mode only.
+- Widescreen after a row scroll (a vine, a rope): the tile edit model forgot every block the scroll
+  drew, so stones Scrooge broke there came back in the picture, the frame fell back to the 4:3
+  guest frame with the full HUD, and with Widescreen actors on Scrooge stood on and bumped into the
+  broken stones ("invisible blocks"). The scroll's blocks are now tracked, and Widescreen actors
+  never replaces the collision of a block inside the camera's 256 columns (docs/WIDESCREEN.md
+  "Results: invisible blocks").
+- Widescreen actors spawned a land's boss when the picture's margin reached it: the Transylvania
+  boss walled its arena before Scrooge could reach the boss trigger, and it was drawn in the margin
+  with another object's tiles. Bosses now wait for the guest's columns, and the spawner hands its
+  ends back to the game across the boss pan.
 
 ## [1.1.0] - 2026-11-25
 

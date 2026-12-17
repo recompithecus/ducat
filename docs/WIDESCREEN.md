@@ -49,6 +49,7 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tools/wide_objects.py` | Read-only measure of Widescreen actors as game objects: entry and exit by kind, pops, owners, lost records, slots |
 | `src/native/native_wide_rows.[ch]` | Continuity: the world across map rows in a row scroll, its verified world Y and each row's bounds |
 | `tests/wide_pause_test.c` | Unit test of the pause screen's plates and the whole-screen checks (no ROM) |
+| `tests/wide_routes_test.py` | Route checks with the ROM (`ducktales_native`): the tile edits after a row scroll, Widescreen actors' collision and the boss records ("Results: invisible blocks") |
 | `tools/wide_continuity.py` | Read-only measure: the gameplay frames that are not wide, by cause and frame range |
 
 ## Window solver
@@ -403,8 +404,11 @@ reading the nametables, and keep nothing the game would not:
   replace mode), in the decompiled C through `Level_Watch` (`decomp/level.h`), which also sees
   `dt.level.set`. The only JSRs to `$CCBD` are in `$C830`, `$CAA1` and `$CB94`, and to `$F574` in
   `$F4D8` and `$F506`, all decompiled (byte search of the ROM). A decode is bound only when `($22)`
-  points at the screen of map cell (`$24` - `$2C`) / stride, page `$2C`; a decode of the row
-  scroll (`$E9`) unbinds its slot.
+  points at the screen of map cell (`$24` - `$2C`) / stride, page `$2C`. A decode of the row scroll
+  (`$E9`) is bound to the screen it draws: the camera's screen `$2D` into the odd nametable (`$CAA1`),
+  or the screen to its right (block columns 0-3) or left (4-7) into the even one (`$CB5A`/`$CB6E`),
+  when `($22)` points at that screen; otherwise it unbinds its slot. Before 2026-12-17 every decode
+  of the row scroll unbound its slot ("Results: invisible blocks").
 - **Timing.** Uploads follow the NMI (RENDERING.md "Frame structure"): at a frame end that is not
   blanked, the decodes are handed over when `$19` is set, then the edits when `$1A` is set, and they
   apply to the next frame's picture, the frame the NMI that uploads them begins. While blanked
@@ -1023,11 +1027,15 @@ own routines makes every kind a real object at once, with no per-kind replica:
   2688x1216 is 537 columns wide. A probe of a 32x32 block the game does not hold (the tile edit
   model's slot is bound to another screen or unknown, "Tile edits") reads the level data's class
   (`nw_world_collision`, `Bg_ClassAt` in `collision.c`). A block the game holds keeps its byte and
-  its edits.
+  its edits, and so does every block that overlaps the camera's 256 columns (`Wide_InGuest`): the
+  console shows it, so `$0580` holds it whatever the model knows.
 - **Native kinds.** A hidden block or dropper (kinds 8 and `$0A` with status bit 4) draws its tiles
   through the tile edit when it spawns. Spawned in a margin, the edit would land on a nametable
-  slot that holds another page (512 columns away). These records wait until the guest's columns
-  reach them, as on the console. The runs saw no wrapped tile edit (`wide edits: wrapped=0`).
+  slot that holds another page (512 columns away). The five bosses (`$26`, `$28`, `$29`, `$2A`,
+  `$2E`) run their arena code from their first step (the Transylvania boss writes its arena's wall,
+  `$05EF` = `$44`, at once) and their tiles stream in with the boss pan. These records wait until
+  the guest's columns reach them, as on the console. The runs saw no wrapped tile edit (`wide edits:
+  wrapped=0`).
 - **Slots.** The game has 15 object slots and the routes need more at 2688x1216 (Amazon,
   Transylvania and the Moon reach 15 live slots on 365-927 frames). A record that finds no free slot
   takes the slot of a record object outside the guest's columns (32 columns of slack): a hidden one
@@ -1043,9 +1051,12 @@ own routines makes every kind a real object at once, with no per-kind replica:
   land and map row (a frame that is not wide keeps the last wide picture's edges, so a one-frame
   seam fallback changes nothing), not in a boss fight (`$FB` bit 7) and not while a script moves the
   camera (`$78` bit 1). Boss fights stay native for the game (their pictures are wide since
-  "Continuity", but they keep the last play picture's edges), so their minions stay native too. Out of the active window the spawner's ends go back to the camera's 256
-  columns once (the waiting and parked records are dropped, and passed back), and the original
-  update runs.
+  "Continuity", but they keep the last play picture's edges), so their minions stay native too. Out
+  of the active window the spawner's ends go back to the camera's 256 columns once (the waiting
+  records inside them spawn, the others and the parked records are dropped and passed back), and
+  the original update runs. The window's sites stay on until that step has run, also when the
+  picture's edges are gone (the boss pan changes `$F6`); when the game moved the ends itself (a row
+  change or a respawn resets them) the original update runs that step instead.
 - **Both code paths.** The routines above are decompiled C (`src/decomp/`), and Widescreen actors
   changes them there (`decomp/wide.h`). While the window holds a wide picture's edges, the sites of
   `Obj_UpdateAll` (bank 6 `$8000`: every handler), `Oam_Build` (bank 5 `$8000`), `Spawn_Update`
@@ -1991,6 +2002,79 @@ low-weight units. Not Windows evidence. Proof: `proof/2026-12-17-title-merge/` i
 | Window, Widescreen on, Original | RAM = 1615cef; every whole window frame = 9cffae9's (10 of 10 cases) |
 | Window, the title into the Amazon, 2688x1216, Compact with actors | 0 frames 4:3 (margins black while the guest's outermost 16 columns are not) of 410; 1615cef 274. 47 frames have black margins and black guest edges (fades whose border colours are black, and black frames). RAM and objects log = 9cffae9's. Pixels = 9cffae9's but window frames 455-465 (route 344-354): in Compact the fade-in now shows the world band as continuity does, where 9cffae9 showed the NES HUD band docked. Offline, the merge's Compact pictures of `full_amazon` 330-372 equal b546e3f's, 43 of 43 |
 | aarch64 (fuji) | five full routes x no option, actors, actors + Compact: RAM hash, objects log and RAM dump = x86, 15 of 15; `ldd`: only the three store paths |
+
+## Results: invisible blocks (2026-12-17, unzen, ROMLESS builds on Linux)
+
+Simon's playtest of e0342af (phone, 2688x1216, Widescreen, Widescreen actors, Compact, Easy pogo,
+Infinite time) showed Scrooge standing on and blocked by blocks that are not drawn, the 4:3 guest
+frame with the full HUD in the same rooms, a garbled enemy and a place he could not enter. Code
+feea8a4, 9d40a98 and 56d9325, base e0342af. unzen had no owner session and CPU pressure under 2 at
+each start (aka: 13). GCC Release; offline `ducktales_native --lag faithful`, the window player in
+Xvfb (software rendering, Decompiled code on) with the frame harness's test hooks outside the
+repository. Not Windows or phone evidence. Proof: `proof/2026-12-17-invisible-blocks/` in the main
+checkout (ignored).
+
+The places (from the map grids, `tools/render_map.py`): his 04 is the Amazon's row 0 (pages 3-4, the
+room `full_amazon` climbs into by the vine at world X 896 at frame 6060), his 08 and 09 Transylvania's
+row 3, pages 1-3 (the stones at world X 448-511, Y 176-191 are level data; the room's only ways in are
+the two ropes: no screen beside it, no warp or respawn entry), his 10 and 11 Transylvania's row 3,
+page 5-6 (the boss arena and its right pillar, `full_transylvania` frames 3150-3330).
+
+Causes:
+
+| What Simon saw | Cause | Options it needs |
+|---|---|---|
+| 04, 09: the 4:3 picture with the full HUD | The tile edit model unbound every block the row scroll draws, and the game draws them only once, so every tile edit there after a climb was dropped. The picture overlaid the level data (the stones whole) on the guest's background (stones broken) and refused the seam: 311 frames on `full_amazon` 6467-6777 | Widescreen |
+| 04, 08, 09: Scrooge stands on and bumps into blocks that are not drawn | Widescreen actors' collision read the level data for every block the model did not hold, also inside the camera's columns, where the game holds the block with its edits: the broken stones were solid again. 628 probes on the Amazon case; Scrooge stuck at the pile from frame 6282 | Widescreen actors |
+| 10, 11: a white ghost with a trumpet, then a garbled enemy, at the top left | The window spawned the Transylvania boss (kind `$26`, record 27, world X 1320) when the picture's left margin reached it, 159 frames before the console, outside the fight: its tiles load with the boss pan, so the margin drew it with another object's | Widescreen actors |
+| 11: "I couldn't enter" | The boss's first step walls its arena (`$05EF` = `$44`, page 5 X 1520-1535, Y 160-191): Scrooge stopped at X 1546, page 6, and the boss trigger (his X page, taken 8 pixels ahead, equal to 5) never fired: no pan | Widescreen actors |
+| (found on the way) | With the boss kept waiting, the boss pan dropped the picture's edges and the window's sites went off before the spawner's next step; the original spawner took the wide ends as its own and never spawned the boss | Widescreen actors |
+
+Easy pogo and Infinite time change no collision (their sites rewrite the pad byte and stop the
+timer tick); the bisect below shows Scrooge's path equal to the console's with them.
+
+Bisect, offline, from each build's own state (`full_amazon` frame 6150 and `full_transylvania` frame
+2850, saved with `--wide-window 2688x1216`), the routes' input, against the console run of the same
+build (Scrooge's row, camera, world X and Y on every frame):
+
+| Case | Option set | e0342af | Fix |
+|---|---|---|---|
+| Amazon row 0 (749 frames) | console; Easy pogo + Infinite time | = console | = console |
+| | Widescreen (Compact), with or without Easy pogo + Infinite time | = console; 311 frames 4:3 | = console; 0 frames 4:3 |
+| | + Widescreen actors, with or without Easy pogo + Infinite time | differs from frame 131 (6282): 628 probes from the level data, no boss pan | = console; 0 probes from the level data; the Amazon boss pan runs as on the console |
+| Transylvania arena (649 frames) | console; Easy pogo + Infinite time; Widescreen | = console; the boss spawns at frame 469 (3320) in the fight | the same |
+| | + Widescreen actors, with or without Easy pogo + Infinite time | differs from frame 339: the boss at frame 310 (3161), not in the fight; no pan | = console; the boss at frame 469 in the fight |
+
+The same at 1920x1080 (Simon's settings): Amazon 628 probes and stuck, fixed equal to the console;
+the boss at frame 329, fixed at 469; `full_amazon` 311 frames 4:3, fixed 0.
+
+| Check | Result |
+|---|---|
+| Unit tests | `wide_edits_test` (the row scroll binds the camera's screen and the halves beside it, an edit after it is kept, the wrong pointer or an even camera page unbinds), `wide_objects_test` (the camera's columns keep the game's byte, the level data outside them, the boss kinds wait) and the eight other wide tests: ok |
+| `tests/wide_routes_test.py` (new) | the fix: 6 of 6 pass; e0342af: 5 of 6 fail (4:3 frames from 6467, 8 edits on unknown slots, Scrooge off the console's path from 6282, the boss at frame 310 outside the fight, no pan) |
+| Offline RAM hash, fix against e0342af, 7 routes (five full routes, `amazon_vine`, `amazon_pause`) | identical on every frame with no option, Widescreen Compact, Original with `--wide-log`, Easy pogo, Infinite time, Infinite time + Compact: 42 of 42; `--wide-log` identical on the 14 Widescreen runs |
+| The same with Widescreen actors (`--lag faithful`), with and without Easy pogo + Infinite time | Himalayas, `amazon_vine`, `amazon_pause`: identical. Amazon, Transylvania, the Mines, the Moon: the RAM differs only in the stack page (`$0100-$01FF`), never elsewhere (RAM dumps, every frame: actors alone Amazon 1,842, Transylvania 606, Moon 6,201 frames; with Easy pogo + Infinite time Amazon 2,083, Transylvania 509, Moon 6,201, Mines 6,756): the window's sites stay on through a row scroll until the spawner's step, so the C of those routines runs where the original did, and the two use the stack differently. The objects log differs on 2 lines (Transylvania 1468-1469: the stale park and wait lists the old code kept across the row change) |
+| Window, Widescreen off (actors on, Compact in the file), against e0342af | the picture and the RAM hash identical on 600 of 600 frames (Amazon) and 500 of 500 (Transylvania) |
+| Window, Widescreen Compact, actors off (Amazon, 2688x1216) | RAM identical on 600 of 600; wide frames 316 of 750 shown before, 600 after (the 284 others were 4:3) |
+| Window, Simon's settings (Amazon) | probes from the level data 570 before, 0 after |
+| Window, Simon's settings (Transylvania) | the boss before the pan and Scrooge held at the pillar before; the pan and the fight after (media) |
+| clang-format 23.1.5, Black 26.10.1 | the 8 changed C files and the new test: no change |
+
+Media (`proof/2026-12-17-invisible-blocks/media/`): `window/` holds the window player's own
+2688x1216 readback, before on top and after below: `amazon-row0-o-*` (Widescreen Compact, actors off:
+the 4:3 frame with the full HUD, then wide with the broken stones), `amazon-row0-sim-*` (Simon's
+settings: Scrooge held by the broken stone he cannot see, then through the pile as on the console)
+and `transylvania-boss-sim-*` (the boss drawn as a ghost in the margin and Scrooge held at the
+pillar, then the pan and the fight). The offline renders of the same cases are beside them.
+
+Not verified: Windows and the phone's build, Simon's own Transylvania room (no route reaches row 3,
+pages 1-3: the cause is inferred from the same mechanism and the room's only ways in being row
+scrolls), the other lands' bosses at the picture's edge (the rule covers all five kinds; only
+Transylvania's was run), a state saved by e0342af in a room drawn by a row scroll (its model has
+the scroll's blocks unknown: Widescreen falls back there until the game draws them again; Scrooge's
+collision is right, as the camera's columns are the game's), `tests/quick_verify.py --runtime
+cycle` and `decomp_test.py` (no route of the cycle host runs Widescreen; `spawn.c` changes only the
+window's path).
 
 ## Not built (follow-ups)
 
