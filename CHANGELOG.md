@@ -76,6 +76,15 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   sprites the game leaves out of its HUD band (above line 48) are drawn for objects in the margins,
   off the camera's page and parked, so such an object no longer loses its top half there or at the
   guest's edge (docs/WIDESCREEN.md "HUD modes"). Original is unchanged.
+- Widescreen widens the title, Land Select (with its LAND CLEAR tally) and the ending's screens
+  (docs/WIDESCREEN.md "Menus"): none holds more picture than the guest frame, so their margins
+  repeat the screen's own border, the guest's outermost 16 columns of background in its own
+  colours (the title's blue, Land Select's curtain and stage floor, the ending's sky, bricks and
+  Duck Press border), never a sprite, while the guest frame stays centred and unchanged.
+- A land's fade-in after Land Select or a respawn is wide too (docs/WIDESCREEN.md "Room and
+  bounds"): its one-segment frames are composed as the split frames they become, so the margins no
+  longer appear about 21 frames after the level does. With Widescreen actors the objects in the
+  margins enter from that first frame.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and

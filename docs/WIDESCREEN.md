@@ -20,6 +20,8 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_plan.[ch]` | The window solver: a pure function of the drawable size and the pixel aspect |
 | `src/native/native_wide_world.[ch]` | The room, its bounds and any page as a nametable, decoded from the ROM tables of [RENDERING.md](RENDERING.md) |
 | `src/native/native_wide.[ch]` | The picture: the decoded pages drawn by the native renderer, the guest frame placed on top, the seam check |
+| `src/native/native_wide_menu.[ch]` | The full-screen menus (title, Land Select, the ending's screens): their border repeated in the margins |
+| `tests/wide_menu_test.c` | Unit test of the menus' margins: the layout over the window ladder, the gate, the drawing (no ROM) |
 | `src/native/native_wide_dump.[ch]` | `ducktales_native --wide-*`: window PNGs, game-pixel PNGs for a video, a per-frame log |
 | `src/native/native_wide_window.[ch]` | The player's window: the plan for this frame's drawable, the picture of the last machine frame, the rectangle it is drawn to |
 | `src/native/native_wide_edits.[ch]` | The tile edit model: what the nametables hold beyond the level data, by world block |
@@ -69,9 +71,10 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   no logical size and the remainder black. Integer scaling, Pixels and Crop overscan do not
   apply (the menu greys them out); HUD split line does (the guest frame comes from
   `app_present_guest`), and so do the sprite compositor and the scripts' drawings.
-- Every frame has the picture's width at that scale. A frame that is not wide (title, Land Select,
-  boss fights, deaths, transitions, a refused seam) is the guest frame unchanged in the middle on
-  black, so the guest frame never changes size or position between kinds of frames.
+- Every frame has the picture's width at that scale. A menu (title, Land Select, the ending's
+  screens) shows its own border in the margins ("Menus"). Any other frame that is not wide (boss
+  fights, deaths, transitions, a refused seam) is the guest frame unchanged in the middle on black,
+  so the guest frame never changes size or position between kinds of frames.
 - The in-game menu draws the normal picture behind it (`app_ui_picture`), not the wide one.
 - Widescreen actors: a sub-setting, in force only while Widescreen is ("Window actors"). Off, the
   window composes exactly the picture above.
@@ -81,8 +84,13 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 - Wide only in gameplay. All of these must be true: a land (`$F6` < 5), the HUD split on (`$EA`),
   not blanked (`$E8`), no row scroll (`$E9`), background on below the split (`$F8`), no boss fight
   (`$FB` bit 7), no camera moved by a script (`$78` bit 1), and two segments with no vertical
-  playfield scroll. Every other frame (title, Land Select, messages that blank, scenes, deaths, row
-  changes) is the guest frame, centred on black.
+  playfield scroll. Every other frame (messages that blank, scenes, deaths, row changes) is the
+  guest frame, centred on black; the title and Land Select are menus ("Menus").
+- Land entry: after Land Select or a respawn, a land fades in for about 21 frames with one segment
+  and no scroll (X and Y 0), the HUD in nametable 0's rows 0-5, before the game's sprite-0 split
+  starts. Such a frame is composed as the split frame it becomes, with the playfield from line 47
+  (`entry_video` in `native_wide.c`), so the margins come in with the level's fade instead of 21
+  frames later.
 - The room is the run of map cells in row `$F1` around the camera page whose cells hold a screen.
   `$FF` ends the run, as it stops the game's camera (`$EFE2`). The bounds are that run's pages.
 - Walls: a 16-pixel column of a page whose 15 metatile rows are all collision class 1 (solid,
@@ -121,8 +129,8 @@ The HUD is placed by the picture's width alone. When the world frame slides agai
 the HUD stays where it is. Its left and right groups dock to the picture's edges, and its centre
 group stays at the picture's centre. The gameplay drawn over the band (Scrooge in the band, and an
 object whose `$0600` bit 4 lets it into the band) stays with the guest frame. Only wide frames do
-this. A frame that is not wide (title, Land Select, boss fights, deaths, transitions, a refused seam)
-stays the guest frame, HUD included, centred on black.
+this. A frame that is not wide (boss fights, deaths, transitions, a refused seam) stays the guest
+frame, HUD included, centred on black.
 
 - **Plan** (`nw_hud_plan`, a pure function of the picture's width and its left budget). Each group
   is moved by a whole number of columns: left 0, centre the left budget, right the picture's width
@@ -166,6 +174,98 @@ stays the guest frame, HUD included, centred on black.
   picture's centre (`hud=whole` in the log). Either way it does not move with the slide.
 - **Off.** `--wide-hud off` in `ducktales_native` keeps the HUD with the guest frame (the picture
   before this change), for comparison. With Widescreen off nothing here runs.
+
+## Menus
+
+The game's full-screen menus keep the guest frame in the middle, at the same whole scale, and fill
+the margins with their own border. None of them holds more picture than its 256 columns, so nothing
+is revealed; the margins continue the screen the way a wider screen of the same art would.
+
+What each screen holds, decoded from the frame's nametables, palette, scroll and sprites
+(`ducktales_native` with a proof-only dump of the video state; `full_amazon`, `full_african_mines`
+with `--lag faithful`, and a poke run of the ending, `$AC` = 1, as GAME-STATE.md "Reproducing"):
+
+| Screen | Drawn as | Past the 256 columns | Margins |
+|---|---|---|---|
+| Title (`$D4E6`) | one segment, scroll 0, nametable 0; backdrop `$11`; Scrooge's head is 25 sprites; columns 0-3 and 29-31 hold the blank tile `$24` | nametable 1 cleared to `$24` (`$D50C`) | the blue field |
+| Land Select (`$D630`), with the LAND CLEAR tally and the bank transfer | one segment, scroll 0, nametable 0; the curtain (fabric `64 65 75`, swag, tie band `66 67 / 38 39 / 74 74`, hem `3A 3B`) in columns 0-1 and 30-31, the stage floor `A4 A5 / B4 B5` on rows 28-29 | first visit: nametable 1 blank; after a land: that land's stale screens, drawn with Land Select's tiles | the curtain fabric with its tie band and hem, the floor |
+| Ending: the money pile | one segment, nametable 0: sky and a brick wall | nametable 1: the next screen (Duck Press) | the sky and the bricks |
+| Ending: Duck Press | one segment, nametable 1 (X = `$100`): the page on a blue border | - | the blue border |
+| Ending: "HOORAY UNCLE SCROOGE" | two segments, nametable 0 then nametable 1 (the reveal); black edges | - | black |
+
+DuckTales has no land intro screen (Land Select fades out, the land fades in: "Room and bounds",
+land entry). Game over is the time box's sprites over a wide gameplay frame. The scenes of `$78`
+(the helicopter ride, the sky) run with the HUD split on and stay the guest frame on black.
+
+- **Menu frame** (`nw_menu_frame`). Not a wide frame, the game's HUD split off (`$EA` = 0: the
+  frames the log calls "no HUD split"), and every segment that shows the background starting at a
+  nametable's column 0 (scroll X & `$FF` = 0, on the segment's last line too). A screen drawn in
+  place, not a scene that scrolls. A segment with the background off shows only the backdrop and
+  passes.
+- **Margins** (`nw_menu_margins`). The guest's outermost 16 columns of background (two tiles, one
+  attribute quadrant, so no palette area is cut) repeat outward from each seam: left margin column
+  `x` shows guest column `(x - guest_x) mod 16`, right margin column shows `240 + (x - guest_x -
+  256) mod 16`. The seam is continuous by construction, and the layout is a pure function of the
+  picture's width and the guest's place in it. The source is the native renderer's background pass
+  of the frame itself (its CHR, palette, scroll, segments, emphasis and fades), with the left 8
+  columns shown, never a sprite. Each palette index takes the colour the guest picture shows for it
+  on its background pixels (the native palette where the guest does not show it), so a palette mod
+  stays continuous at the seam. Fades follow by construction: when the border's colours reach
+  black the margins are black with them.
+- **Unchanged.** The guest's 256 columns are the guest picture, pixel for pixel. The 240 rows stay
+  240 (no vertical extension; the rows above and below stay black as in gameplay). Compact and
+  Hidden draw no plate on a menu (the HUD gate is shut). With Widescreen off nothing here runs.
+- **Logs.** `ducktales_native --wide-log` marks a menu frame with ` menu=1`; the window's exit line
+  counts them (`[ducktales] Widescreen: <wide> of <shown> shown frames wide, <menus> menu frames`).
+- **Considered and left out.** A curtain panel of a few tiles with dark wings past it: its straight
+  outer edge cuts the swag and reads as a box hung in the dark. A fabric field without the tie band:
+  the band stops at the seam. Flipped tiles: the NES background cannot flip a tile, so it would not
+  read as the game's art. Nametable 1: never shown, it holds stale level tiles or the next screen.
+  The mocks of these are in the proof folder.
+
+## Results: menus and land entry (2026-12-17, unzen, ROMLESS builds on Linux)
+
+Code 22713b8 (menus) and 3b1e68d (land entry). Base 1615cef. aka had no owner session but CPU
+pressure some avg10 39 at the check, so every build and run went to unzen (no `korri-game-*` unit,
+no Jellyfin transcode; low-weight units, the window cases behind the shared gate of CPU pressure
+under 5). GCC Release; the window player in Xvfb (software rendering) with the frame harness's test
+hooks outside the repository. Not Windows evidence. Proof: `proof/2026-12-17-wide-title-select/`
+in the main checkout (ignored), with the decode, the mocks and the plan.
+
+| Check | Result |
+|---|---|
+| Unit tests | `wide_menu_test` (the source column over the window ladder and 1,500 offsets, the gate, the drawing: no sprite repeated, the left 8 columns, a palette mod, two segments) and the eight other wide tests: ok |
+| clang-format 23.1.5 | the 8 changed C files: no change after the test file's one reflow |
+| Offline RAM hash, five full routes (no option; `--wide-window` 1920x1080 and 2688x1216; the same with `--wide-hud compact`) | identical to 1615cef's on every frame, 5 of 5 routes each |
+| Offline `--wide-log` against 1615cef's, both shapes | equal but for ` menu=1` on the menu frames (`full_amazon` 2,830 per shape, `full_moon` 6,450, `full_african_mines` 1,633, `full_himalayas` 393, `full_transylvania` 353) and the land entry frames, now wide: 25, 23, 22, 44 and 63 frames per shape (`full_amazon`, `full_transylvania`, `full_himalayas`, `full_moon`, `full_african_mines`); each was `why="not two segments"` before and has 0 of 49,152 seam pixels differing now (354 of 354 lines) |
+| Offline, the menu frames' guest columns | the guest frame's 256 columns of the window picture equal the normal picture's: `full_amazon` frames 60, 120, 226, 280 and 300 at 2688x1216, 1920x1080, 2560x1080 and 1240x1080 (20 of 20 pictures) |
+| Window, Widescreen off, against 1615cef | the picture and the RAM hash identical on every frame: the title into a land (410 frames, both shapes), the LAND CLEAR tally (120), the ending's pile, Duck Press and text screens (60 each), both shapes: 10 of 10 cases |
+| Window, Widescreen on, RAM | identical to 1615cef's on every frame of the 10 cases, and equal to Widescreen off's; Compact equals Original (the title into a land, both shapes) |
+| Window, Widescreen on, the guest frame | its rectangle equal to 1615cef's on every frame but the land entry's (17 of 410 frames, both shapes: the picture is wide there and slides against the room's left bound) |
+| Window, 4:3 frames (margins all black while the guest's outermost 16 columns are not) | the title into a land: 274 of 410 frames before, 0 after, at 2688x1216 and at 1920x1080; the tally 120 of 120 before, 0 after; the pile and Duck Press 60 of 60 before, 0 after; the text screen 0 (black edges) |
+| Window, frames drawn as menus | 443 of 560 shown frames in the title run (`menu frames` on the exit line); 266 of 270 in the tally run, 206 of 210 in each ending run |
+
+Media: `media/title-landselect-level-2688x1216-after.mp4` and `-before-top-after-bottom.mp4` (the
+same at 1920x1080), and `media/pairs/<screen>-<shape>.png` (before on top) for the title, Land
+Select, the land entry, the tally and the three ending screens. In the fades the margins darken with
+the border, and at a step where the border's colours are already black (the title's first fade-in
+frames, Land Select's last) they are black with the guest's own background.
+
+**Widescreen actors** (`--wide-objects on`, `--lag faithful`, 2688x1216 offline; the title into a
+land in the window). The land entry frames are wide now, so the actors' window opens at the land's
+first fade-in frame instead of at the first split frame, and the margins' objects spawn up to 21
+frames earlier, while the land fades in. The RAM hash differs from 1615cef's from the land's first
+frame of play on every route (`full_amazon` from frame 356, `full_transylvania` 376,
+`full_himalayas` 416, `full_moon` 534, `full_african_mines` 376), and in the window from frame 466 of
+the title run (spawns 10 against 4 by then). This follows the rule that activation follows the
+picture the window shows; with actors off nothing of it runs.
+
+Not verified: the Windows build (MSVC, D3D, DPI), the ARM64 build, full screen, live resize over a
+menu, palette mods (the unit test covers the colour rule), the sprite compositor off, 8:7 pixel
+aspect over a menu, the final trip's message on Land Select (no route reaches it), the ending's
+later screens (the poke run's 2,600 frames), Hidden's reveal at a land entry that is now wide (a
+plate shows from the first open-gate frame as before), frame rate (a menu frame adds two background
+renders of the guest frame).
 
 ## Results: HUD (2026-12-16, unzen, `full_amazon`, 9,600 frames, ROMLESS builds on Linux)
 
@@ -1489,7 +1589,8 @@ state loads, or after the picture turns on, takes the values and shows nothing.
 filled: every wide frame, and a row-scroll frame whose world Y verifies (the fill draws the band of
 the guest's columns then). Every other frame is the guest frame centred on black, with the game's own
 HUD band, exactly as Original shows it: boss fights, deaths and respawns, transitions, row-scroll
-frames whose world Y does not verify, the title and Land Select. So in both modes the full NES HUD
+frames whose world Y does not verify. (The title and Land Select show no HUD; they are menus, "Menus".)
+So in both modes the full NES HUD
 (both boxes, TOTAL, lives) appears in the guest's columns on those frames, and in Hidden it appears
 at every boss fight and every death even though nothing changed. Paused frames show Original's
 docked pause band (above). Counts on the routes are in the results below. The plates' rows above the
@@ -1644,6 +1745,9 @@ parked object had band sprites on these runs: the fix's new pixels equal the pro
   picture, palette mods in the margins (the margins use the machine's palette), and the window
   size at launch (it stays a multiple of the NES picture).
 - Row-scroll frames, boss arenas (map 5) and scripted cameras keep the guest frame.
+- **Scenes and the vertical axis of the menus.** The scenes of `$78` (the helicopter ride, the sky)
+  have the HUD split on and keep the guest frame on black. The menus are wide on one axis only: the
+  rows above and below the 240 stay black.
 - **HUD modes on frames that keep the guest frame.** Boss fights (2,521 frames of Transylvania,
   1,960 of the Mines), deaths, transitions and unverified row scrolls show the NES HUD band in the
   guest's columns in Compact and Hidden; in Hidden it appears at every boss fight. The band fill
