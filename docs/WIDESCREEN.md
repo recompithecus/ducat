@@ -2303,6 +2303,35 @@ live resize, 8:7 pixel aspect, fps (the fill adds a copy of the margin columns p
 the plan's collision decode of the room's pages; not timed), the Amazon, Himalayas and Moon shafts
 other than these, and a fill whose source column holds a tile edit.
 
+## Results: round 4 merge (2026-12-17, aka, ROM and ROMLESS builds on Linux)
+
+`local/invisible-blocks` (d198bc1) and `local/narrow-fill` (d3738dd), both from e0342af, merged
+into `local/widescreen` (0e9177c, the title) as fda04d4 and 687d095. Git merged the code without a
+conflict; only VALIDATION.md and this file's file table and Results sections conflicted, and both
+sides were kept. The two branches touch different code: invisible-blocks the tile edit model's row
+scroll, Widescreen actors' collision and the spawner (`native_wide_edits.c`, `native_wide_objects.c`,
+`src/decomp/wide.c`, `spawn.c`); narrow-fill the picture (`native_wide_edge.c`, `edge_fill` and
+`rows_strip` in `native_wide.c`, the message plates). `NwFrame.edge_off` is the last field, so the
+window's positional `NwFrame` leaves it false. aka had no `korri-game-*` unit (CPU pressure some
+avg10 1-39 from other users' builds); every step ran in low-weight units. GCC Release. Not Windows
+evidence. Proof: `proof/2026-12-17-round4-ship/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Builds | `ducktales_native`, the window player (`ducktales`, `ducktales_player`), the ROM build's cycle host and 14 unit tests: exit 0. `mods_catalogue_test` does not link on Linux (no `-lm`), as before |
+| Unit tests | `ducktales_state_test`, `app_rom_test` and the 12 wide tests (with `wide_edge_test` and `wide_title_test`): ok |
+| `tests/wide_routes_test.py` | 6 of 6 pass |
+| clang-format 23.1.5 | the 27 C/C++ files that differ from e0342af: no change |
+| Offline RAM hash, 7 routes (five full routes, `amazon_vine`, `amazon_pause`) | = e0342af with no option, Compact, Original (`--wide-log`), Hidden, Easy pogo, Infinite time, Infinite time + Compact (49 of 49); with actors + Compact and with Simon's settings (actors, Compact, Easy pogo, Infinite time) = d198bc1, objects log too (14 of 14) |
+| Actors + Compact against e0342af (information) | Himalayas, `amazon_vine`, `amazon_pause` identical; Amazon, Transylvania, the Mines and the Moon differ only in the stack page (RAM dumps: 1,842, 606, 6,853 and 6,201 frames differ there, 0 frames elsewhere), as "Results: invisible blocks" |
+| Cycle runtime, the 13 routes of `tests/routes` (ROM builds, `ducktales --align 0`, frames + 120) | the default run and `--decomp replace` = e0342af's in the RAM and full hash files on every frame, the replace statistics identical (391 routines); `--decomp check`: exit 0, statistics identical. 13 of 13 |
+| Window, Widescreen off, against e0342af | the picture and the RAM hash identical on every frame: the title into the Amazon (410 frames), the rope shaft (360, both shapes), the message (270), the Amazon's row 0 (600) and the Transylvania arena (500) |
+| Window, the title into the Amazon, actors + Compact | every pixel, the RAM and the objects log = 0e9177c's (410 frames) |
+| Window, the rope shaft (Simon's 06 and 07), 2688x1216 and 1920x1080 | Compact: every pixel = d3738dd's, no black beside the room (0 of 360 frames); RAM = Widescreen off. Actors + Compact: RAM and objects log = d198bc1's; against d3738dd they differ in the row scroll (window frames 371-372: the spawner's ends, "Results: invisible blocks") |
+| Window, the message | Compact: every pixel = d3738dd's (the plates), RAM = Widescreen off |
+| Window, Simon's settings, the Amazon's row 0 (both shapes) | RAM and objects log = d198bc1's; probes from the level data 0 (e0342af 570); the pixels differ from d198bc1's on every frame by the edge fill beside the room: d198bc1 shows black columns there on 600 of 600 frames, the merge on 0, and on the 12 kept frames (both shapes) every pixel that differs is black in d198bc1's. Compact with actors off: RAM = d198bc1's, the same picture difference |
+| Window, Simon's settings, the Transylvania arena (both shapes) | every pixel, the RAM and the objects log = d198bc1's: the boss spawns in the fight and the pan runs |
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
