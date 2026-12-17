@@ -889,6 +889,16 @@ line 48 on 1,679 pictures of `full_transylvania` at 1920x1080 and on 23 and 18 p
 1920x1080 and 2688x1216, Original's pictures are identical offline and in the window, Widescreen off
 is identical in the window, and no pixel is drawn twice.
 
+## The dangler's thread (2026-12-17)
+
+On unzen, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: the dangler's thread". The Amazon's
+spider draws its thread as a fixed column of 11 sprites; at the bottom of its drop the console shows a
+7-line gap under the HUD, and Compact and Hidden showed a 55-line gap in the band's world. The fix
+continues the column to line 0 in Compact and Hidden only. RAM hashes are unchanged on the spider
+route (13 option sets) and on the five full routes in Compact at 2688x1216 with and without actors,
+the five routes' pictures are identical, Original's pictures are identical offline and in the window,
+and Widescreen off is identical in the window at 1920x1080 and 2688x1216.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on
