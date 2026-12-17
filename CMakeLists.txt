@@ -383,6 +383,12 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
     target_include_directories(wide_plates_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the pause screen's plates and the whole-screen checks (pure C, a made-up picture, no ROM).
+    add_executable(wide_pause_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_pause_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
+    target_include_directories(wide_pause_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
     # Unit test of Hidden mode's reveal model (pure C, made-up RAM, no ROM).
     add_executable(wide_reveal_test
         "${CMAKE_SOURCE_DIR}/tests/wide_reveal_test.c"
