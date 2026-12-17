@@ -5,8 +5,11 @@
  * native renderer (native_render.h) with the frame's own pattern tables,
  * palette, control and mask, at the frame's own playfield scroll. Outside
  * gameplay, or when the level data does not reproduce the guest's own
- * background, the picture is the guest frame centred on black.
+ * background, the picture is the guest frame centred on black, except on
+ * the game's full-screen menus (title, Land Select, the ending's screens),
+ * whose margins repeat the screen's own border (native_wide_menu.h).
  * docs/WIDESCREEN.md.
+
  *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the
@@ -123,6 +126,7 @@ typedef struct {
     NwHudResult hud;                  /* where the HUD went */
     NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
     int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
+    bool menu;                        /* not wide: a menu frame, its margins the screen's border (native_wide_menu.h) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
 } NwResult;
