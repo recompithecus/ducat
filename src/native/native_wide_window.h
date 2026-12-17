@@ -60,8 +60,10 @@ typedef struct {
  * (NULL: nothing). The pointers must stay valid until the next call. */
 void nw_window_set_actors(const NwWindowActors *actors);
 
-/* The HUD setting in force (NwHudMode); a change composes the picture again. */
-void nw_window_set_hud(int hud_mode);
+/* The HUD setting in force (NwHudMode), and whether the time is off
+ * (Infinite time: NwFrame.hud_time_off); a change composes the picture
+ * again. */
+void nw_window_set_hud(int hud_mode, bool time_off);
 
 /* Around each machine frame while the picture is in force: the RAM before it
  * (the frame before's, which the shown OAM was built from) and the reveal

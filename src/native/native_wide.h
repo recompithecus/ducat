@@ -113,6 +113,7 @@ typedef struct {
     bool classic;                   /* the picture before continuity (ducktales_native --wide-continuity off): no
                                        frame of the kinds after NW_WIDE_PLAY is wide, and pause and a land's
                                        entry keep Original's band */
+    bool hud_time_off;              /* Compact and Hidden: the clock plate without TIME (Infinite time) */
 } NwFrame;
 
 /* What made a frame wide (docs/WIDESCREEN.md "Continuity"). */

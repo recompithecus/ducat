@@ -27,6 +27,7 @@ static uint64_t s_generation;
 static bool s_valid;
 static NwWindowActors s_actors;
 static int s_hud_mode, s_composed_mode;
+static bool s_time_off, s_composed_time_off;
 static uint8_t s_before[0x800];
 static bool s_before_valid;
 static NwReveal s_reveal;
@@ -71,18 +72,21 @@ static void compose(const uint32_t *guest, bool hud_records)
                   modes && s_before_valid ? &band : NULL,
                   false,
                   s_hud_mode,
-                  modes ? nw_reveal_plates(&s_reveal, native_cpu_ram()) : 0,
+                  modes ? nw_reveal_plates(&s_reveal, native_cpu_ram(), !s_time_off) : 0,
                   NULL,
-                  s_actors.before ? s_actors.band_count : 0 };
+                  s_actors.before ? s_actors.band_count : 0,
+                  false,
+                  s_time_off };
     int raw_w = 0, raw_h = 0;
     const uint32_t *raw = modes ? cyc_render_present(&raw_w, &raw_h) : NULL;
     f.argb_raw = raw && raw_w == NW_GUEST_WIDTH && raw_h == NW_GUEST_HEIGHT ? raw : NULL;
     nw_compose(&f, &s_plan, s_picture, &s_result);
 }
 
-void nw_window_set_hud(int hud_mode)
+void nw_window_set_hud(int hud_mode, bool time_off)
 {
     s_hud_mode = hud_mode >= 0 && hud_mode < NW_HUD_MODE_COUNT ? hud_mode : NW_HUD_MODE_ORIGINAL;
+    s_time_off = time_off;
 }
 
 void nw_window_before_frame(void)
@@ -126,10 +130,12 @@ bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_
         s_input = in;
     }
     uint64_t generation = cyc_render_generation();
-    if (!same_plan || generation != s_generation || s_hud_mode != s_composed_mode) {
+    if (!same_plan || generation != s_generation || s_hud_mode != s_composed_mode ||
+        s_time_off != s_composed_time_off) {
         compose(guest, hud_records);
         s_generation = generation;
         s_composed_mode = s_hud_mode;
+        s_composed_time_off = s_time_off;
         s_valid = true;
     }
     NwPlan shown = nw_plan_padded(&s_plan, s_result.pad_top);

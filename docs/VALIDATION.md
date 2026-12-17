@@ -918,6 +918,52 @@ route (13 option sets) and on the five full routes in Compact at 2688x1216 with 
 the five routes' pictures are identical, Original's pictures are identical offline and in the window,
 and Widescreen off is identical in the window at 1920x1080 and 2688x1216.
 
+## Easy pogo and Infinite time (2026-12-17)
+
+On aka, ROMLESS GCC Release `ducktales_native` (Linux), base 1615cef; evidence in
+`proof/2026-12-17-easy-pogo-time/` (outside the repository). With no option, the RAM hash of every
+frame of the 13 routes in `tests/routes` equals 1615cef's in the recompiled original (`--lag
+faithful`) and in the decompiled C (`--decomp replace`), 26 of 26. Easy pogo on: `re_amazon_moves`
+with A+B in place of A+B+Down gives the original route's RAM, pad bytes apart, on all 2,130 frames
+in the original, the C and with Widescreen actors; B alone pogos and keeps bouncing; the cane swing
+in the push pose is RAM-identical on and off. Three of the five full routes are identical with Easy
+pogo on (Mines, Himalayas, Transylvania); `full_amazon` and `full_moon` press B in the air (frames
+6698 and 3465) and pogo from there. Infinite time: from a state with TIME stored as 025, the low-time
+warning (sound `$36`) sounded 61 times in 1,200 frames with the clock stopped before the fix, 0
+after, in the original and the C; the treasure tally still runs and turns the stopped TIME into
+money (500 gives $50,000, 456 gives $45,000). `wide_plates_test`, `wide_reveal_test`,
+`wide_hud_test`: ok. Not run: the Windows build and its tests (`enhancements_test.py`,
+`window_smoke.py`, `quick_verify.py`, `decomp_test.py`), the menu row by eye, and the window.
+
+## Infinite time's tally, tunables with Widescreen actors, the lives box (2026-12-17)
+
+On aka, ROMLESS GCC Release `ducktales_native` (Linux); evidence in
+`proof/2026-12-17-time-bonus-tunables/` (outside the repository). Paths: the recompiled original
+(`--lag faithful`), the decompiled C (`--decomp replace`) and the original with Widescreen actors
+(`--wide-window 2688x1216 --wide-actors on --wide-objects on`, where `Player_Update` runs as C).
+
+- Off identity: with no option, the RAM hash of every frame of the 13 routes in `tests/routes`
+  equals e22066c's on all three paths, 39 of 39.
+- Tally, from a `full_amazon` state at frame 8400 (treasure held up at 8499) to 9600, on all three
+  paths: Infinite time off, e22066c and the fix RAM-identical on all 1,199 frames (TIME 454 at
+  entry, +$45,000, land left at 8906). On, e22066c: TIME counts down to 000 and pays +$45,000 (TIME
+  stored as 500: +$50,000). On, fix: money $1,004,000 before and after (+$0), TIME 456 (500)
+  unchanged to frame 9600, no time-bonus sound in the tally, and the land left at 8816, 60 frames
+  after the tally's first tick (8756), as with no time left.
+- Enhancements with Widescreen actors: before the fix, `dt.tune` gravity `$20`, walk speed `$200`
+  and pogo velocity `$700` changed nothing with actors on (first jump 47 frames in the air as
+  stock, walk to x 68 as stock, bounce velocity `$05A8`), where the original and the C gave 75
+  frames, x 48 and `$0700`; after it, actors on gives 75, 48 and `$0700`. Jump height 150, No
+  damage, Infinite time, Infinite lives, Extra lives 5, Easy pogo and the take-off velocity worked
+  with actors on before and after, with RAM identical before and after on every frame; with nothing
+  set the actors-on RAM is identical before and after on all five route spans.
+- `wide_plates_test` (new: the lives box, 57 wide, at the clock's right edge), `wide_reveal_test`,
+  `wide_hud_test`: ok. The lives box measured in the window pictures at 1920x1080 and 2688x1216:
+  `P.n` 11 game pixels from the inner frame left and right, 6 above and below.
+
+Not run: the Windows build and its tests (`enhancements_test.py`, `window_smoke.py`,
+`quick_verify.py --runtime cycle`, `decomp_test.py`), the cycle host, and the window player.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

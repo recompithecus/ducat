@@ -14,7 +14,8 @@
  *               HUD gate open and not paused, so a change during a death or a
  *               transition shows for its whole time when play resumes
  *   low time    while TIME is under 30 (hundreds 0, tens under 3, the game's
- *               own warning threshold): clock
+ *               own warning threshold): clock. Not while the time is off
+ *               (Infinite time: nw_reveal_plates's time_shown false)
  *
  * While paused the game shows its pause screen in the band, and the modes
  * show that band with no plate (native_wide.h "HUD modes").
@@ -41,8 +42,9 @@ void nw_reveal_reset(NwReveal *m);
 /* After a machine frame: ram is the CPU RAM ($0000-$07FF) at its end. */
 void nw_reveal_step(NwReveal *m, const uint8_t *ram);
 
-/* The plates shown with this RAM (NW_PLATE_BIT of native_wide_plates.h). */
-unsigned nw_reveal_plates(const NwReveal *m, const uint8_t *ram);
+/* The plates shown with this RAM (NW_PLATE_BIT of native_wide_plates.h);
+ * time_shown false: the low time reveals nothing. */
+unsigned nw_reveal_plates(const NwReveal *m, const uint8_t *ram, bool time_shown);
 
 #ifdef __cplusplus
 }

@@ -3,7 +3,8 @@
  * regained, a dot added, a death and a 1-up, time under 30 and back, pause,
  * money (nothing), frames that are not play (the timer waits), a change
  * that restarts the timer, pause (no plate of its own: the modes show the
- * game's pause band; the timers wait), and a reset. */
+ * game's pause band; the timers wait), a reset, and the time off (Infinite
+ * time: no low-time reveal). */
 #include "native/native_wide_plates.h"
 #include "native/native_wide_reveal.h"
 
@@ -53,12 +54,14 @@ static void play(int land)
     set_time(500);
 }
 
+static bool s_time_shown = true;
+
 static unsigned step(int n)
 {
     for (int i = 0; i < n; i++) {
         nw_reveal_step(&s_m, s_ram);
     }
-    return nw_reveal_plates(&s_m, s_ram);
+    return nw_reveal_plates(&s_m, s_ram, s_time_shown);
 }
 
 static void test_land_start(void)
@@ -79,7 +82,7 @@ static void test_first_step(void)
 {
     nw_reveal_reset(&s_m);
     play(0);
-    CHECK(nw_reveal_plates(&s_m, s_ram) == 0);
+    CHECK(nw_reveal_plates(&s_m, s_ram, true) == 0);
     CHECK(step(1) == 0);
 }
 
@@ -149,6 +152,25 @@ static void test_time_and_pause(void)
     CHECK(step(1) == 0);
 }
 
+/* With the time off, TIME under 30 shows nothing; a death still shows the
+ * clock (its lives). */
+static void test_time_off(void)
+{
+    nw_reveal_reset(&s_m);
+    s_time_shown = false;
+    play(4);
+    step(NW_REVEAL_FRAMES + 1);
+    set_time(29);
+    CHECK(step(1) == 0 && step(500) == 0);
+    set_time(0);
+    CHECK(step(1) == 0);
+    s_ram[DT_ADDR_LIVES] = 1;
+    CHECK(step(1) == CLOCK);
+    CHECK(step(NW_REVEAL_FRAMES) == 0);
+    s_time_shown = true;
+    CHECK(step(1) == CLOCK);
+}
+
 int main(void)
 {
     test_first_step();
@@ -156,6 +178,7 @@ int main(void)
     test_hp();
     test_lives();
     test_time_and_pause();
+    test_time_off();
     if (failures) {
         printf("wide_reveal_test: %d failure(s)\n", failures);
         return 1;

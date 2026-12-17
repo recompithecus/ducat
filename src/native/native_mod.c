@@ -38,6 +38,15 @@ void cyc_mod_regs(CycModRegs *out)
     *out = (CycModRegs){ cpu.a, cpu.x, cpu.y, cpu.s, cpu_get_p(0), cpu.pc };
 }
 
+void cyc_mod_set_regs(const CycModRegs *in)
+{
+    cpu.a = in->a;
+    cpu.x = in->x;
+    cpu.y = in->y;
+    cpu.s = in->s;
+    cpu_set_p(in->p);
+}
+
 size_t cyc_mod_copy_cart_payload(uint8_t *out, size_t capacity)
 {
     size_t size;

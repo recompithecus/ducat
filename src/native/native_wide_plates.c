@@ -25,6 +25,12 @@
 #define PAUSE_BOX_FIRST  81     /* the item box's first column */
 #define PAUSE_ITEM_FIRST 9      /* the ITEM box: columns 9-69 */
 #define PAUSE_ITEM_LAST  69
+#define LIVES_UNDER      (-16) /* lines 32-40 to plate lines 16-24, under TIME's row */
+#define LIVES_TEXT_X0    120   /* P.n's three tiles: columns 120-143 */
+#define LIVES_TEXT_X1    143
+#define LIVES_CAP        17     /* lives alone: the box's first and last 17 columns, frame and TIME's inset */
+#define LIVES_ALONE_X    (-104) /* lives alone: P (column 120) to plate column 16, 11 px from each inner edge */
+#define LIVES_ALONE_Y    (-21)  /* lives alone: lines 32-40 to plate lines 11-19, 6 px from each inner edge */
 
 typedef struct {
     int box_x, w;
@@ -81,12 +87,13 @@ static int source_at(const NwHudSource *s, const Box *b, int x, int y)
 }
 
 /* Plate line py from source line `line` of the box: opaque from the
- * frame's first to its last pixel. */
-static void plate_line(const NwHudSource *s, const Box *b, NwPlate *p, int py, int line)
+ * frame's first to its last pixel. Plate columns from `right` on are the
+ * box's last p->w - right columns (a plate narrower than its box). */
+static void plate_line(const NwHudSource *s, const Box *b, NwPlate *p, int py, int line, int right)
 {
     int first = -1, last = -1;
     for (int px = 0; px < p->w; px++) {
-        int i = source_at(s, b, b->box_x + px, line);
+        int i = source_at(s, b, px < right ? b->box_x + px : b->box_x + b->w - (p->w - px), line);
         p->argb[py * NW_PLATE_MAX_W + px] = s->argb[i];
         if (s->ink[i] == NW_HUD_INK_BACKGROUND) {
             first = first < 0 ? px : first;
@@ -114,16 +121,34 @@ static void paste(const NwHudSource *s, NwPlate *p, int x0, int x1, int y0, int 
     }
 }
 
-void nw_plates_build(const NwHudSource *s, NwPlate plates[NW_PLATES])
+/* The time off: the box's two ends around P.n, its text rows the box's
+ * line 16 (frame and background only), P.n centred in it. */
+static void build_lives_alone(const NwHudSource *s, NwPlate *clock)
+{
+    clock->w = NW_PLATE_LIVES_W;
+    for (int py = 0; py < NW_PLATE_H; py++) {
+        int line = py < 8 ? py + 8 : py < 24 ? NOTCH_EDGE : py + 16;
+        plate_line(s, &TIME, clock, py, line, NW_PLATE_LIVES_W - LIVES_CAP);
+    }
+    paste(s, clock, LIVES_TEXT_X0, LIVES_TEXT_X1, 32, 40, LIVES_ALONE_X, LIVES_ALONE_Y);
+}
+
+void nw_plates_build(const NwHudSource *s, NwPlate plates[NW_PLATES], bool time_shown)
 {
     NwPlate *purse = &plates[NW_PLATE_PURSE], *clock = &plates[NW_PLATE_CLOCK];
     purse->w = NW_PLATE_PURSE_W;
     clock->w = NW_PLATE_CLOCK_W;
     for (int py = 0; py < NW_PLATE_H; py++) {
-        plate_line(s, &LEFT, purse, py, py < 16 ? py + 8 : py + 16);
-        plate_line(s, &TIME, clock, py, py < 8 ? py + 8 : py + 16);
+        plate_line(s, &LEFT, purse, py, py < 16 ? py + 8 : py + 16, purse->w);
+        if (time_shown) {
+            plate_line(s, &TIME, clock, py, py < 8 ? py + 8 : py + 16, clock->w);
+        }
     }
-    paste(s, clock, LIVES_X0, LIVES_X1, 32, 40, LIVES_TO_CLOCK, -16);
+    if (!time_shown) {
+        build_lives_alone(s, clock);
+        return;
+    }
+    paste(s, clock, LIVES_X0, LIVES_X1, 32, 40, LIVES_TO_CLOCK, LIVES_UNDER);
 }
 
 long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], unsigned shown, uint32_t *picture,
@@ -142,7 +167,7 @@ long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], un
                 continue;
             }
             for (int px = 0; px < p->w; px++) {
-                int x = r->x + px;
+                int x = r->x + r->w - p->w + px;
                 if (x < 0 || x >= width || !p->opaque[py * NW_PLATE_MAX_W + px] ||
                     (y >= 0 && front && front[y * width + x])) {
                     continue;

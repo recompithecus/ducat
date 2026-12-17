@@ -452,7 +452,9 @@ void Player_Message(Regs *r)
 }
 
 /* $EF70: every other frame a time unit turns into money (digit 3 + 1,
- * capped at 9,999,990); with no time left the land is left 60 frames on. */
+ * capped at 9,999,990); with no time left the land is left 60 frames on.
+ * Infinite time (Player_NoTimeBonus): TIME stays as it stopped and the land
+ * is left as with no time left, as its sites make the original do. */
 static void Treasure_Tick(Regs *r)
 {
     r->a = gSpritePhase & 1;
@@ -460,9 +462,12 @@ static void Treasure_Tick(Regs *r)
         return;
     }
     gObjects->animTimer[P_] = r->a = 0;
-    gTimeDigit(2) = 0;
+    bool no_bonus = Player_NoTimeBonus();
+    if (!no_bonus) {
+        gTimeDigit(2) = 0;
+    }
     r->a = gTimeDigit(0) | gTimeDigit(1);
-    if (!r->a) {
+    if (!r->a || no_bonus) {
         r->x = LEAVE_FRAMES;
         Task_Wait(DT_TREASURE_DONE);
         return;

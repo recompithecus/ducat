@@ -685,7 +685,7 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     nw_hud_source(&band, &s_source);
     r->plates = f->classic || nw_plates_hud_ready(&s_source) ? plates_shown(f, &s_source, entry) : 0;
     if (r->plates) {
-        nw_plates_build(&s_source, s_plates);
+        nw_plates_build(&s_source, s_plates, !f->hud_time_off);
         r->plate_pixels = nw_plates_draw(&l, s_plates, r->plates, picture, width, s_front);
     }
 }
