@@ -59,10 +59,24 @@ int nw_world_screen_index(const NwGame *g, int row, int page)
     return row * ram(g, DT_ADDR_MAP_STRIDE) + page;
 }
 
+/* The boss pan ($CF93): the camera moves to the arena with $F6 = 5 and $F1
+ * reused; the grid, the tiles and the camera's screen $2D stay the land's. */
+static bool boss_pan(const NwGame *g)
+{
+    return ram(g, DT_ADDR_LAND) == LAND_COUNT && ram(g, DT_ADDR_HUD_SPLIT) && ram(g, DT_ADDR_MAP_STRIDE) &&
+           ram(g, DT_ADDR_CAMERA_SCREEN) / ram(g, DT_ADDR_MAP_STRIDE) < ram(g, DT_ADDR_MAP_ROWS);
+}
+
 bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
 {
+    return nw_world_room_wide(g, 0, room, why);
+}
+
+bool nw_world_room_wide(const NwGame *g, unsigned allow, NwRoom *room, const char **why)
+{
     const char *reason = NULL;
-    if (ram(g, DT_ADDR_LAND) >= LAND_COUNT) {
+    bool pan = (allow & NW_ROOM_BOSS) && boss_pan(g);
+    if (ram(g, DT_ADDR_LAND) >= LAND_COUNT && !pan) {
         reason = "not a land";
     } else if (!ram(g, DT_ADDR_HUD_SPLIT)) {
         reason = "no HUD split";
@@ -72,12 +86,13 @@ bool nw_world_room(const NwGame *g, NwRoom *room, const char **why)
         reason = "row scroll";
     } else if (ram(g, DT_ADDR_BG_OFF_BELOW_SPLIT)) {
         reason = "background off";
-    } else if (ram(g, DT_ADDR_BOSS_FIGHT) & BOSS_BIT) {
+    } else if ((ram(g, DT_ADDR_BOSS_FIGHT) & BOSS_BIT) && !(allow & NW_ROOM_BOSS)) {
         reason = "boss fight";
     } else if (ram(g, DT_ADDR_SCENE) & SCENE_CAMERA) {
         reason = "scripted camera";
     }
-    int row = ram(g, DT_ADDR_MAP_ROW), page = ram(g, DT_ADDR_CAMERA_PAGE);
+    int row = pan ? ram(g, DT_ADDR_CAMERA_SCREEN) / ram(g, DT_ADDR_MAP_STRIDE) : ram(g, DT_ADDR_MAP_ROW);
+    int page = ram(g, DT_ADDR_CAMERA_PAGE);
     if (!reason && nw_world_cell(g, row, page) == CELL_NONE) {
         reason = "no screen";
     }

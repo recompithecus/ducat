@@ -61,6 +61,17 @@ const uint32_t *app_ui_present(int *width, int *height);
  * run true tick runs the frames that are due, with no buttons pressed, and
  * returns how many. A host that sets none (the cycle host) pauses. */
 void app_ui_set_menu_tick(int (*tick)(bool run));
+/* A picture the menu draws behind it instead of its own normal-width one:
+ * the host's widescreen picture (native_window.c, docs/WIDESCREEN.md
+ * "Continuity") for the menu's drawable size, and the rectangle it covers.
+ * The callback returns false when it has none (Widescreen off): the menu
+ * draws the normal picture. */
+typedef struct {
+    const uint32_t *pixels; /* w x h ARGB */
+    int w, h;
+    int dst_x, dst_y, dst_w, dst_h; /* drawable pixels */
+} AppUiPicture;
+void app_ui_set_menu_picture(bool (*picture)(int out_w, int out_h, AppUiPicture *out));
 /* The master volume the player has set now, 0-100, or -1 before config.ini
  * is read (the native player ramps its output to it, native_output.h). */
 int app_ui_volume(void);

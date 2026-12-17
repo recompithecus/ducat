@@ -24,6 +24,8 @@
  *            width the spread
  *   front    gameplay sprites in the band (Scrooge, the redrawn object
  *            sprites) stay in front of the plates
+ *   pause    while paused, the pause screen's two boxes as plates at the
+ *            purse's and the clock's places (nw_plates_pause_build)
  */
 #pragma once
 #include "native/native_wide_hud.h"
@@ -93,6 +95,50 @@ void nw_plates_build(const NwHudSource *src, NwPlate plates[NW_PLATES]);
  * (width x 240, NULL: none). Returns the pixels drawn. */
 long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], unsigned shown, uint32_t *picture,
                     int width, const uint8_t *front);
+
+/* The pause screen's plates: while paused the game draws its pause screen in
+ * the band (an ITEM box, columns 9-69, and the item box, columns 81-245,
+ * lines 10-46), and Compact and Hidden show it as two plates, cut from the
+ * guest's own band pixels, docked where the purse and the clock sit: the
+ * ITEM box's left edge on the purse's, the item box's right edge on the
+ * clock's. */
+#define NW_PAUSE_PLATES 2
+#define NW_PAUSE_LINE   8  /* the plates' first band line */
+#define NW_PAUSE_H      39 /* band lines 8-46 */
+#define NW_PAUSE_ITEM_X 8  /* the ITEM plate: columns 8-71 */
+#define NW_PAUSE_ITEM_W 64
+#define NW_PAUSE_BOX_X  80 /* the item box's plate: columns 80-247 */
+#define NW_PAUSE_BOX_W  168
+#define NW_PAUSE_MAX_W  168
+
+typedef struct {
+    int w;
+    uint32_t argb[NW_PAUSE_H * NW_PAUSE_MAX_W];
+    uint8_t opaque[NW_PAUSE_H * NW_PAUSE_MAX_W];
+} NwPausePlate;
+
+/* Cut the pause plates out of the guest's picture (256x240): a plate line is
+ * opaque from its first to its last pixel that differs from the band's
+ * backdrop (the line's column 0), so the boxes keep their rounded corners. */
+void nw_plates_pause_build(const uint32_t *guest, NwPausePlate plates[NW_PAUSE_PLATES]);
+
+/* Where the pause plates go in the layout l: the picture column and line of
+ * each plate's first pixel. */
+void nw_plates_pause_place(const NwPlatesLayout *l, int x[NW_PAUSE_PLATES], int y[NW_PAUSE_PLATES]);
+
+/* The game draws its pause screen over several frames after the pause and
+ * the HUD back over several after it, each erased and drawn tile row by tile
+ * row. A screen is whole when its boxes' bottom edge (band line 43) is
+ * drawn: the pause screen's in the guest's picture (both boxes, and no HUD
+ * box in the gap between them), the HUD's in its own render (the left box
+ * and the TIME box). Plates are cut only from a whole screen. */
+#define NW_PLATES_EDGE_LINE 43
+bool nw_plates_pause_ready(const uint32_t *guest);
+bool nw_plates_hud_ready(const NwHudSource *src);
+
+/* Draw them as nw_plates_draw does. Returns the pixels drawn. */
+long nw_plates_pause_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_PAUSE_PLATES], uint32_t *picture,
+                          int width, const uint8_t *front);
 
 #ifdef __cplusplus
 }

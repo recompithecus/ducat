@@ -66,6 +66,26 @@ NwHudGroup nw_hud_group(int x, int y)
     return x < CUT_CENTRE[row] ? NW_HUD_LEFT : x < CUT_RIGHT[row] ? NW_HUD_CENTRE : NW_HUD_RIGHT;
 }
 
+/* The band shows the pause screen, parted by NW_HUD_PAUSE_CUT. */
+static bool pause_band(const NwHudBand *b)
+{
+    return b->pause_groups && b->ram[DT_ADDR_PAUSE];
+}
+
+static NwHudGroup group_of(const NwHudBand *b, int x, int y)
+{
+    if (pause_band(b)) {
+        return x < NW_HUD_PAUSE_CUT ? NW_HUD_LEFT : NW_HUD_RIGHT;
+    }
+    return nw_hud_group(x, y);
+}
+
+bool nw_hud_gate_entry(const uint8_t *ram)
+{
+    return !(ram[DT_ADDR_HUD_GATE] & 0x80) && !ram[DT_ADDR_MESSAGE] && !ram[DT_ADDR_ENDING] &&
+           ram[DT_ADDR_MODE] != DT_MODE_FROZEN;
+}
+
 bool nw_hud_gate(const uint8_t *ram, bool *paused)
 {
     *paused = ram[DT_ADDR_PAUSE] != 0;
@@ -141,7 +161,7 @@ static Lists lists(const NwHudBand *b)
             continue;
         }
         s_all[l.all++] = s;
-        if (is_record(&oam[i * 4], i, block, rec, n)) {
+        if (pause_band(b) || is_record(&oam[i * 4], i, block, rec, n)) {
             s_hud[l.hud++] = s;
             in_oam++;
         } else if (s.attr & 0x20) {
@@ -198,9 +218,10 @@ static bool visible(int y, int x, uint16_t backdrop)
 /* Why the groups cannot part in this frame, NULL when they can. */
 static const char *unsafe(const NwHudBand *b, const Lists *l, int split, uint16_t backdrop)
 {
+    bool pause = pause_band(b);
     for (int y = 0; y < b->top; y++) {
         int row = hud_row(y), last = y == b->top - 1 ? split : NV_WIDTH;
-        int cut[2] = { CUT_CENTRE[row], CUT_RIGHT[row] };
+        int cut[2] = { pause ? NW_HUD_PAUSE_CUT : CUT_CENTRE[row], pause ? NW_HUD_PAUSE_CUT : CUT_RIGHT[row] };
         for (int k = 0; k < 2; k++) {
             if (cut[k] < last && visible(y, cut[k] - 1, backdrop) && visible(y, cut[k], backdrop)) {
                 return "a HUD line crosses a group cut";
@@ -211,8 +232,8 @@ static const char *unsafe(const NwHudBand *b, const Lists *l, int split, uint16_
     for (int i = 1; i < l->hud; i++) {
         const NvSprite *s = &s_hud[i];
         for (int y = s->y + 1; y < s->y + 1 + tall && y < b->top; y++) {
-            NwHudGroup g = nw_hud_group(s->x, y);
-            if (s->x + 7 < NV_WIDTH && nw_hud_group(s->x + 7, y) != g) {
+            NwHudGroup g = group_of(b, s->x, y);
+            if (s->x + 7 < NV_WIDTH && group_of(b, s->x + 7, y) != g) {
                 return "a HUD sprite straddles a group cut";
             }
         }
@@ -242,7 +263,7 @@ static void draw_line(const NwHudBand *b, const NwHudResult *r, int y, uint16_t 
         s_shown[x] = 0;
     }
     for (int x = 0; x < NV_WIDTH; x++) {
-        int px = x + r->dx[nw_hud_group(x, y)], i = y * NV_WIDTH + x;
+        int px = x + r->dx[group_of(b, x, y)], i = y * NV_WIDTH + x;
         if (px < 0 || px >= b->width) {
             continue;
         }

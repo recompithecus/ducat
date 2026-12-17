@@ -15,7 +15,8 @@
 // and so does an open Reset or Quit question. A host without a tick (the cycle
 // host) pauses by construction. Nothing of the menu reaches the machine's
 // picture, screenshots or hashes. It draws the latest picture, dimmed by
-// [Game] MenuOpacity, with its own texture, and gives the renderer back
+// [Game] MenuOpacity, with its own texture (the host's widescreen picture when
+// it gives one, app_ui_set_menu_picture), and gives the renderer back
 // exactly as it found it. Events the host still needs (quit, resize,
 // controllers) are pushed back when it closes. A controller moves through it
 // while [Game] MenuControllerNav is on.
@@ -69,6 +70,7 @@ namespace ui = formae::ui;
 namespace {
 
 int (*s_menu_tick)(bool run) = nullptr;
+bool (*s_menu_picture)(int out_w, int out_h, AppUiPicture *out) = nullptr;
 
 float ui_base(SDL_Window *win, int out_h)
 {
@@ -600,6 +602,11 @@ extern "C" void app_ui_set_menu_tick(int (*tick)(bool run))
     s_menu_tick = tick;
 }
 
+extern "C" void app_ui_set_menu_picture(bool (*picture)(int out_w, int out_h, AppUiPicture *out))
+{
+    s_menu_picture = picture;
+}
+
 extern "C" bool app_menu_run(SDL_Window *win)
 {
     SDL_Renderer *ren = SDL_GetRenderer(win);
@@ -654,11 +661,22 @@ extern "C" bool app_menu_run(SDL_Window *win)
         });
     menu_ref = &menu;
     int pic_w = 0, pic_h = 0;
-    bool pic_exact = false;
+    bool pic_exact = false, pic_placed = false;
+    SDL_Rect pic_dst = { 0, 0, 0, 0 };
     SDL_Texture *pic = nullptr;
     auto update_picture = [&](int out_w, int out_h) {
         int w = 0, h = 0;
-        const uint32_t *picture = app_ui_picture(out_w, out_h, &w, &h, &pic_exact);
+        AppUiPicture host = {};
+        pic_placed = s_menu_picture && s_menu_picture(out_w, out_h, &host) && host.pixels && host.w > 0 && host.h > 0;
+        const uint32_t *picture = nullptr;
+        if (pic_placed) {
+            picture = host.pixels;
+            w = host.w;
+            h = host.h;
+            pic_dst = { host.dst_x, host.dst_y, host.dst_w, host.dst_h };
+        } else {
+            picture = app_ui_picture(out_w, out_h, &w, &h, &pic_exact);
+        }
         if (!picture) {
             return;
         }
@@ -780,7 +798,11 @@ extern "C" bool app_menu_run(SDL_Window *win)
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);
         update_picture(ow, oh);
-        draw_picture(ren, pic, pic_w, pic_h, pic_exact, ow, oh);
+        if (pic_placed && pic) {
+            SDL_RenderCopy(ren, pic, nullptr, &pic_dst);
+        } else {
+            draw_picture(ren, pic, pic_w, pic_h, pic_exact, ow, oh);
+        }
 
         ImGui_ImplSDLRenderer2_NewFrame();
         ImGui_ImplSDL2_NewFrame();

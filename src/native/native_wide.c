@@ -7,6 +7,7 @@
 #include "native/native_wide.h"
 
 #include "game/ducktales_symbols.h"
+#include "native/native_wide_rows.h"
 
 #include <string.h>
 
@@ -37,6 +38,10 @@ static uint8_t s_front[MAX_PICTURE_W * NV_HEIGHT];
 static NwHudSource s_source;
 static NwPlate s_plates[NW_PLATES];
 static int s_fill_top, s_fill_guest_x;
+static NvVideo s_split_video;
+static NwPausePlate s_pause[NW_PAUSE_PLATES];
+
+#define ENTRY_SPLIT 47 /* the HUD split's line in play: the band of a one-segment frame */
 
 static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, uint32_t *picture)
 {
@@ -320,7 +325,8 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
                      s_strip_argb,
                      s_strip_opaque,
                      s_strip_data,
-                     s_front };
+                     s_front,
+                     !f->classic };
     nw_fill_band(&b, picture, s_band_under, &r->fill);
     r->hud.state = NW_HUD_FILLED;
     s_fill_top = pf->first_line;
@@ -388,7 +394,7 @@ static void reach_bounds(const NwFrame *f, NwResult *r)
 
 static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const NvSegment **pf)
 {
-    if (!nw_world_room(&f->game, &r->room, &r->why)) {
+    if (!nw_world_room_wide(&f->game, f->classic ? 0 : NW_ROOM_BOSS, &r->room, &r->why)) {
         return false;
     }
     if (!(*pf = playfield(f->video, &r->why))) {
@@ -402,6 +408,124 @@ static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const N
     r->playfield_top = (*pf)->first_line;
     reach_bounds(f, r);
     r->span = nw_slide(r->view_x, r->bound_left, r->bound_right, plan->picture_w, plan->budget_left);
+    return true;
+}
+
+static int floor_div(int a, int b)
+{
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+/* The picture's world X for a row-scroll frame: each row's slide
+ * (nw_slide), weighted by the playfield lines the row shows, so the guest
+ * frame moves smoothly from the one row's place to the other's. False when
+ * neither row has a room at the camera's page. */
+static bool rows_world_x(const NwRowsFrame *rf, const NwRowsMap *m, const NwPlan *plan, int *world_x)
+{
+    int first = floor_div(m->w0 + m->top, NV_HEIGHT), last = floor_div(m->w0 + NV_HEIGHT - 1, NV_HEIGHT);
+    long sum = 0, lines = 0;
+    for (int row = first; row <= last; row++) {
+        int l, rt;
+        int y0 = row * NV_HEIGHT - m->w0, y1 = y0 + NV_HEIGHT;
+        y0 = y0 < m->top ? m->top : y0;
+        y1 = y1 > NV_HEIGHT ? NV_HEIGHT : y1;
+        if (y1 <= y0 || !nw_rows_bounds(rf, row, m->view_x, &l, &rt)) {
+            continue;
+        }
+        NwSpan s = nw_slide(m->view_x, l, rt, plan->picture_w, plan->budget_left);
+        sum += (long)s.world_x * (y1 - y0);
+        lines += y1 - y0;
+    }
+    if (!lines) {
+        return false;
+    }
+    *world_x = (int)((sum + lines / 2) / lines);
+    return true;
+}
+
+/* The level data's picture of every line of a row-scroll frame from world X
+ * world_x into s_strip*, each row inside its own bounds, black elsewhere. */
+static void rows_strip(const NwRowsFrame *rf, const NwRowsMap *m, int world_x, int width, NwResult *r)
+{
+    int cached = -1 << 30, l = 0, rt = 0;
+    bool has = false;
+    for (int y = 0; y < NV_HEIGHT; y++) {
+        int wy = m->w0 + y, row = floor_div(wy, NV_HEIGHT);
+        if (row != cached) {
+            cached = row;
+            has = nw_rows_bounds(rf, row, m->view_x, &l, &rt);
+            if (has && y >= m->top) {
+                r->room.row = row;
+                r->bound_left = l;
+                r->bound_right = rt;
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            int i = y * width + x, wx = world_x + x;
+            uint16_t index = 0;
+            uint8_t opaque = 0;
+            bool data = has && wx >= l && wx < rt && nw_rows_sample(rf, wx, wy, &index, &opaque);
+            s_strip[i] = index;
+            s_strip_opaque[i] = data && opaque;
+            s_strip_data[i] = data;
+        }
+    }
+}
+
+/* A frame whose playfield is scrolled vertically (a row scroll, and its last
+ * frames): the margins, and the band when filled, from the world Y the
+ * playfield verifies (native_wide_rows.h). The HUD as in a wide frame; no
+ * actor is drawn in the margins (their Y is the row's). */
+static bool compose_rows(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+{
+    static const NvSprite none[1];
+    NvRenderOptions bg_only = { 0, none, 0 };
+    if (f->video->segment_count != 2) {
+        return false;
+    }
+    nv_render(f->video, &bg_only, s_guest_bg, s_guest_opaque);
+    NwRowsFrame rf = { f->video, &f->game, f->edits, s_guest_bg };
+    NwRowsMap m;
+    bool ok = nw_rows_map(&rf, &m);
+    int width = plan->picture_w, world_x = 0;
+    if (!ok || !rows_world_x(&rf, &m, plan, &world_x)) {
+        if (m.checked) {
+            r->why = "row scroll not verified";
+            r->seam_checked = m.checked;
+            r->seam_differ = m.differ;
+        }
+        return false;
+    }
+    const NvSegment *pf = &f->video->segment[1];
+    r->view_x = m.view_x;
+    r->playfield_top = m.top;
+    r->seam_checked = m.checked;
+    r->seam_differ = m.differ;
+    r->span = (NwSpan){ world_x, m.view_x - world_x, 0, width };
+    rows_strip(&rf, &m, world_x, width, r);
+    nv_to_argb(s_strip, s_strip_argb, width * NV_HEIGHT);
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        picture[i] = s_strip_data[i] ? s_strip_argb[i] : BLACK;
+    }
+    if (f->hud_guest && !f->band_fill) {
+        fill_hud_band(f, plan, r->span.guest_x, m.top, picture);
+        r->hud.state = NW_HUD_GUEST;
+    }
+    place_guest(plan, r->span.guest_x, f->argb, picture);
+    if (f->band_fill) {
+        r->fill.map = NW_FILL_SCROLL;
+        r->fill.w0 = m.w0;
+        r->fill.scroll_checked = m.checked;
+        r->fill.scroll_differ = m.differ;
+        r->fill.scroll_none = m.none;
+        fill_band(f, pf, &r->span, 0, width, width, picture, r);
+    } else if (!f->hud_guest) {
+        NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, m.top, r->span.guest_x, width, true };
+        NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
+        nw_hud_band(&band, &hud, picture, &r->hud);
+    }
+    r->wide = true;
+    r->kind = NW_WIDE_ROWS;
     return true;
 }
 
@@ -420,6 +544,9 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         band_list(f, guest_view(f), &r->fill);
     }
     if (!wide_span(f, plan, r, &pf)) {
+        if (!f->classic && compose_rows(f, plan, picture, r)) {
+            return;
+        }
         native_picture(f, plan, picture);
         if (f->band_fill) {
             fill_scroll(f, plan, picture, r);
@@ -464,7 +591,9 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         r->fill.w0 = f->game.ram[DT_ADDR_MAP_ROW] * NV_HEIGHT;
         fill_band(f, pf, &r->span, 0, width, width, picture, r);
     } else if (!f->hud_guest) {
-        NwHudBand band = { f->video, f->argb, f->game.ram, f->hud_records, r->playfield_top, r->span.guest_x, width };
+        NwHudBand band = {
+            f->video, f->argb, f->game.ram, f->hud_records, r->playfield_top, r->span.guest_x, width, !f->classic
+        };
         NwHudPlan hud = nw_hud_plan(width, plan->budget_left);
         nw_hud_band(&band, &hud, picture, &r->hud);
     }
@@ -472,6 +601,8 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         draw_residents_over_guest(f, pf, width, r, picture);
     }
     r->wide = true;
+    const uint8_t *ram = f->game.ram;
+    r->kind = ram[DT_ADDR_LAND] >= 5 ? NW_WIDE_PAN : (ram[DT_ADDR_BOSS_FIGHT] & 0x80) ? NW_WIDE_ARENA : NW_WIDE_PLAY;
 }
 
 int nw_compose_rows(int hud_mode, const NwPlan *plan)
@@ -493,17 +624,18 @@ NwPlan nw_plan_padded(const NwPlan *plan, int pad_top)
 }
 
 /* The plates a frame shows: Compact the purse and the clock, Hidden what the
- * reveal model says; none while the HUD gate is shut. */
-static unsigned plates_shown(const NwFrame *f, const NwHudSource *src)
+ * reveal model says; none while the HUD gate is shut, but for a land's entry
+ * (entry: the band holds the HUD's empty boxes). */
+static unsigned plates_shown(const NwFrame *f, const NwHudSource *src, bool entry)
 {
-    if (!src->open) {
+    if (!src->open && !entry) {
         return 0;
     }
     return f->hud_mode == NW_HUD_MODE_HIDDEN ? f->hud_reveal
                                              : NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK);
 }
 
-void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
     if (f->hud_mode == NW_HUD_MODE_ORIGINAL) {
         compose(f, plan, picture, r);
@@ -517,7 +649,10 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
     }
     uint32_t *pic = picture + (size_t)l.pad_top * width;
     bool paused;
-    if (!nw_hud_gate(f->game.ram, &paused) || paused) {
+    bool open = nw_hud_gate(f->game.ram, &paused);
+    bool entry = !f->classic && nw_hud_gate_entry(f->game.ram);
+    bool pause = !f->classic && open && paused;
+    if ((!open && !entry) || (paused && !pause)) {
         NwFrame o = *f;
         o.band_fill = false;
         o.band_ram = NULL;
@@ -540,13 +675,67 @@ void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResul
         }
         return;
     }
+    if (pause) {
+        if (nw_plates_pause_ready(g.argb)) {
+            nw_plates_pause_build(g.argb, s_pause);
+            r->plate_pixels = nw_plates_pause_draw(&l, s_pause, picture, width, s_front);
+            r->pause_plates = true;
+        }
+        return;
+    }
     NwHudBand band = { f->video, g.argb, f->game.ram, f->hud_records, s_fill_top, s_fill_guest_x, width };
     nw_hud_source(&band, &s_source);
-    r->plates = plates_shown(f, &s_source);
+    r->plates = f->classic || nw_plates_hud_ready(&s_source) ? plates_shown(f, &s_source, entry) : 0;
     if (r->plates) {
         nw_plates_build(&s_source, s_plates);
         r->plate_pixels = nw_plates_draw(&l, s_plates, r->plates, picture, width, s_front);
     }
+}
+
+/* A land's frame of one segment with its playfield unscrolled (the land's
+ * entry and fade-in, before the split runs): line L shows nametable line L,
+ * as in a frame split at line 47 with the same scroll. */
+static bool single_segment(const NwFrame *f)
+{
+    const NvVideo *v = f->video;
+    const uint8_t *ram = f->game.ram;
+    const NvSegment *s = &v->segment[0];
+    return v->segment_count == 1 && s->first_line == 0 && s->y == 0 && (s->mask & NV_MASK_BG) &&
+           ram[DT_ADDR_LAND] < 5 && ram[DT_ADDR_HUD_SPLIT] && !ram[DT_ADDR_PPU_OFF];
+}
+
+static bool flat(const uint32_t *argb)
+{
+    for (int i = 1; i < NV_WIDTH * NV_HEIGHT; i++) {
+        if (argb[i] != argb[0]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+{
+    if (f->classic || !single_segment(f)) {
+        compose_modes(f, plan, picture, r);
+        r->flat = flat(f->argb);
+        return;
+    }
+    s_split_video = *f->video;
+    s_split_video.segment_count = 2;
+    s_split_video.segment[1] = s_split_video.segment[0];
+    s_split_video.segment[1].first_line = ENTRY_SPLIT;
+    s_split_video.segment[1].y = ENTRY_SPLIT;
+    NwFrame split = *f;
+    split.video = &s_split_video;
+    compose_modes(&split, plan, picture, r);
+    r->kind = r->wide ? NW_WIDE_ENTRY : NW_WIDE_NONE;
+    r->flat = flat(f->argb);
+}
+
+bool nw_result_edges(const NwResult *r)
+{
+    return r->wide && (r->kind == NW_WIDE_PLAY || r->kind == NW_WIDE_ENTRY);
 }
 
 static void blit(const NwPlan *plan, int picture_w, int origin_x, int w, int h, const uint32_t *picture,

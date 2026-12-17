@@ -19,6 +19,12 @@
 #define LIVES_X0       104 /* the centre group's P.n: columns 104-159, lines 32-40 */
 #define LIVES_X1       159
 #define LIVES_TO_CLOCK (-103) /* P (column 120) under TIME's T (plate column 17) */
+#define LEFT_FIRST_LINE 8     /* the purse plate's first band line */
+#define TIME_BOX_LAST   246   /* the TIME box's last column (docs/WIDESCREEN.md "HUD") */
+#define PAUSE_BOX_LAST  245   /* the item box's last column */
+#define PAUSE_BOX_FIRST  81   /* the item box's first column */
+#define PAUSE_ITEM_FIRST 9    /* the ITEM box: columns 9-69 */
+#define PAUSE_ITEM_LAST  69
 
 typedef struct {
     int box_x, w;
@@ -147,4 +153,97 @@ long nw_plates_draw(const NwPlatesLayout *l, const NwPlate plates[NW_PLATES], un
         }
     }
     return drawn;
+}
+
+void nw_plates_pause_build(const uint32_t *guest, NwPausePlate plates[NW_PAUSE_PLATES])
+{
+    static const int X0[NW_PAUSE_PLATES] = { NW_PAUSE_ITEM_X, NW_PAUSE_BOX_X };
+    static const int W[NW_PAUSE_PLATES] = { NW_PAUSE_ITEM_W, NW_PAUSE_BOX_W };
+    for (int id = 0; id < NW_PAUSE_PLATES; id++) {
+        NwPausePlate *p = &plates[id];
+        p->w = W[id];
+        for (int py = 0; py < NW_PAUSE_H; py++) {
+            const uint32_t *line = &guest[(NW_PAUSE_LINE + py) * NV_WIDTH];
+            int first = -1, last = -1;
+            for (int px = 0; px < p->w; px++) {
+                uint32_t c = line[X0[id] + px];
+                p->argb[py * NW_PAUSE_MAX_W + px] = c;
+                if (c != line[0]) {
+                    first = first < 0 ? px : first;
+                    last = px;
+                }
+            }
+            for (int px = 0; px < p->w; px++) {
+                p->opaque[py * NW_PAUSE_MAX_W + px] = first >= 0 && px >= first && px <= last;
+            }
+        }
+    }
+}
+
+void nw_plates_pause_place(const NwPlatesLayout *l, int x[NW_PAUSE_PLATES], int y[NW_PAUSE_PLATES])
+{
+    const NwPlateRect *purse = &l->plate[NW_PLATE_PURSE], *clock = &l->plate[NW_PLATE_CLOCK];
+    x[0] = purse->x - (LEFT_BOX_X - NW_PAUSE_ITEM_X);
+    x[1] = clock->x + (TIME_BOX_LAST - TIME_BOX_X) - (PAUSE_BOX_LAST - NW_PAUSE_BOX_X);
+    y[0] = y[1] = purse->y + (NW_PAUSE_LINE - LEFT_FIRST_LINE);
+}
+
+long nw_plates_pause_draw(const NwPlatesLayout *l, const NwPausePlate plates[NW_PAUSE_PLATES], uint32_t *picture,
+                          int width, const uint8_t *front)
+{
+    int x0[NW_PAUSE_PLATES], y0[NW_PAUSE_PLATES];
+    nw_plates_pause_place(l, x0, y0);
+    long drawn = 0;
+    for (int id = 0; id < NW_PAUSE_PLATES; id++) {
+        const NwPausePlate *p = &plates[id];
+        for (int py = 0; py < NW_PAUSE_H; py++) {
+            int y = y0[id] + py;
+            if (y < -l->pad_top || y >= NW_GUEST_HEIGHT) {
+                continue;
+            }
+            for (int px = 0; px < p->w; px++) {
+                int x = x0[id] + px;
+                if (x < 0 || x >= width || !p->opaque[py * NW_PAUSE_MAX_W + px] ||
+                    (y >= 0 && front && front[y * width + x])) {
+                    continue;
+                }
+                picture[(y + l->pad_top) * width + x] = p->argb[py * NW_PAUSE_MAX_W + px];
+                drawn++;
+            }
+        }
+    }
+    return drawn;
+}
+
+/* Columns x0-x1 of guest line `line` all differ from the line's backdrop
+ * (column 0), or (ink false) none does. */
+static bool line_ink(const uint32_t *guest, int line, int x0, int x1, bool ink)
+{
+    const uint32_t *row = &guest[line * NV_WIDTH];
+    for (int x = x0; x <= x1; x++) {
+        if ((row[x] != row[0]) != ink) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool nw_plates_pause_ready(const uint32_t *guest)
+{
+    return line_ink(guest, NW_PLATES_EDGE_LINE, PAUSE_ITEM_FIRST, PAUSE_ITEM_LAST, true) &&
+           line_ink(guest, NW_PLATES_EDGE_LINE, PAUSE_BOX_FIRST, PAUSE_BOX_LAST, true) &&
+           line_ink(guest, NW_PLATES_EDGE_LINE, PAUSE_ITEM_LAST + 3, PAUSE_BOX_FIRST - 3, false);
+}
+
+bool nw_plates_hud_ready(const NwHudSource *s)
+{
+    static const int SPANS[2][2] = { { LEFT_BOX_X, LEFT_NOTCH_END }, { TIME_BOX_X, TIME_BOX_LAST - 1 } };
+    for (int k = 0; k < 2; k++) {
+        for (int x = SPANS[k][0]; x <= SPANS[k][1]; x++) {
+            if (s->ink[NW_PLATES_EDGE_LINE * NV_WIDTH + x] != NW_HUD_INK_BACKGROUND) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
