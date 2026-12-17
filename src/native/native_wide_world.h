@@ -6,7 +6,8 @@
  * $CCBD) would write for it. Never reads VRAM. docs/WIDESCREEN.md.
  *
  *   room   gameplay only (a land, the HUD split on, the screen not blanked,
- *          no row scroll, no boss fight, no script-moved camera); its row,
+ *          no row scroll, no boss fight, no script-moved camera; with
+ *          NW_ROOM_BOSS a boss fight and its pan too); its row,
  *          and the run of map cells around the camera's page that are
  *          screens ($FF ends a row, as it stops the game's camera)
  *   page   1 KiB like a nametable: 30 tile rows of 32 and the attribute
@@ -46,6 +47,14 @@ typedef struct {
 
 /* The room the guest's camera is in. False (and *why) outside gameplay. */
 bool nw_world_room(const NwGame *game, NwRoom *room, const char **why);
+
+/* nw_world_room_wide's allow: a boss fight ($FB bit 7) and the boss pan
+ * before it ($F6 = 5 with the HUD split on; the row from the camera's screen
+ * $2D, which stays the land's) are rooms too. */
+#define NW_ROOM_BOSS 0x01u
+
+/* nw_world_room, with the frames `allow` names counted as gameplay. */
+bool nw_world_room_wide(const NwGame *game, unsigned allow, NwRoom *room, const char **why);
 
 /* Page `page` (map column) of map row `row`, as a nametable. False when the
  * cell holds no screen. */

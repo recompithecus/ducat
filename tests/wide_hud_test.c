@@ -118,13 +118,15 @@ static uint32_t at(int x, int y)
     return s_pic[y * WIDTH + x];
 }
 
+static bool s_pause_groups;
+
 static NwHudResult run(int guest_x, bool records)
 {
     guest();
     for (int i = 0; i < WIDTH * NV_HEIGHT; i++) {
         s_pic[i] = 0;
     }
-    NwHudBand b = { &s_v, s_guest, s_ram, records, TOP, guest_x, WIDTH };
+    NwHudBand b = { &s_v, s_guest, s_ram, records, TOP, guest_x, WIDTH, s_pause_groups };
     NwHudPlan p = nw_hud_plan(WIDTH, BUDGET);
     NwHudResult r;
     nw_hud_band(&b, &p, s_pic, &r);
@@ -277,6 +279,37 @@ static void test_unsafe(void)
     CHECK(r.state == NW_HUD_WHOLE);
 }
 
+/* While paused with pause_groups, the band is the pause screen: its ITEM box
+ * (left of column 76) docks left and its item box right, a sprite in it moves
+ * with its box, and a tile across column 76 keeps it whole. Without
+ * pause_groups, or not paused, the HUD's cuts apply. */
+static void test_pause(void)
+{
+    setup();
+    hud_tile(2, 2);
+    hud_tile(11, 2);
+    hud_tile(12, 2);
+    oam(1, 20, SPRITE, 0, 120);
+    s_ram[DT_ADDR_PAUSE] = 1;
+    s_pause_groups = true;
+    NwHudResult r = run(BUDGET, false);
+    int spare = WIDTH - NV_WIDTH;
+    CHECK(r.state == NW_HUD_DOCKED && r.dx[NW_HUD_LEFT] == 0 && r.dx[NW_HUD_RIGHT] == spare);
+    CHECK(at(16, 20) == argb(C_HUD) && at(88 + spare, 20) == argb(C_HUD) && at(96 + spare, 20) == argb(C_HUD));
+    CHECK(at(120 + spare, 22) == argb(C_SPR) && at(120 + BUDGET, 22) != argb(C_SPR));
+    hud_tile(9, 3);
+    hud_tile(10, 3);
+    r = run(BUDGET, false);
+    CHECK(r.state == NW_HUD_WHOLE);
+    s_ram[DT_ADDR_PAUSE] = 0;
+    r = run(BUDGET, false);
+    CHECK(r.state == NW_HUD_DOCKED && at(88, 20) == argb(C_HUD));
+    s_pause_groups = false;
+    s_ram[DT_ADDR_PAUSE] = 1;
+    r = run(BUDGET, false);
+    CHECK(r.state == NW_HUD_DOCKED && at(88, 20) == argb(C_HUD) && at(120 + spare, 22) != argb(C_SPR));
+}
+
 static uint32_t s_world[WIDTH * NV_HEIGHT];
 static uint8_t s_world_opaque[WIDTH * NV_HEIGHT];
 static uint8_t s_world_data[WIDTH * NV_HEIGHT];
@@ -368,6 +401,7 @@ int main(void)
     test_records();
     test_split_line();
     test_unsafe();
+    test_pause();
     test_fill();
     test_fill_split_sprite();
     if (failures) {

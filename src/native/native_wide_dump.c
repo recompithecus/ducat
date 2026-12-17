@@ -50,6 +50,13 @@
  *       slots=<slot:kind:record,...>
  *   --wide-band-sprites off with --wide-band-fill on: measure the band's deleted
  *                           sprites but do not draw them, to compare
+ *   --wide-continuity off   the picture before continuity (docs/WIDESCREEN.md
+ *                           "Continuity"): only gameplay frames of two
+ *                           segments are wide, and pause and a land's entry
+ *                           keep Original's band, to compare. With it on (the
+ *                           default) each log line ends with
+ *       kind=<none|play|entry|rows|pan|arena> [flat=1: the guest frame is one
+ *       colour] [pause=plates: the pause screen's plates]
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -145,6 +152,8 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->band_sprites_off = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->actors = !strcmp(v, "on");
+    } else if (!strcmp(a, "--wide-continuity") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->classic = !strcmp(v, "off");
     } else {
         return false;
     }
@@ -263,6 +272,11 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
         fprintf(d->log, " plates=%s%s%s platepx=%ld pad=%d", r->plates & NW_PLATE_BIT(NW_PLATE_PURSE) ? "p" : "",
                 r->plates & NW_PLATE_BIT(NW_PLATE_CLOCK) ? "c" : "", r->plates ? "" : "-", r->plate_pixels, r->pad_top);
     }
+    if (!d->classic) {
+        static const char *const KIND[] = { "none", "play", "entry", "rows", "pan", "arena" };
+        fprintf(d->log, " kind=%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
+                r->pause_plates ? " pause=plates" : "");
+    }
     fputc('\n', d->log);
 }
 
@@ -299,7 +313,8 @@ bool nw_dump_frame(NwDump *d, long frame)
                   d->hud_mode,
                   nw_reveal_plates(&s_reveal, native_cpu_ram()),
                   NULL,
-                  actors ? s_band_count : 0 };
+                  actors ? s_band_count : 0,
+                  d->classic };
     static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
@@ -314,8 +329,8 @@ bool nw_dump_frame(NwDump *d, long frame)
                  ok;
         }
         if (k == 0) {
-            d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH, r.bound_right,
-                                         r.span.guest_x, r.bound_left };
+            d->edge = (NwResidentsEdge){ nw_result_edges(&r), d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH,
+                                         r.bound_right, r.span.guest_x, r.bound_left };
         }
         if (d->out_dir && listed(d, frame)) {
             ok = write_window(d, k, frame, "wide", picture, NULL, r.pad_top) && ok;

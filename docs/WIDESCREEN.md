@@ -45,6 +45,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_objects.[ch]` | Widescreen actors as game objects: the switch and the window's sites, the edges, the level data's collision, the crossing and parked sprites, the log, the save-state section |
 | `tests/wide_objects_test.c` | Unit test of the window, the builder's rule, the distance and the state on made-up RAM (no ROM) |
 | `tools/wide_objects.py` | Read-only measure of Widescreen actors as game objects: entry and exit by kind, pops, owners, lost records, slots |
+| `src/native/native_wide_rows.[ch]` | Continuity: the world across map rows in a row scroll, its verified world Y and each row's bounds |
+| `tests/wide_pause_test.c` | Unit test of the pause screen's plates and the whole-screen checks (no ROM) |
+| `tools/wide_continuity.py` | Read-only measure: the gameplay frames that are not wide, by cause and frame range |
 
 ## Window solver
 
@@ -70,9 +73,11 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
   apply (the menu greys them out); HUD split line does (the guest frame comes from
   `app_present_guest`), and so do the sprite compositor and the scripts' drawings.
 - Every frame has the picture's width at that scale. A frame that is not wide (title, Land Select,
-  boss fights, deaths, transitions, a refused seam) is the guest frame unchanged in the middle on
-  black, so the guest frame never changes size or position between kinds of frames.
-- The in-game menu draws the normal picture behind it (`app_ui_picture`), not the wide one.
+  a blanked or one-colour frame, a refused seam; "Continuity" lists what is left in play) is the
+  guest frame unchanged in the middle on black, so the guest frame never changes size or position
+  between kinds of frames.
+- The in-game menu draws the same Hor+ picture behind it, in the HUD mode in force
+  (`app_ui_set_menu_picture`, "Continuity"). Before 2026-12-17 it drew the normal picture.
 - Widescreen actors: a sub-setting, in force only while Widescreen is ("Actors at the picture's
   edge"; the setting itself in "Window actors"). Off, the
   window composes exactly the picture above.
@@ -82,8 +87,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 - Wide only in gameplay. All of these must be true: a land (`$F6` < 5), the HUD split on (`$EA`),
   not blanked (`$E8`), no row scroll (`$E9`), background on below the split (`$F8`), no boss fight
   (`$FB` bit 7), no camera moved by a script (`$78` bit 1), and two segments with no vertical
-  playfield scroll. Every other frame (title, Land Select, messages that blank, scenes, deaths, row
-  changes) is the guest frame, centred on black.
+  playfield scroll. "Continuity" adds a land's entry (one segment), row scrolls, the boss pan and
+  boss fights. Every other frame (title, Land Select, messages that blank, scenes) is the guest
+  frame, centred on black.
 - The room is the run of map cells in row `$F1` around the camera page whose cells hold a screen.
   `$FF` ends the run, as it stops the game's camera (`$EFE2`). The bounds are that run's pages.
 - Walls: a 16-pixel column of a page whose 15 metatile rows are all collision class 1 (solid,
@@ -97,9 +103,10 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 - Slide: the picture follows the guest's view. Near a bound it stops at the bound, and the margin
   goes to the other side. When the room is narrower than the picture (a one-screen shaft), the
   room is centred on black.
-- Boss fights keep the guest frame. This decision is recorded here. (It was made when the arena was
-  thought to come from map 5; the Transylvania fight shows the land's own row 3, page 5, see
-  LEVELS.md "Boss trigger and checkpoint". The decision has not been reviewed since.)
+- Boss fights are wide since 2026-12-17 ("Continuity"). The earlier decision kept the guest frame;
+  it was made when the arena was thought to come from map 5. The Transylvania fight shows the land's
+  own row 3, page 5 (LEVELS.md "Boss trigger and checkpoint"), so the arena is a room of the land's
+  map with the same bounds and walls rule as play.
 
 ## Picture
 
@@ -122,8 +129,9 @@ The HUD is placed by the picture's width alone. When the world frame slides agai
 the HUD stays where it is. Its left and right groups dock to the picture's edges, and its centre
 group stays at the picture's centre. The gameplay drawn over the band (Scrooge in the band, and an
 object whose `$0600` bit 4 lets it into the band) stays with the guest frame. Only wide frames do
-this. A frame that is not wide (title, Land Select, boss fights, deaths, transitions, a refused seam)
-stays the guest frame, HUD included, centred on black.
+this. A frame that is not wide (title, Land Select, a blanked frame, a refused seam) stays the guest
+frame, HUD included, centred on black. While paused the band is the game's pause screen, docked by
+its own cut ("Continuity").
 
 - **Plan** (`nw_hud_plan`, a pure function of the picture's width and its left budget). Each group
   is moved by a whole number of columns: left 0, centre the left budget, right the picture's width
@@ -932,8 +940,8 @@ own routines makes every kind a real object at once, with no per-kind replica:
 - **Where it is native.** The window is active in a land with a wide picture's edges of the same
   land and map row (a frame that is not wide keeps the last wide picture's edges, so a one-frame
   seam fallback changes nothing), not in a boss fight (`$FB` bit 7) and not while a script moves the
-  camera (`$78` bit 1). Boss fights keep the guest frame (decided in "Room and bounds"), so their
-  minions stay native too. Out of the active window the spawner's ends go back to the camera's 256
+  camera (`$78` bit 1). Boss fights stay native for the game (their pictures are wide since
+  "Continuity", but they keep the last play picture's edges), so their minions stay native too. Out of the active window the spawner's ends go back to the camera's 256
   columns once (the waiting and parked records are dropped, and passed back), and the original
   update runs.
 - **Both code paths.** The routines above are decompiled C (`src/decomp/`), and Widescreen actors
@@ -1402,7 +1410,10 @@ outside the repository).
   Compact and Hidden then show that band exactly as Original does, docked, with no plate, so the
   game's messages and its pause screen stay readable. `TOTAL` is not shown on pause, as on the
   console. This replaces the Compact brief's pause rule (purse, clock and a TOTAL plate), which
-  assumed the HUD stays during pause; the brief noted that it had not checked.
+  assumed the HUD stays during pause; the brief noted that it had not checked. Since 2026-12-17
+  ("Continuity") a message still shows Original's band; the pause screen shows as two plates
+  docked where the purse and the clock sit, over the world, and a land's entry (the gate shut by
+  `$7F` alone, the band holding the HUD's empty boxes) shows the plates.
 
 **Plates** (`nw_plates_build`). Every pixel is a pixel of the game's own HUD render at the picture's
 scale; nothing is redrawn or scaled. The source (`nw_hud_source`) is the band's own background and
@@ -1488,7 +1499,8 @@ A frame of play is a frame in a land with the HUD gate open and not paused, so a
 death or a transition shows for its whole time once play resumes. The model's first step after a
 state loads, or after the picture turns on, takes the values and shows nothing.
 
-**Frames that keep the guest frame (known gap).** The plates draw only on a frame whose band was
+**Frames that keep the guest frame (closed 2026-12-17 by "Continuity"; the paragraph says how it
+was).** The plates draw only on a frame whose band was
 filled: every wide frame, and a row-scroll frame whose world Y verifies (the fill draws the band of
 the guest's columns then). Every other frame is the guest frame centred on black, with the game's own
 HUD band, exactly as Original shows it: boss fights, deaths and respawns, transitions, row-scroll
@@ -1652,6 +1664,102 @@ draw counter (outside the repository). Not Windows evidence. Proof:
 | Compact pictures that change | exactly those pictures; on each, the differing pixels lie inside one plate's rectangle and number no more than the plate pixels added (201,677 pixels on `full_transylvania` 1920x1080: the ghost, slot 15, kind `$11`, under the TIME plate) |
 | Window, 7 cases (as "Results: band sprites in the margins"), 240 frames each | Widescreen off (actors on and Compact in the file), Original with actors and Original without actors: fix = base in pixels and RAM on every frame, 21 of 21; Compact and Hidden: RAM and objects log = base's and = Original's, 7 of 7; Compact pixels differ only on frames 356-390 of Transylvania 2500 at 1920x1080 (up to 1,728 pixels: the ghost now under the TIME plate) and frames 357-364 of Himalayas 1300 at 2688x1216 (175 to 1,050 pixels: the goat under the purse) |
 
+## Continuity
+
+Status: spike, in the window and offline, under Widescreen itself (no setting of its own). Simon's
+playtest of 2026-12-17 (phone, 2688x1216, Widescreen actors on, Compact) found the picture falling
+back to the guest frame, 4:3 on black, in four places: a climb up the Amazon vine (a row scroll),
+pause, a land's start, and boss fights. Each fallback is now a wide frame where the level data
+reproduces the guest's background. `ducktales_native --wide-continuity off` composes the picture as
+before, to compare; its `--wide-log` is byte for byte 1615cef's (results below).
+
+- **A land's entry.** For 22 frames after a land loads (and on Moon frames 3039-3060, cause not identified) the game shows a
+  frame of one segment: the split does not run yet, and the whole frame uses scroll (camera, 0).
+  Line L shows nametable line L, as in a frame split at line 47, so the picture composes it as one
+  (`NW_WIDE_ENTRY`). Its seam check applies as in play. The HUD gate is shut by `$7F` alone and the
+  band holds the HUD's empty boxes, so Compact and Hidden draw their plates (empty until the boxes
+  are drawn) instead of Original's band. Widescreen actors take these frames' edges, so the game's
+  window is active from the land's first frame of play (before: from frame 361 of the Amazon, 22
+  frames later).
+- **Row scrolls** (`native_wide_rows.h`). A frame whose playfield is scrolled vertically, or whose
+  row scroll `$E9` runs, shows two rows. Its world Y is the candidate (rows `$F1` - 2 to + 1 at the
+  playfield's nametable offset) whose decode reproduces the guest's background: at least half of
+  the playfield compared, under 5 % without a decode, and under 2 % differing once the one 8-line
+  band that differs most is left out. During the scroll the game writes each new tile row in the
+  frame it first shows, so on every second frame one tile row still shows the old screen; the band
+  fill's rule counted it and refused 15 frames (Transylvania 1439-1440: 1,006 of 49,152 pixels,
+  2.05 %). The first frame (`$F1` already changed, the playfield not yet moved) and the last ones
+  (`$E9` clear, the playfield 4 lines off) verify the same way. Each row keeps its own room and
+  walls from Scrooge's X (`nw_rows_bounds`); lines outside a row's bounds are black. The picture's
+  world X is each row's slide weighted by the playfield lines the row shows, so the guest frame
+  moves smoothly between the two rows' places. The HUD is Original's docked band, or the band
+  filled from the same world Y. No object is drawn in the margins (their Y is the row's).
+- **The boss pan and fights** (`NW_ROOM_BOSS`). The pan before a fight runs with `$F6` = 5 and `$F1`
+  reused, but the grid, the tiles and the camera's screen `$2D` stay the land's: its row is `$2D` /
+  `$2B`. A fight (`$FB` bit 7) is the land's own row. Both are rooms with the bounds and walls rule
+  of play, and slide as play does: the Transylvania arena (camera 1280, row 3 pages 5-7) shows its
+  page at the picture's left edge and pages 5-6 of the room in the right margin.
+- **Pause.** While paused the band is the game's pause screen: an `ITEM` box (columns 9-69) and the
+  item box (81-245). Original docks them as the HUD's groups dock (the cut at column 76: the `ITEM`
+  box left, the item box right, every band sprite with its box), instead of keeping the band whole
+  at the centre. Compact and Hidden fill the band with the world and draw the two boxes as plates
+  cut from the guest's own band, the `ITEM` box's left edge on the purse's, the item box's right
+  edge on the clock's (`nw_plates_pause_build`, `nw_plates_pause_place`).
+- **Screens being drawn.** The game erases the HUD and draws the pause screen tile row by tile row
+  over about 10 frames, and back after the pause. Plates are cut only from a whole screen: its
+  boxes' bottom edge (band line 43) drawn (`nw_plates_pause_ready`, `nw_plates_hud_ready`). In
+  between, Compact and Hidden show the world band with no plate (10 frames each way on
+  `amazon_pause`). Before, Compact cut plates from the half-drawn band after an unpause.
+- **The menu.** The in-game menu draws the window's Hor+ picture behind it, in the HUD mode in
+  force (`app_ui_set_menu_picture`), instead of the normal picture.
+- **Actors' edges.** Widescreen actors' window takes the edges of play and entry frames
+  (`nw_result_edges`); a row scroll, the pan and a fight keep the last ones, as before, so the
+  game's RAM with actors on changes only at a land's entry.
+
+Frames that stay the guest frame in play: blanked frames (`$E8`: black), frames whose guest picture
+is one colour (the first frame after a blank, the fade-in's first frames: the picture is the same
+wide or not), and the land's last frame, where the game turns rendering off at line 60 (three
+segments: HUD, 13 playfield lines, black). `tools/wide_continuity.py` lists them by cause from a
+`--wide-log` and a `--ram-dump`.
+
+## Results: continuity (2026-12-17, unzen and aka, ROMLESS builds on Linux)
+
+Base 1615cef; code cc138d9 and 8dee7ad. unzen first (no owner session; its `/home` filled at
+00:33 UTC, the window runs moved to aka, no `korri-game-*` unit, CPU pressure under the shared
+limit at each start). Not Windows evidence. Proof: `proof/2026-12-17-wide-continuity/` in the
+main checkout (ignored). Offline: `ducktales_native`, 2688x1216, Compact, the route's input, default
+lag. Routes: the five full routes, `amazon_vine` (`full_amazon` to frame 1560, then the vine at
+world X 1408 up to row 4 at 1650 and down to row 5 at 1978) and `amazon_pause` (`full_amazon` to
+1899, START at 1900 and 2100), both in the proof's harness.
+
+Gameplay frames that are not wide (a land with the HUD split on, the boss pan, and blanked frames
+between two such frames of one land):
+
+| Route | Gameplay frames | Not wide before (visible) | After (visible) | Left after, all frames |
+|---|---|---|---|---|
+| `full_amazon` | 6,643 | 47 (21) | 22 (1) | blanked 16, one colour 5, the land's last frame 6978 |
+| `full_transylvania` | 6,641 | 2,818 (2,774) | 32 (0) | blanked 29, one colour 3 |
+| `full_african_mines` (plays Transylvania) | 6,756 | 2,822 (2,775) | 36 (1) | blanked 29, one colour 6, the land's last frame 7111 |
+| `full_himalayas` | 5,681 | 31 (21) | 9 (0) | blanked 8, one colour 1 |
+| `full_moon` | 4,424 | 190 (164) | 22 (1) | blanked 16, one colour 5, the land's last frame 4937 |
+| `amazon_vine` | 1,761 | 146 (141) | 0 | |
+| `amazon_pause` | 1,861 | 22 (17) | 0 | |
+
+Before, by cause (frames, all routes counted once): boss fight 2,521 and boss pan 118
+(Transylvania); row scroll 488 and its last frames 8 (Transylvania, Moon, the vine); a land's entry
+22 per land (one segment) and 22 more one-segment frames on the Moon (3039-3060); blanked and one-colour frames. Deaths
+were already wide up to the blank (the measure found no other death frame). The START pause was wide
+in its playfield before; its band was Original's whole pause band at the centre, also in Compact,
+which is what looked like the 4:3 picture.
+
+| Check | Result |
+|---|---|
+| Unit tests | `wide_world_test` (boss rooms, the pan's row), `wide_hud_test` (pause groups), `wide_pause_test` (new: the pause plates, their places, the whole-screen checks), and the other six wide tests: ok |
+| RAM hash, Widescreen on, actors off | identical to 1615cef on every frame of the seven routes (`--wide-window`, Compact) |
+| `--wide-continuity off` | RAM hash and `--wide-log` identical to 1615cef on the seven routes |
+| No `--wide-*` option | RAM hash identical to 1615cef on the five full routes |
+| Actors on (`--wide-objects on --lag faithful`, Compact) | RAM differs from 1615cef from the land's entry: frame 355 (Amazon), 375 (Transylvania, Mines), 415 (Himalayas), 533 (Moon). The objects log shows the game's window active from frame 339 of the Amazon (before 361): the hookup above, intended |
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
@@ -1662,13 +1770,12 @@ draw counter (outside the repository). Not Windows evidence. Proof:
   again.
 - **Vertical expansion (candidate blocker).** The extra rows (30 at 1920x1080, 3 at 2688x1216) are black. The
   neighbouring map row could fill them, but row changes are whole-screen scrolls.
-- **Window follow-ups.** The menu's background picture, Pixels Sharp and Smooth for the wide
+- **Window follow-ups.** Pixels Sharp and Smooth for the wide
   picture, palette mods in the margins (the margins use the machine's palette), and the window
   size at launch (it stays a multiple of the NES picture).
-- Row-scroll frames, boss arenas (map 5) and scripted cameras keep the guest frame.
-- **HUD modes on frames that keep the guest frame.** Boss fights (2,521 frames of Transylvania,
-  1,960 of the Mines), deaths, transitions and unverified row scrolls show the NES HUD band in the
-  guest's columns in Compact and Hidden; in Hidden it appears at every boss fight. The band fill
-  must cover those frames before the plates can.
+- Scripted cameras (`$78` bit 1) keep the guest frame; no route reached one. The land's last frame
+  (rendering turned off mid-frame, "Continuity") keeps it too.
+- **Widescreen actors in a row scroll, the boss pan and boss fights.** The margins draw no object
+  in a row scroll, and the game's window keeps the last play picture's edges in all three.
 - **TOTAL in Compact and Hidden.** It shows only on frames that keep the guest's HUD (and in
   Original); the game itself shows no TOTAL on its pause screen.

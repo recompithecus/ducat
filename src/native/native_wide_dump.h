@@ -33,6 +33,7 @@ typedef struct {
     int hud_mode;          /* --wide-hud original|compact|hidden (NwHudMode) */
     bool band_fill;        /* --wide-band-fill on */
     bool band_sprites_off; /* --wide-band-sprites off */
+    bool classic;          /* --wide-continuity off */
     NwResidentsEdge edge;  /* the first window size's last frame, for the resident pool */
 } NwDump;
 

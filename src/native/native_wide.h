@@ -8,6 +8,13 @@
  * background, the picture is the guest frame centred on black.
  * docs/WIDESCREEN.md.
  *
+ *   continuity a land's entry (one segment: split at line 47), row scrolls
+ *              (two rows from the verified world Y, native_wide_rows.h), the
+ *              boss pan and boss fights are wide too, and while paused the
+ *              band is the pause screen, docked (Original) or as two plates
+ *              (Compact, Hidden). NwFrame.classic composes as before
+ *              (docs/WIDESCREEN.md "Continuity")
+ *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the
  *              gameplay drawn over it kept with the guest frame
@@ -103,7 +110,20 @@ typedef struct {
                                        band and its split lines are filled from it); NULL: argb */
     int band_count;                 /* after the residents: the parked objects' sprites the builder deletes in the
                                        band (nw_objects_parked_band), drawn only while the band is filled */
+    bool classic;                   /* the picture before continuity (ducktales_native --wide-continuity off): no
+                                       frame of the kinds after NW_WIDE_PLAY is wide, and pause and a land's
+                                       entry keep Original's band */
 } NwFrame;
+
+/* What made a frame wide (docs/WIDESCREEN.md "Continuity"). */
+typedef enum {
+    NW_WIDE_NONE,  /* not wide */
+    NW_WIDE_PLAY,  /* gameplay: two segments, no vertical scroll, no boss */
+    NW_WIDE_ENTRY, /* one segment with the playfield unscrolled (a land's entry and fade-in): split at line 47 */
+    NW_WIDE_ROWS,  /* the playfield scrolled vertically (a row scroll): the verified world Y, each row's room */
+    NW_WIDE_PAN,   /* the boss pan ($F6 = 5): the land's row from the camera's screen */
+    NW_WIDE_ARENA, /* a boss fight ($FB bit 7): the land's own row, its room and walls */
+} NwWideKind;
 
 typedef struct {
     bool wide;       /* false: the guest frame centred on black */
@@ -126,7 +146,15 @@ typedef struct {
     int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
     unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
     long plate_pixels;
+    int kind;          /* NwWideKind */
+    bool flat;         /* the guest frame is one colour (a black or faded frame) */
+    bool pause_plates; /* the pause screen's plates were drawn (Compact, Hidden) */
 } NwResult;
+
+/* The picture's edges are the ones Widescreen actors' window takes
+ * (native_wide_objects.h): gameplay and a land's entry. A row scroll, the
+ * boss pan and a boss fight keep the last ones, as before. */
+bool nw_result_edges(const NwResult *result);
 
 /* Rows the composed picture has: plan->picture_h, and with a HUD mode the
  * layout's rows above it (native_wide_plates.h). */
