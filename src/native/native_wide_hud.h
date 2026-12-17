@@ -130,6 +130,11 @@ bool nw_hud_gate(const uint8_t *ram, bool *paused);
  * a land's entry, whose band holds the HUD's boxes with no values yet. */
 bool nw_hud_gate_entry(const uint8_t *ram);
 
+/* The gate is shut by a message box (Scrooge's mode $39 = $0F, PLAYER.md;
+ * not the ending): the band holds the message screen, or is being erased or
+ * drawn for it. */
+bool nw_hud_gate_message(const uint8_t *ram);
+
 /* The HUD alone, lines 0-47, at its guest columns (b->guest_x and b->width
  * are not used). Its sprite records are the OAM's when it holds them, else
  * the RAM's while the gate is open (paused or not); sprite 0 is left out.

@@ -7,6 +7,12 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- Widescreen fills the sides of narrow rooms (docs/WIDESCREEN.md "Edge fill"): beside a one-screen
+  shaft or a room whose walls narrow the picture, the room's own wall material repeats outward on
+  its 32x32 block grid, at the same world Y, so it scrolls with the room; black before.
+  `ducktales_native --wide-edge off` draws black as before. In Compact and Hidden a message box
+  shows over the world as two plates docked like the pause screen's (the MESSAGE box left, the
+  text box right) instead of the game's band on a black bar; Original keeps the band.
 - Widescreen keeps the picture wide in play (docs/WIDESCREEN.md "Continuity"): a land's entry and
   fade-in, row scrolls (the vine and every vertical transition, each row in its own room), the boss
   pan and boss fights (the arena from the land's map with the bounds and walls rule) are wide; while

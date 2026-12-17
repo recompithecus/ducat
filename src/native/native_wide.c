@@ -6,6 +6,7 @@
  */
 #include "native/native_wide.h"
 
+#include "native/native_wide_edge.h"
 #include "native/native_wide_menu.h"
 #include "native/native_wide_title.h"
 
@@ -43,6 +44,8 @@ static NwPlate s_plates[NW_PLATES];
 static int s_fill_top, s_fill_guest_x;
 static NvVideo s_split_video;
 static NwPausePlate s_pause[NW_PAUSE_PLATES];
+static NwEdge s_edge;
+static uint8_t s_edge_column[MAX_PICTURE_W];
 
 #define ENTRY_SPLIT 47 /* the HUD split's line in play: the band of a one-segment frame */
 
@@ -143,6 +146,41 @@ static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room,
         for (int y = 0; y < NV_HEIGHT; y++) {
             s_strip[y * width + sx] = s_page_index[y * NV_WIDTH + x];
             s_strip_opaque[y * width + sx] = s_page_opaque[y * NV_WIDTH + x];
+        }
+    }
+}
+
+/* The edge fill (native_wide_edge.h) is drawn: a picture with continuity,
+ * not turned off for a comparison. */
+static bool edge_on(const NwFrame *f)
+{
+    return !f->classic && !f->edge_off;
+}
+
+/* The picture columns beside a room narrower than the picture: the room's
+ * own wall material repeated outward, from the strip's room columns, before
+ * any sprite is drawn into it. s_edge_column marks the columns filled. */
+static void edge_fill(const NwFrame *f, int width, NwResult *r)
+{
+    memset(s_edge_column, 0, (size_t)width);
+    if (!edge_on(f) || (r->span.room_x0 <= 0 && r->span.room_x1 >= width)) {
+        return;
+    }
+    nw_edge_plan(&f->game, r->room.row, r->bound_left, r->bound_right, &s_edge);
+    for (int x = 0; x < width; x++) {
+        if (x >= r->span.room_x0 && x < r->span.room_x1) {
+            continue;
+        }
+        for (int y = 0; y < NV_HEIGHT; y++) {
+            int wx = nw_edge_source(&s_edge, r->span.world_x + x, y);
+            int sx = wx - r->span.world_x;
+            if (wx < 0 || sx < r->span.room_x0 || sx >= r->span.room_x1) {
+                continue;
+            }
+            s_strip[y * width + x] = s_strip[y * width + sx];
+            s_strip_opaque[y * width + x] = s_strip_opaque[y * width + sx];
+            s_edge_column[x] = 1;
+            r->edge_pixels++;
         }
     }
 }
@@ -464,7 +502,7 @@ static bool rows_world_x(const NwRowsFrame *rf, const NwRowsMap *m, const NwPlan
 
 /* The level data's picture of every line of a row-scroll frame from world X
  * world_x into s_strip*, each row inside its own bounds, black elsewhere. */
-static void rows_strip(const NwRowsFrame *rf, const NwRowsMap *m, int world_x, int width, NwResult *r)
+static void rows_strip(const NwRowsFrame *rf, const NwRowsMap *m, int world_x, int width, bool edge, NwResult *r)
 {
     int cached = -1 << 30, l = 0, rt = 0;
     bool has = false;
@@ -473,6 +511,9 @@ static void rows_strip(const NwRowsFrame *rf, const NwRowsMap *m, int world_x, i
         if (row != cached) {
             cached = row;
             has = nw_rows_bounds(rf, row, m->view_x, &l, &rt);
+            if (has && edge) {
+                nw_edge_plan(rf->game, row, l, rt, &s_edge);
+            }
             if (has && y >= m->top) {
                 r->room.row = row;
                 r->bound_left = l;
@@ -484,6 +525,11 @@ static void rows_strip(const NwRowsFrame *rf, const NwRowsMap *m, int world_x, i
             uint16_t index = 0;
             uint8_t opaque = 0;
             bool data = has && wx >= l && wx < rt && nw_rows_sample(rf, wx, wy, &index, &opaque);
+            if (has && edge && (wx < l || wx >= rt)) {
+                int source = nw_edge_source(&s_edge, wx, wy - row * NV_HEIGHT);
+                data = source >= 0 && nw_rows_sample(rf, source, wy, &index, &opaque);
+                r->edge_pixels += data;
+            }
             s_strip[i] = index;
             s_strip_opaque[i] = data && opaque;
             s_strip_data[i] = data;
@@ -521,7 +567,7 @@ static bool compose_rows(const NwFrame *f, const NwPlan *plan, uint32_t *picture
     r->seam_checked = m.checked;
     r->seam_differ = m.differ;
     r->span = (NwSpan){ world_x, m.view_x - world_x, 0, width };
-    rows_strip(&rf, &m, world_x, width, r);
+    rows_strip(&rf, &m, world_x, width, edge_on(f), r);
     nv_to_argb(s_strip, s_strip_argb, width * NV_HEIGHT);
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         picture[i] = s_strip_data[i] ? s_strip_argb[i] : BLACK;
@@ -581,6 +627,7 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
     for (int page = lo / NW_PAGE_PIXELS; page <= (hi - 1) / NW_PAGE_PIXELS && page < WORLD_PAGES; page++) {
         draw_page(f, pf, &r->room, page, r->span.world_x, width, r);
     }
+    edge_fill(f, width, r);
     seam(f, r, width, r);
     if (r->seam_differ * 1000 > r->seam_checked * NW_SEAM_LIMIT_PERMILLE) {
         r->why = "level data differs from the guest's background";
@@ -593,7 +640,7 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
     nv_to_argb(s_strip, s_strip_argb, width * NV_HEIGHT);
     for (int y = 0; y < NV_HEIGHT; y++) {
         for (int x = 0; x < width; x++) {
-            bool room = x >= r->span.room_x0 && x < r->span.room_x1;
+            bool room = (x >= r->span.room_x0 && x < r->span.room_x1) || s_edge_column[x];
             picture[y * width + x] = room ? s_strip_argb[y * width + x] : BLACK;
             if (f->band_fill) {
                 s_strip_data[y * width + x] = room;
@@ -670,7 +717,8 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     bool open = nw_hud_gate(f->game.ram, &paused);
     bool entry = !f->classic && nw_hud_gate_entry(f->game.ram);
     bool pause = !f->classic && open && paused;
-    if ((!open && !entry) || (paused && !pause)) {
+    bool message = !f->classic && !paused && nw_hud_gate_message(f->game.ram);
+    if ((!open && !entry && !message) || (paused && !pause)) {
         NwFrame o = *f;
         o.band_fill = false;
         o.band_ram = NULL;
@@ -690,6 +738,14 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     if (r->fill.map == NW_FILL_NONE) {
         if (g.argb != f->argb) {
             native_picture(f, plan, pic, r);
+        }
+        return;
+    }
+    if (message) {
+        if (nw_plates_message_ready(g.argb)) {
+            nw_plates_message_build(g.argb, s_pause);
+            r->plate_pixels = nw_plates_message_draw(&l, s_pause, picture, width, s_front);
+            r->message_plates = true;
         }
         return;
     }

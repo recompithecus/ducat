@@ -86,6 +86,11 @@ bool nw_hud_gate_entry(const uint8_t *ram)
            ram[DT_ADDR_MODE] != DT_MODE_FROZEN;
 }
 
+bool nw_hud_gate_message(const uint8_t *ram)
+{
+    return ram[DT_ADDR_MODE] == DT_MODE_FROZEN && !ram[DT_ADDR_ENDING];
+}
+
 bool nw_hud_gate(const uint8_t *ram, bool *paused)
 {
     *paused = ram[DT_ADDR_PAUSE] != 0;
