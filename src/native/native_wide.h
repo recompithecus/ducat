@@ -9,7 +9,11 @@
  * the game's full-screen menus (title, Land Select, the ending's screens),
  * whose margins repeat the screen's own border (native_wide_menu.h).
  * docs/WIDESCREEN.md.
-
+ *
+ *   land entry a land's first frames, while it fades in after a land load
+ *              or a respawn, have one segment with no scroll and the HUD in
+ *              place; they are composed as the split frame they become,
+ *              the playfield from line 47, so they are wide too
  *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the

@@ -15,6 +15,8 @@
 #define BLACK         0xFF000000u
 #define WORLD_PAGES   8
 #define MAX_PICTURE_W (NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN)
+#define ENTRY_SPLIT   47 /* the playfield's first line under the HUD (docs/WIDESCREEN.md "HUD band coverage") */
+#define PAGE_MASK     0x1FF
 
 static NvVideo s_page_video;
 static uint16_t s_page_index[NV_WIDTH * NV_HEIGHT];
@@ -39,6 +41,7 @@ static uint8_t s_front[MAX_PICTURE_W * NV_HEIGHT];
 static NwHudSource s_source;
 static NwPlate s_plates[NW_PLATES];
 static int s_fill_top, s_fill_guest_x;
+static NvVideo s_entry_video;
 
 static void place_guest(const NwPlan *plan, int guest_x, const uint32_t *argb, uint32_t *picture)
 {
@@ -64,6 +67,27 @@ static void native_picture(const NwFrame *f, const NwPlan *plan, uint32_t *pictu
     if (r->menu) {
         nw_menu_margins(f->video, f->argb, plan->budget_left, plan->picture_w, picture);
     }
+}
+
+/* A land's first frames after a land load or a respawn, while it fades in:
+ * one segment with no scroll, the HUD in nametable 0's rows 0-5 above the
+ * playfield, before the game turns the sprite-0 split on. Its video as the
+ * split frame it becomes, the playfield from ENTRY_SPLIT; any other frame's
+ * unchanged. */
+static const NvVideo *entry_video(const NwFrame *f)
+{
+    const NvVideo *v = f->video;
+    const NvSegment *s = &v->segment[0];
+    if (!f->game.ram[DT_ADDR_HUD_SPLIT] || v->segment_count != 1 || s->first_line != 0 || s->y != 0 ||
+        (s->x & PAGE_MASK) || !(s->mask & NV_MASK_BG) || s->split_column != NV_NO_SPLIT) {
+        return v;
+    }
+    s_entry_video = *v;
+    s_entry_video.segment_count = 2;
+    s_entry_video.segment[1] = *s;
+    s_entry_video.segment[1].first_line = ENTRY_SPLIT;
+    s_entry_video.segment[1].y = ENTRY_SPLIT;
+    return &s_entry_video;
 }
 
 /* The playfield segment of a gameplay frame: the HUD from line 0, the
@@ -413,8 +437,11 @@ static bool wide_span(const NwFrame *f, const NwPlan *plan, NwResult *r, const N
     return true;
 }
 
-static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
+static void compose(const NwFrame *frame, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
+    NwFrame entry = *frame;
+    entry.video = entry_video(frame);
+    const NwFrame *f = &entry;
     memset(r, 0, sizeof *r);
     s_band_count = 0;
     const NvSegment *pf = NULL;
