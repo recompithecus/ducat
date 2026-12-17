@@ -38,9 +38,25 @@ static bool carries(uint8_t base, uint8_t offset)
     return offset & 0x80 ? !carry : carry;
 }
 
-/* band: only the sprites the builder deletes for the HUD band (on its page,
- * kept by both carry tests); otherwise every sprite but those. */
-static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, bool band_only)
+typedef enum {
+    BUILD_KEPT, /* every sprite but those the builder deletes for the HUD band */
+    BUILD_BAND, /* only those, on its page, kept by both carry tests */
+    BUILD_ALL,  /* both, the deleted ones marked cut */
+} BuildMode;
+
+static bool left_out(BuildMode mode, bool cut, bool anchor_on, bool x_carry)
+{
+    switch (mode) {
+        case BUILD_KEPT:
+            return cut;
+        case BUILD_BAND:
+            return !cut || !anchor_on || x_carry;
+        default:
+            return false;
+    }
+}
+
+static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, BuildMode mode)
 {
     const uint8_t *ram = g->ram;
     uint8_t status = ram[DT_ROW_STATUS + n], flags = ram[DT_ROW_FLAGS + n];
@@ -69,36 +85,41 @@ static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, boo
         uint8_t dy = rd(g, (uint16_t)(offsets + at)), dx = rd(g, (uint16_t)(offsets + at + 1));
         uint8_t y = (uint8_t)(y0 + dy);
         bool cut = band && y < DT_HUD_BAND_Y;
-        if (carries(y0, dy) || cut != band_only || (band_only && (!anchor_on || carries(screen_x, dx)))) {
+        if (carries(y0, dy) || left_out(mode, cut, anchor_on, carries(screen_x, dx))) {
             continue;
         }
         uint8_t attr = (uint8_t)((rd(g, (uint16_t)(meta + at + 1)) ^ (flip ? ATTR_FLIP_H : 0)) |
                                  ((flags & FLAG_PRIORITY) << 3));
         out[made++] = (NwActorSprite){ world + (int8_t)dx, y,         rd(g, (uint16_t)(meta + at)), attr,
-                                       (uint8_t)n,         anchor_on, !carries(screen_x, dx) };
+                                       (uint8_t)n,         anchor_on, !carries(screen_x, dx),       cut };
     }
     return made;
 }
 
-static int build(const NwGame *game, NwActorSprite *out, int cap, bool band_only)
+static int build(const NwGame *game, NwActorSprite *out, int cap, BuildMode mode)
 {
     int n = 0;
     bool descending = game->ram[DT_ADDR_SPR_PHASE] & 1;
     for (int i = 0; i < NW_ACTOR_SLOTS; i++) {
         int slot = descending ? NW_ACTOR_SLOTS - 1 - i : i;
-        n += slot_sprites(game, slot, out + n, cap - n, band_only);
+        n += slot_sprites(game, slot, out + n, cap - n, mode);
     }
     return n;
 }
 
 int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap)
 {
-    return build(game, out, cap, false);
+    return build(game, out, cap, BUILD_KEPT);
 }
 
 int nw_actors_build_band(const NwGame *game, NwActorSprite *out, int cap)
 {
-    return build(game, out, cap, true);
+    return build(game, out, cap, BUILD_BAND);
+}
+
+int nw_actors_build_all(const NwGame *game, NwActorSprite *out, int cap)
+{
+    return build(game, out, cap, BUILD_ALL);
 }
 
 static uint16_t pattern(const NwActorCanvas *c, const NwActorSprite *s, int row, int h)
@@ -186,7 +207,7 @@ int nw_actors_check(const NwActorSprite *list, int n, int view_x, const uint8_t 
     *checked = 0;
     for (int i = 0; i < n; i++) {
         const NwActorSprite *s = &list[i];
-        if (!s->anchor_on || !s->x_fits) {
+        if (!s->anchor_on || !s->x_fits || s->cut) {
             continue;
         }
         ++*checked;

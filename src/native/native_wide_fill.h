@@ -10,7 +10,8 @@
  *            HUD's own tiles: the game keeps tile rows 0-5 of nametable 0
  *            for the HUD (the HUD guard, RENDERING.md), so where the split
  *            falls above line 48 the playfield shows the HUD's last tile row
- *            over even pages. Every pixel the HUD shows becomes the world's
+ *            over even pages, and sprite 0 (the split sprite) may reach
+ *            under the split. Every pixel the HUD shows becomes the world's
  *   world    the level data's picture at the band's own world Y: a map row
  *            is one 240-line screen, so in a wide frame the band is the top
  *            of the same screen the playfield shows (the room's strip the
@@ -82,6 +83,7 @@ typedef struct {
     const uint32_t *world;       /* width x 240 ARGB: the level data's picture */
     const uint8_t *world_opaque; /* width x 240: 1 where its background is opaque */
     const uint8_t *world_data;   /* width x 240: 1 where it holds level data */
+    uint8_t *front;              /* width x 240 or NULL: set to 1 where a guest gameplay pixel is kept */
 } NwFillBand;
 
 /* Fill the band of picture (width x 240 ARGB) and under (256 x 240). */

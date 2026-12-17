@@ -43,6 +43,17 @@ static bool guard_pixel(const NwFillBand *b, const uint8_t *under, int gx, int y
     return b->guard && y < NW_FILL_GUARD_LINES && ((wx >> 8) & 1) == 0 && under[y * NV_WIDTH + gx] != 0;
 }
 
+/* Guest pixel (gx, y) on a line from top to the guard's end inside sprite
+ * 0's box (the split sprite, a part of the HUD), where the guest shows no
+ * background (under 0). */
+static bool split_sprite_pixel(const NwFillBand *b, const uint8_t *under, int gx, int y)
+{
+    const uint8_t *s0 = b->video->oam;
+    int tall = (b->video->segment[0].ctrl & NV_CTRL_SPRITE_8X16) ? 16 : 8;
+    return y < NW_FILL_GUARD_LINES && gx >= s0[3] && gx < s0[3] + 8 && y > s0[0] && y <= s0[0] + tall &&
+           under[y * NV_WIDTH + gx] == 0;
+}
+
 void nw_fill_band(const NwFillBand *b, uint32_t *picture, uint8_t *under, NwFillResult *r)
 {
     int top = b->top;
@@ -59,7 +70,7 @@ void nw_fill_band(const NwFillBand *b, uint32_t *picture, uint8_t *under, NwFill
             int i = y * b->width + x, gx = x - b->guest_x;
             bool guest = gx >= 0 && gx < NV_WIDTH;
             int kind = NW_HUD_PIXEL_HUD;
-            if (y >= top && !(guest && guard_pixel(b, under, gx, y))) {
+            if (y >= top && !(guest && (guard_pixel(b, under, gx, y) || split_sprite_pixel(b, under, gx, y)))) {
                 continue;
             }
             if (guest && y < top) {
@@ -73,6 +84,9 @@ void nw_fill_band(const NwFillBand *b, uint32_t *picture, uint8_t *under, NwFill
             if (kind == NW_HUD_PIXEL_FRONT || (kind == NW_HUD_PIXEL_BEHIND && !opaque)) {
                 r->kept++;
                 under[y * NV_WIDTH + gx] = 0;
+                if (b->front) {
+                    b->front[i] = 1;
+                }
                 continue;
             }
             picture[i] = b->world_data[i] ? b->world[i] : BLACK;

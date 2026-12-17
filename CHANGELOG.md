@@ -62,6 +62,20 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   The pool now takes the five kinds it proved (`--wide-residents 02,14,1E,2F,35`: walker, hidden
   item, ledge walker, door, talker) at both edges, keeps Scrooge out of their handlers' 8-bit
   contact test, leaves one free slot to the game's spawner, and refuses every other kind.
+- The HUD setting for Widescreen (docs/WIDESCREEN.md "HUD modes"), a spike: `[Game] HudMode` in the
+  HUD row under Widescreen in Settings, Graphics (greyed while Widescreen is off), or `--hud
+  original|compact|hidden` for one run, not saved. Original (default) is the docked HUD band,
+  unchanged. Compact shows the level in the band and brings back the game's own money and HP box at
+  the top left and its TIME box, with the lives under TIME, at the top right, cut from the game's
+  HUD at its own pixel size, inside a 16:9 field, on the black rows above the picture when they
+  hold them. Hidden shows no HUD while you play: HP when it changes, the time under 30 seconds,
+  lives after a death and both boxes when a land starts, counted in frames of play. Pause shows the
+  game's own pause screen as Original does; boss fights, deaths and transitions keep the NES picture
+  with its HUD in both. `ducktales_native --wide-hud compact|hidden` renders them offline.
+- Compact and Hidden HUD with Widescreen actors draw the whole of an object in the margins: the
+  sprites the game leaves out of its HUD band (above line 48) are drawn for objects in the margins,
+  off the camera's page and parked, so such an object no longer loses its top half there or at the
+  guest's edge (docs/WIDESCREEN.md "HUD modes"). Original is unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and
@@ -90,6 +104,27 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   OAM's order and 8-a-line limit. It wins over tile replacements and palettes; presentation only,
   on the headless build and the native player. `--mods-dump` writes every object frame drawn as
   `sprites/<kind>/<frame>_<x>_<y>.png`, ready to edit.
+- Easy pogo (`[Game] EasyPogo`, Enhancements > Gameplay, `--easy-pogo on|off`), off by default: in
+  the air B alone starts and keeps the pogo, as in DuckTales Remastered's Easy Pogo; the original
+  needs B and Down. B in the push pose still swings the cane (golf), and the ground is unchanged
+  (docs/PLAYER.md "Buttons: pogo and cane"). `ducktales_native` takes the enhancements' options.
+- With Infinite time on, the Compact and Hidden HUD drop TIME: the clock plate is a narrow box with
+  the lives `P.n` alone, centred, made of the TIME box's own ends, and Hidden never shows the clock
+  for low time. Original keeps the game's TIME box.
+- `ducktales_native --tune NAME=VALUE` sets one of Scrooge's tunables (a mod's `dt.tune`) for a run.
+
+### Changed
+
+- Infinite time (and a mod's `timer-tick` cancel) also stops the low-time warning: turned on with
+  TIME under 30, the clock stopped but the warning kept sounding every 16 frames.
+- Infinite time: the treasure's tally pays no time bonus (it turned the stopped TIME into money,
+  $50,000 for 500); TIME stays as it stopped and the land is left as with no time left.
+
+### Fixed
+
+- A mod's `dt.tune` gravity, walk speed and pogo velocity did nothing with Widescreen actors on and
+  the decompiled code off: actors run Scrooge's update as C there, and the C used the tuned values
+  in replace mode only.
 
 ## [1.1.0] - 2026-11-25
 

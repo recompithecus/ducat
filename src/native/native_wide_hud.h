@@ -25,6 +25,11 @@
  *   safety  the groups part only when, in this frame, no visible HUD pixel
  *           touches another across a group cut and no HUD sprite straddles
  *           one. Otherwise the HUD stays whole at the picture's centre
+ *   source  the HUD alone as the game draws it, tile rows 0-5, for the HUD
+ *           setting's plates (native_wide_plates.h): the band's own
+ *           background and the HUD's sprite records (the OAM's, or the RAM's
+ *           when the OAM holds none: over Scrooge and while paused), with
+ *           the guest's own colour wherever the guest shows that pixel
  */
 #pragma once
 #include "native/native_render.h"
@@ -93,6 +98,31 @@ typedef enum {
  * (b->top x 256, NwHudPixel), by the rules nw_hud_band parts them with;
  * draws nothing. Returns the gameplay pixels, -1 when there is no band. */
 long nw_hud_layers(const NwHudBand *b, uint8_t *kind);
+
+/* Lines of the HUD's own art: tile rows 0-5 of the HUD's nametable. */
+#define NW_HUD_SOURCE_LINES 48
+
+typedef enum {
+    NW_HUD_INK_NONE,       /* the backdrop */
+    NW_HUD_INK_BACKGROUND, /* a HUD tile: the boxes' frames, $, HP, TOTAL */
+    NW_HUD_INK_SPRITE,     /* a sprite record: TIME, digits, P.n, HP dots */
+} NwHudInk;
+
+typedef struct {
+    bool open;   /* the game's HUD gate, the pause aside ($7F bit 7, no message, no ending, not frozen) */
+    bool paused; /* $E6 */
+    uint32_t argb[NW_HUD_SOURCE_LINES * NV_WIDTH];
+    uint8_t ink[NW_HUD_SOURCE_LINES * NV_WIDTH]; /* NwHudInk */
+} NwHudSource;
+
+/* The game's HUD gate without the pause: may the HUD be drawn? */
+bool nw_hud_gate(const uint8_t *ram, bool *paused);
+
+/* The HUD alone, lines 0-47, at its guest columns (b->guest_x and b->width
+ * are not used). Its sprite records are the OAM's when it holds them, else
+ * the RAM's while the gate is open (paused or not); sprite 0 is left out.
+ * A pixel the guest shows as HUD keeps the guest's colour. */
+void nw_hud_source(const NwHudBand *b, NwHudSource *out);
 
 #ifdef __cplusplus
 }

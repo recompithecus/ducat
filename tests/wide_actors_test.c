@@ -3,7 +3,8 @@
  * X where the builder's 8-bit screen X would wrap, the builder's Y carry,
  * HUD band, hidden, skipped, screen and blinking slots, slot order, margin
  * columns only, sprite priority and the OAM check; the band list: only the
- * sprites the builder deletes in the HUD band. */
+ * sprites the builder deletes in the HUD band; the whole list: both, the
+ * deleted ones marked cut wherever the slot's X. */
 #include "native/native_wide_actors.h"
 
 #include "game/ducktales_symbols.h"
@@ -151,6 +152,38 @@ static void test_band(void)
     CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
 }
 
+/* nw_actors_build_all: nw_actors_build's sprites and nw_actors_build_band's
+ * in the builder's order, the band's marked cut, also off the page and
+ * across the X carry; the OAM check skips the cut ones. */
+static void test_all(void)
+{
+    setup(0x200);
+    slot(9, 0xA0, 0x00, 0x220, 0x28);
+    int n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && s_list[0].cut && s_list[0].y == 0x28 && !s_list[1].cut && s_list[1].y == 0x30);
+    slot(9, 0xA0, 0x10, 0x220, 0x28);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && !s_list[0].cut && !s_list[1].cut);
+    setup(0x200);
+    slot(0, 0xA0, 0x00, 0x240, 0x28);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && !s_list[0].cut && !s_list[1].cut);
+    setup(0x200);
+    slot(4, 0xA0, 0x00, 0x110, 0x10);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && s_list[0].cut && s_list[1].cut && !s_list[0].anchor_on && s_list[0].x == 0x110 - 8);
+    CHECK(nw_actors_build(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+    slot(4, 0xA0, 0x00, 0x200 + 250, 0x10);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && s_list[0].cut && s_list[1].cut && s_list[0].x_fits && !s_list[1].x_fits);
+    uint8_t oam[256];
+    memset(oam, 0xF8, sizeof oam);
+    const uint8_t entry[4] = { 0x10, TILE, 0x01, 242 };
+    memcpy(&oam[0], entry, 4);
+    int checked = 0;
+    CHECK(nw_actors_check(s_list, n, 0x200, oam, &checked) == 0 && checked == 0);
+}
+
 static NvVideo s_video;
 static uint16_t s_index[300 * NV_HEIGHT];
 static uint8_t s_opaque[300 * NV_HEIGHT];
@@ -240,6 +273,7 @@ int main(void)
     test_signed_x();
     test_builder_rules();
     test_band();
+    test_all();
     test_draw();
     test_draw_over_guest();
     test_check();

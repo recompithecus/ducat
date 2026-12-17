@@ -66,10 +66,17 @@ NwHudGroup nw_hud_group(int x, int y)
     return x < CUT_CENTRE[row] ? NW_HUD_LEFT : x < CUT_RIGHT[row] ? NW_HUD_CENTRE : NW_HUD_RIGHT;
 }
 
+bool nw_hud_gate(const uint8_t *ram, bool *paused)
+{
+    *paused = ram[DT_ADDR_PAUSE] != 0;
+    return (ram[DT_ADDR_HUD_GATE] & 0x80) && !ram[DT_ADDR_MESSAGE] && !ram[DT_ADDR_ENDING] &&
+           ram[DT_ADDR_MODE] != DT_MODE_FROZEN;
+}
+
 static bool hud_allowed(const uint8_t *ram)
 {
-    return (ram[DT_ADDR_HUD_GATE] & 0x80) && !ram[DT_ADDR_MESSAGE] && !ram[DT_ADDR_ENDING] && !ram[DT_ADDR_PAUSE] &&
-           ram[DT_ADDR_MODE] != DT_MODE_FROZEN;
+    bool paused;
+    return nw_hud_gate(ram, &paused) && !paused;
 }
 
 /* The HUD's sprite records in the builder's order. */
@@ -310,5 +317,55 @@ void nw_hud_band(const NwHudBand *b, const NwHudPlan *plan, uint32_t *picture, N
     }
     for (int y = 0; y < b->top; y++) {
         draw_line(b, r, y, backdrop, &picture[y * b->width]);
+    }
+}
+
+/* The plates' sprite list: the HUD layer's records (sprite 0 left out), or
+ * the RAM's while the gate is open. *ram_only: the guest does not draw them. */
+static int source_list(const NwHudBand *b, const NwHudSource *out, const Lists *l, bool layered, NvSprite *list,
+                       bool *ram_only)
+{
+    int n = 0;
+    for (int i = 1; layered && i < l->hud; i++) {
+        list[n++] = s_hud[i];
+    }
+    *ram_only = false;
+    if (!n && out->open) {
+        n = records(b->ram, list);
+        *ram_only = out->paused || !b->hud_records;
+    }
+    return n;
+}
+
+void nw_hud_source(const NwHudBand *b, NwHudSource *out)
+{
+    memset(out, 0, sizeof *out);
+    out->open = nw_hud_gate(b->ram, &out->paused);
+    if (b->video->segment_count < 1) {
+        return;
+    }
+    Lists l = { 0, 0, 0 };
+    int split;
+    NwHudResult r;
+    int top = b->top < NW_HUD_SOURCE_LINES ? b->top : NW_HUD_SOURCE_LINES;
+    bool layered = b->top > 0 && layers(b, &l, &split, &r);
+    memcpy(&s_band, b->video, sizeof s_band);
+    s_band.segment_count = 1;
+    s_band.segment[0].split_column = NV_NO_SPLIT;
+    static NvSprite list[HUD_SPRITES_MAX];
+    bool ram_only;
+    int n = source_list(b, out, &l, layered, list, &ram_only);
+    NvRenderOptions o = { 0, list, n };
+    nv_render_source_lines(&s_band, &o, 0, NW_HUD_SOURCE_LINES - 1, s_scratch, s_all_src);
+    uint16_t backdrop = backdrop_index();
+    for (int i = 0; i < NW_HUD_SOURCE_LINES * NV_WIDTH; i++) {
+        NvSource src = s_all_src[i];
+        bool sprite = src != NV_SOURCE_NONE && NV_SOURCE_PALETTE(src) >= 4;
+        out->ink[i] = s_scratch[i] == backdrop ? NW_HUD_INK_NONE : sprite ? NW_HUD_INK_SPRITE : NW_HUD_INK_BACKGROUND;
+        nv_to_argb(&s_scratch[i], &out->argb[i], 1);
+        bool guest = layered && i < top * NV_WIDTH && s_kind[i] == KIND_HUD && s_hud_index[i] == s_scratch[i];
+        if (guest && !(ram_only && sprite)) {
+            out->argb[i] = b->guest[i];
+        }
     }
 }

@@ -6,8 +6,9 @@ render of `ducktales_native` (headless builds) and in the native player's window
 `[Game] Widescreen` (off by default) or `--widescreen on|off` for one run, with its sub-setting
 `[Game] WidescreenActors` (off by default) or `--widescreen-actors on|off`, which makes every object
 kind enter and leave at the picture's edges as the game's own objects ("Actors at the picture's
-edge"). The normal picture
-stays the default. Status words as in [MEMORY-MAP.md](MEMORY-MAP.md).
+edge"), and the HUD setting `[Game] HudMode = original|compact|hidden` (Original by default) or
+`--hud` ("HUD modes"). The normal picture stays the default. Status words as in
+[MEMORY-MAP.md](MEMORY-MAP.md).
 
 The method follows Super Mario Bros. Recompiled's widescreen (`mstan/SuperMarioBrosNESRecomp`,
 `docs/WIDESCREEN.md`). The world outside the guest frame comes from the game's own level data, and
@@ -34,6 +35,9 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `src/native/native_wide_window_actors.[ch]` | Widescreen actors in the window: the edges of the picture the window shows after every machine frame, for the next step of the game's window, and the lists the picture draws |
 | `src/native/native_wide_sections.[ch]` | The Hor+ sections after a save state's machine: the tile edit model, then the resident pool |
 | `src/native/native_wide_fill.[ch]` | Band fill: the HUD band drawn from the level data, the base of a picture without the HUD or with a redesigned one (offline only, `ducktales_native --wide-band-fill on`) |
+| `src/native/native_wide_plates.[ch]` | HUD modes: the plates cut from the game's HUD render, their layout as a pure function of the window's plan, and their drawing over the band fill |
+| `src/native/native_wide_reveal.[ch]` | Hidden mode's reveal model: which plates show, from the game's HUD values, counted in frames of play |
+| `tests/wide_plates_test.c`, `tests/wide_reveal_test.c` | Unit tests of the layout over the window ladder, the cut, the drawing, and the reveal rules (no ROM) |
 | `src/native/native_wide_band.[ch]`, `tools/hud_band_coverage.py` | HUD band coverage: a measure of what the level data holds under the HUD and in the margins, and HUD-less media (offline only, `ducktales_native --wide-band-log`, `--wide-band-out`) |
 | `src/native/native_wide_step.[ch]` | One object slot run by the game's own handler and builder in an isolated call, with the contact guard; the record spawn (offline only) |
 | `src/native/native_wide_survey.[ch]` | The resident kind survey: every live record slot stepped next to the game and compared, by kind (offline only) |
@@ -1373,6 +1377,271 @@ What it shows and does not show:
   behind-background gameplay sprite under an opaque HUD pixel (it stays hidden), the African
   Mines, `--decomp replace`, and Windows.
 
+## HUD modes
+
+Status: spike, in the window and offline. One setting with three choices, in force only while
+Widescreen is: `[Game] HudMode = original|compact|hidden` (default `original`), the HUD row under
+Widescreen in Settings, Graphics (native player only, greyed while Widescreen is off), and
+`--hud original|compact|hidden` for one run. The option is not saved; a change in the menu replaces
+it and is saved. Offline, `ducktales_native --wide-hud original|compact|hidden` (`on` is
+`original`). Design: the Compact HUD brief of 2026-12-16 (`proof/2026-12-16-hud-compact-brief/`,
+outside the repository).
+
+- **Original.** The docked HUD band of "HUD", unchanged: the window's code path is the one before
+  this setting existed, and its pictures are byte for byte the same (results below).
+- **Compact.** The band shows the world (the band fill of "Band fill", with its band sprites), and
+  the game's HUD comes back as two plates docked to the window: the purse (top left: `$` and money,
+  `HP` and its dots) and the clock (top right: `TIME` and the lives `P.n`).
+- **Hidden.** The band shows the world and no plate at rest. A plate appears for an event of the
+  game and goes away after a set number of frames of play, in one frame, with no fade.
+- **Messages and pause.** While the game's HUD gate is shut (`$7F` bit 7 clear, a message, the
+  ending, the frozen mode `$0F`) or the game is paused (`$E6`), the band does not hold the HUD: a
+  message box ("HELP! HUEY ..." in Transylvania), the pause screen (an `ITEM` box and an item box;
+  the money, HP, TOTAL and TIME boxes leave the nametable), or nothing yet at a land's start.
+  Compact and Hidden then show that band exactly as Original does, docked, with no plate, so the
+  game's messages and its pause screen stay readable. `TOTAL` is not shown on pause, as on the
+  console. This replaces the Compact brief's pause rule (purse, clock and a TOTAL plate), which
+  assumed the HUD stays during pause; the brief noted that it had not checked.
+
+**Plates** (`nw_plates_build`). Every pixel is a pixel of the game's own HUD render at the picture's
+scale; nothing is redrawn or scaled. The source (`nw_hud_source`) is the band's own background and
+the HUD's sprite records, lines 0-47: the OAM's records when it holds them, else the RAM's while the
+gate is open, so the records show over Scrooge (the builder leaves them out of the OAM then). A
+pixel the guest shows as HUD keeps the guest's colour (the sprite compositor, mods' palettes);
+sprite 0 is left out. In the window a filled frame is composed from the guest picture before the
+clean HUD split line (HudSplit) is drawn: that line marks a boundary the filled band no longer has,
+and drawn over the world it is a black line across the guest's columns. A frame that keeps the
+guest frame keeps the clean split line.
+
+| Plate | Cut from | Size (game px) |
+|---|---|---|
+| Purse | the left box, columns 9-101, lines 8-23 and 32-47 (tile row 3, the notch row, dropped); the notch on its right edge (columns 89-101, lines 17-40) replaced by the straight edge of line 16, sprite records over it kept | 93 x 32 |
+| Clock | the TIME box, columns 161-247, lines 8-15 and 24-47 (tile row 2 dropped), its left notch (columns 161-173) straightened the same way; the lives `P.n` (centre group, columns 104-159, lines 32-40) placed under TIME's `T` | 87 x 32 |
+
+A plate line is opaque from the frame's first to its last pixel, so the rounded corners show the
+world. The brief guessed widths of 98 and 90; the game's boxes are 93 and 87 wide, and six HP dots
+(columns 48-95) fit inside the purse once the notch is gone, so the plates keep the boxes' widths.
+
+**Layout** (`nw_plates_layout`, a pure function of the window's plan; `tests/wide_plates_test.c`
+holds the ladder). The HUD field is the picture capped at 16:9 of the canvas's height (times 7/8 with
+Pixel aspect 8:7), centred. The purse sits one tile (8 game px) in from the field's left edge, the
+clock one tile in from its right edge. The row sits one tile below the canvas's top; when the black
+rows above the picture hold a plate and a one-tile gap (40 rows or more), it sits on them. Height decides
+the row, width the spread. The composed picture then holds the rows above its 240 lines that the
+plates need (`pad_top`, at most 40), black but for the plates, and the window draws it that much
+higher, on every frame of that window size, so the picture never moves.
+
+| Window | Picture | Field | Purse | Clock | Rows above the picture |
+|---|---|---|---|---|---|
+| 640x480 | 320 | 0-319 | 8, 8 | 225, 8 | 0 |
+| 1240x1080 | 310 | 0-309 | 8, -7 | 215, -7 | 7 |
+| 1600x1200 | 320 | 0-319 | 8, 8 | 225, 8 | 0 |
+| 1080x1920 | 270 | 0-269 | 8, -40 | 175, -40 | 40 |
+| 1920x1080 | 480 | 0-479 | 8, -7 | 385, -7 | 7 |
+| 2688x1216 | 537 | 52-483 | 60, 7 | 389, 7 | 0 |
+| 2560x1080 | 640 | 80-559 | 88, -7 | 465, -7 | 7 |
+| 3440x1440 | 573 | 73-498 | 81, 8 | 404, 8 | 0 |
+| 5120x1440 | 853 | 213-638 | 221, 8 | 544, 8 | 0 |
+
+Positions are picture columns and lines (a negative line lies on the black rows above). The purse
+and the clock cover at most 7.5 % of the picture on the ladder (640x480), 0 % in portrait.
+
+**In front.** The band's gameplay pixels stay in front of the plates: the guest's pixels the fill
+keeps (Scrooge, objects whose `$0600` bit 4 lets them into the band) and the band sprites it
+redraws, in the guest's columns and in the margins. **Split sprite.** Sprite 0, the split sprite, reaches under the split onto line 47: the
+fill now takes its pixels there for the HUD's and draws the world (before, an 8-pixel dark dash
+stayed at its place in the band; this changes `--wide-band-fill` too).
+
+**Band sprites in the margins** (with Widescreen actors). The band fill redraws the band sprites of
+the objects on the camera's page in the guest's columns. With actors the margins show objects too,
+so a filled band also draws, from the same RAM and with the same rules (only on pixels that show
+background, behind-background sprites under opaque background, never over a sprite another pass drew
+there, in front of the plates on the band's lines):
+
+- in the margins, the sprites the builder deletes in the band of every live object, on the page or
+  off it, and of every parked object (`nw_objects_parked_band`), in the builder's order with the
+  object's other sprites (`nw_actors_build_all`, a `cut` mark per sprite), and every margin sprite
+  on the band's lines (above the playfield's first line);
+- in the guest's columns, over the band's background (the fill's own map, which now marks the
+  pixels its band sprites took), the deleted sprites of the objects off the camera's page and of the
+  parked objects, and the crossing sprites on the band's lines.
+
+So an object in the margins shows whole above line 48, and an object that leaves the guest's columns
+high up is no longer cut at the guest's edge. Original draws none of this (its band is the HUD), and
+`--wide-band-sprites off` turns it off with the band fill's own sprites.
+
+**Hidden's reveals** (`native_wide_reveal.h`, stepped once after every machine frame from the RAM,
+so they follow the run's frames, not the wall clock or which frames the window showed):
+
+| Event | Plates | For |
+|---|---|---|
+| A land (`$F6` 0-4) entered from anything else | purse and clock | 120 frames of play |
+| The HP records (`$0340`: dots shown, dots full) change: a dot lost, regained or added | purse | 120 frames of play, restarted by each change |
+| The lives (`$0361`) change: a death, a 1-up | clock | 120 frames of play |
+| TIME under 30 (hundreds 0, tens under 3: the game's own warning threshold), unless Infinite time is on | clock | while it holds |
+| Money | nothing | |
+
+A frame of play is a frame in a land with the HUD gate open and not paused, so a change during a
+death or a transition shows for its whole time once play resumes.
+
+**Infinite time** (the enhancement, `NwFrame.hud_time_off`, `nw_window_set_hud`'s `time_off`; offline
+the run's `--infinite-time on`). The clock plate becomes the lives box, 57 x 32: the TIME box's
+first and last 17 columns (its frame and the inset of TIME's `T`, so the lives sit as far from the
+frame as TIME did), every text line (plate lines 8-23) a copy of the box's line 16, frame and
+background only, and the lives `P.n` (columns 120-143, lines 32-40) centred in it: `P` at plate
+column 16, the text on plate lines 11-19, 11 px from the inner frame left and right and 6 px above
+and below (measured in the window pictures). It is drawn at the clock's right
+edge (`nw_plates_draw` places a plate narrower than its place at that place's right edge), so the
+row keeps one tile from the field's right edge. Hidden then never shows the clock for low time; a
+death or a 1-up still shows it, with the lives. Original keeps the game's own TIME box, which shows
+the stopped time. Media: `proof/2026-12-17-time-bonus-tunables/media/` (outside the repository;
+before, the 87-wide box with `P.n` in its top left corner: `proof/2026-12-17-easy-pogo-time/`). The model's first step after a
+state loads, or after the picture turns on, takes the values and shows nothing.
+
+**Frames that keep the guest frame (known gap).** The plates draw only on a frame whose band was
+filled: every wide frame, and a row-scroll frame whose world Y verifies (the fill draws the band of
+the guest's columns then). Every other frame is the guest frame centred on black, with the game's own
+HUD band, exactly as Original shows it: boss fights, deaths and respawns, transitions, row-scroll
+frames whose world Y does not verify, the title and Land Select. So in both modes the full NES HUD
+(both boxes, TOTAL, lives) appears in the guest's columns on those frames, and in Hidden it appears
+at every boss fight and every death even though nothing changed. Paused frames show Original's
+docked pause band (above). Counts on the routes are in the results below. The plates' rows above the
+picture stay black on those frames, so the picture keeps its place.
+
+## Results: HUD modes (2026-12-16, aka, ROMLESS builds on Linux)
+
+Code 186a042 (with ddb7ae5, 0d0104a, b13397a). Control fb59284 (the band fill; its offline build is
+a68e1bd's, which differs only in documents). aka had no owner session (no `korri-game-*` unit) at
+any start; other users' builds raised the CPU pressure (some avg10 up to 40-65) during part of the
+runs, which the frame-indexed checks do not depend on. GCC Release, the window player in Xvfb
+(software rendering) with the frame harness's test hooks outside the repository, plus
+`DUCKTALES_PROOF_HUD` (the run-only override at window frames). Not Windows evidence. Proof:
+`proof/2026-12-16-hud-modes/` in the main checkout (ignored). `full_african_mines` runs with `--lag
+faithful`, the only lag with which its input reaches the Mines (with the default it plays
+Transylvania and ends on the title); its frames before 7000 repeat `full_transylvania` and are not
+counted below.
+
+| Check | Result |
+|---|---|
+| Unit tests | `wide_plates_test` (the layout over 11 window shapes and one step either side of its thresholds, the share, the cut, the drawing), `wide_reveal_test`, `wide_hud_test` (with the split sprite), `wide_plan_test`, `wide_edits_test`, `wide_world_test`, `wide_actors_test`: ok |
+| Offline RAM hash, five full routes | no option, `--wide-hud original` at each shape, `--wide-hud compact` and `--wide-hud hidden` at both shapes: identical to the control's on every frame of 5 of 5 routes |
+| Offline Original | `--wide-log` and the md5 of every frame's game-pixel picture identical to the control's on 5 of 5 routes at 1920x1080 and 2688x1216 (46,840 frames per shape) |
+| Window, Widescreen off (`HudMode = compact` in the file) against the control | 14 of 14 cases (seven states, at 1920x1080, 2688x1216 or both): the picture (the 256x240 at scale k) and the RAM hash identical on 240 of 240 frames. The whole readback differed outside the picture in 3 of them (below) |
+| Window, Original against the control's Widescreen on | 14 of 14 cases and the live resize session: 240 of 240 frames identical in pixels and RAM hash |
+| Window, Compact twice, Hidden twice | 14 of 14 cases and the resize session (eight window sizes): 240 of 240 identical in pixels and RAM hash |
+| Window, RAM hash of Compact and Hidden against the control | identical on 390 of 390 window frames in 14 of 14 cases |
+| Pause (`amazon-f1600` with the route's input, START at window frames 200 and 300) | paused frames 205-299 of Compact and of Hidden equal Original's, pixels and RAM, 95 of 95 at both shapes |
+| Setting cycles (Original, Compact, Hidden, Original, Compact, Hidden, Original at window frames 151, 181, 211, 241, 271, 301, 331) | each stretch equals the run that keeps its mode all along, pixels and RAM, 240 of 240 frames; `config.ini` keeps `HudMode = original` |
+| Overrides not saved | `--hud compact` with `HudMode = original`: plates on 243 of 394 shown frames; HUD split line changed in the menu during that run: `config.ini` after holds `HudSplit = original` and `HudMode = original`; the next launch from that file without `--hud` runs Original (plates on 0 of 401 frames) with the split line kept. Menu: the HUD row under Widescreen, greyed with Widescreen off (its choice kept), live with it on (photos). In the setting cycles, the run-only override at frame 0 leaves `HudMode = original` |
+| Hidden's reveals in the window | `himalayas-f1500` with the route's input: an HP dot lost, the purse shown on 119 of 240 frames (120 frames of play, the change frame counted); `himalayas-f2050`: a death, purse and clock on 118 frames from the respawn |
+| Live resize, Compact and Hidden | Xvfb 5120x1440, window 1920x1080, then 2688x1216, 1280x720, 5120x1440, 1240x1080, 1080x1920, 640x480, 1337x777, 1920x1080 at window frames 170-370: the readback follows on the next frame; the plates sit on the black rows in portrait and inside the 16:9 field at 5120x1440 |
+
+Offline, by kind of frame (counts per shape; the two shapes are equal):
+
+| Route | Frames | Band filled: wide / row scroll | Compact: plates drawn | Hidden: purse / both / none | Wide, gate shut or paused: Original's band | Guest frame with its HUD, in a land |
+|---|---|---|---|---|---|---|
+| `full_amazon` | 9,480 | 6,596 / 0 | 6,596 | 1,071 / 345 / 5,180 | 0 | 2,871 (title, Land Select, scenes: 2,824; other 47) |
+| `full_transylvania` | 7,000 | 3,640 / 120 | 3,760 | 522 / 345 / 2,893 | 183 (a message, frames 958-1140) | 2,926 (boss fight 2,521; no split 346; other 55; row scroll 4) |
+| `full_african_mines` (from 7000) | 6,400 | 2,832 / 123 | 2,955 | 0 / 310 / 2,645 | 396 (messages, frames 7746-7949 and 8688-8879) | 2,914 (boss fight 1,960; no split 905; other 47; row scroll 2) |
+| `full_himalayas` | 6,080 | 5,650 / 0 | 5,650 | 547 / 229 / 4,874 | 0 | 417 (no split 386; other 31) |
+| `full_moon` | 10,880 | 4,234 / 117 | 4,351 | 1,023 / 345 / 2,983 | 0 | 6,516 (no split 6,443; other 66; row scroll 7) |
+
+No route reaches TIME under 30 or a 1-up, so Hidden never showed the clock alone; a death shows
+both plates (the HP refills at the respawn). No route pauses; the pause rows come from the window
+case and an offline run with START added (`full_amazon` to 1899, START at 1900).
+
+Defects found by these runs and fixed before the numbers above:
+
+- The plates were cut from the pause screen: the game rewrites the band on pause, so the brief's
+  pause plates (purse, clock, TOTAL) were fragments of the `ITEM` box. Pause now shows Original's
+  band (decision above).
+- A message box (Transylvania "HELP! HUEY ...", two in the Mines) was hidden under the world: the
+  band holds the message while the gate is shut. Gate shut now shows Original's band.
+- In the window, the clean HUD split line (HudSplit = clean) drew a black line across the guest's
+  columns under the plates. A filled frame is now composed from the picture before that clean-up.
+- An 8-pixel dark dash stayed on line 47 at the split sprite's place (sprite 0 reaches under the
+  split). The fill now draws the world there; `--wide-band-fill` changes the same way.
+
+Widescreen off, the readback: with a logical size set (Widescreen off), `present_shot`
+(`--present-out`) reads the renderer with `SDL_RenderReadPixels(NULL)`, which reads the viewport,
+and writes the PNG from a buffer of the whole drawable, so the pixels outside the 256x240 picture are
+whatever `malloc` left there. Control against control showed it too, on the Mines state at both
+shapes (a 896x17 strip at 1920x1080 and 1408x13 at 2688x1216, in one of two runs; RAM equal). The
+window shows black there; the comparison counts the picture.
+
+Not verified: the Windows build (MSVC, D3D, DPI); full screen; TIME under 30, a 1-up and a dot
+added (unit test only); Hidden's land-start reveal in the window (the model takes the values at a
+state's load and shows nothing; offline it shows on every land start); palette mods over the
+plates; the sprite compositor off; 8:7 pixel aspect in the window (the unit test covers the
+layout); frame rate (the plates add a second render of the band's 48 lines per filled frame; not
+timed).
+
+## Results: HUD modes with Widescreen actors (2026-12-16, aka, ROMLESS builds on Linux)
+
+The merge of the HUD modes (7534b19) and Widescreen actors at the picture's edge (403c1ac), both
+from fb59284. aka had no owner session (no `korri-game-*` unit) at any start; other users' builds
+held the CPU pressure at some avg10 15-75, which the frame-indexed checks do not depend on. GCC
+Release; the window player in Xvfb (software rendering) with the frame harness's test hooks outside
+the repository, and a draw counter (`--draw`, also outside the repository) that counts every sprite
+pixel of the picture by pass: the margins (live objects and parked ones), the objects off the
+camera's page over the guest's columns, and the band fill's sprites. Not Windows evidence. Proof:
+`proof/2026-12-16-widescreen-merge/` in the main checkout (ignored).
+
+| Check | Result |
+|---|---|
+| Unit tests | the eight wide tests (`wide_world`, `wide_actors`, `wide_edits`, `wide_plan`, `wide_hud`, `wide_plates`, `wide_reveal`, `wide_objects`): ok |
+| clang-format 23.1.5 | the 49 C and C++ files that differ from fb59284: no change |
+| Offline, the HUD modes' option sets, five full routes | no option, `--wide-hud original` at 1920x1080 and 2688x1216, `--wide-hud compact` and `hidden` at both: RAM hash identical to fb59284's recorded hash on every frame; Original's per-frame picture md5 and Compact's and Hidden's `--wide-log` identical to the HUD modes' recorded runs, 5 of 5 |
+| Offline, the actors' option sets (`--lag faithful`), five full routes | `--wide-objects off`: RAM hash identical to fb59284's; `--wide-objects on` at each shape: RAM hash, objects log and counters identical to 403c1ac's build, whose counters equal the actors' recorded runs; with `--wide-hud original`, `compact` or `hidden` added: RAM hash and objects log unchanged, 5 of 5 |
+| Window, 10 cases (five lands at 1920x1080 and 2688x1216) and 2 band cases | Widescreen off (actors on and Compact in the file) against fb59284: the picture and the RAM hash identical on every frame (240, or 400 in the F8/F9 case) in 12 of 12, the whole readback differing only outside the picture (the part of the buffer the readback leaves unwritten, as in "Results: HUD modes") in 10 of them; Original with actors off against fb59284's Widescreen on: pixels and RAM identical, 12 of 12; actors on with each HUD mode twice: pixels, RAM and objects log identical, 36 of 36; RAM and objects log of Compact and Hidden equal Original's with actors on, 12 of 12 |
+| Window F8/F9 (Amazon 1600, 2688x1216, actors on, Compact) | the 100 frames after F9 equal the frames after F8 in pixels and RAM; the file holds `DTNWIDE1` (5,296 bytes) and `DTNWOBJ1` (296 bytes); F8 files of Widescreen off and of Original with actors off identical to fb59284's |
+| No double draw | in every run with the counter (five routes and two state runs offline, every window case), no sprite and no pixel is drawn by the band fill and by the margins or the guest-column pass for the same sprite. Pictures with band-fill sprites and margin objects together: 42 on `full_himalayas` offline, 82 from Himalayas 1300 offline, 46 in the window (the goat in the band, `media/`) |
+
+Observed, not changed: with actors on, `full_african_mines` stops matching the game at frame 7000
+(the land after Transylvania never starts; 403c1ac does the same), so the Mines get no actors
+coverage from that route. The band fill listed only objects on the camera's page, and the margin
+passes left out every sprite the game deletes above line 48, so in Compact and Hidden an object in
+the margins did not show above line 48. Measured and fixed in "Results: band sprites in the
+margins".
+
+## Results: band sprites in the margins (2026-12-16, unzen, ROMLESS builds on Linux)
+
+Base cb4e116, fix 710868a ("Band sprites in the margins" under "HUD modes"). unzen had no owner
+session (no `korri-game-*` unit, no Jellyfin transcode) at any start; aka had CPU pressure some
+avg10 20-29 from other users' builds, so the runs went to unzen. GCC Release; offline renders in
+low-weight units, the window player in Xvfb (software rendering) with the frame harness's test
+hooks. A probe in the base build (outside the repository) draws into a scratch buffer, without
+changing the picture, the band sprites no pass drew: (4) every live object's deleted sprites in the
+margins, (5) margin sprites on the band's lines, (6) in the guest's columns the off-page objects'
+deleted sprites and the crossing sprites on the band's lines. The fix's draw counter marks the
+pixels of deleted sprites per pass. Not Windows evidence. Proof:
+`proof/2026-12-16-margin-band-sprites/` in the main checkout (ignored).
+
+Measured on the base (Widescreen actors on, Compact, `--lag faithful`, one window per run):
+
+| Run | Pictures with margin band sprites left out | Pixels left out: margins (4) / band lines (5) / guest's columns (6) | Object | Fix draws (deleted-sprite pixels: margins / guest's columns) |
+|---|---|---|---|---|
+| `full_transylvania` 1920x1080 | 1,679 (frames 4627-6999, 7 spans) | 554,744 / 0 / 2,910 | slot 15, kind `$11` | 554,744 / 2,910 |
+| `full_african_mines` 1920x1080 | 2,882 (frames 4627-8262) | 954,609 / 0 / 29,268 | slot 15, kind `$11` | 954,609 / 29,268 |
+| `full_himalayas` 1920x1080 | 23 (frames 1578-1600) | 5,414 / 0 / 0 | slot 15, kind `$1B` | 5,414 / 0 |
+| `full_himalayas` 2688x1216 | 18 (frames 1771-1788) | 3,910 / 0 / 0 | slot 12, kind `$1B` | 3,910 / 0 |
+| Himalayas 1300 + 600 frames, 2688x1216 | 10 | 827 / 0 / 112 | the goat leaving the guest's left edge | 827 / 112 |
+| `full_amazon`, `full_moon` (both shapes), `full_transylvania` and `full_african_mines` 2688x1216, Transylvania 2690 (both), Himalayas 1300 at 1920x1080 | 0 | 0 | | 0 |
+
+`full_african_mines` repeats Transylvania with actors on (it stops matching the game at frame 7000,
+above), so its count includes Transylvania's. No margin sprite fell on the band's lines (5) and no
+parked object had band sprites on these runs: the fix's new pixels equal the probe's exactly.
+
+| Check (fix against base) | Result |
+|---|---|
+| Unit tests | the eight wide tests ok; `wide_actors_test` adds the whole list (`nw_actors_build_all`) |
+| clang-format 23.1.5 | the 13 changed C files: no change |
+| RAM hash, objects log | five full routes x two shapes: base Compact = fix Compact = fix Hidden = fix without the counter = base and fix Original, 10 of 10; band states x two shapes, 4 of 4 |
+| Original, offline | the picture's md5 on every frame equal, five routes x two shapes and the band states, 14 of 14 |
+| Compact pictures that change | only where the probe counted: 10 of 599 from Himalayas 1300 at 2688x1216, 0 of 599 in the three other band runs |
+| Double draw | no pixel drawn by two passes for the same sprite, and no pass draws over a pixel another pass drew, in every fix run (offline and window); 94 sprites of `full_transylvania` 1920x1080 are now split at the guest's edge between the margins and the band fill (0 pixels in common) |
+| Window, 7 cases (Himalayas 1300 at both shapes, Transylvania 2690, Amazon 1600 and Himalayas 2500 at 2688x1216, Transylvania 2500 and the Moon 4000 at 1920x1080), 240 frames each from a state with the route's input | Widescreen off (actors on and Compact in the file), Original with actors and Original without actors: fix = base in pixels and RAM on every frame, 21 of 21; Compact and Hidden: RAM and objects log = base's and = Original's, 7 of 7; Compact pixels differ only on frames 360-369 of Himalayas 1300 at 2688x1216 (50 to 5,625 pixels, the goat) |
+
 ## Not built (follow-ups)
 
 - **Actors (candidate blocker).** With Widescreen actors off the window shows no sprites in the
@@ -1388,3 +1657,9 @@ What it shows and does not show:
   picture, palette mods in the margins (the margins use the machine's palette), and the window
   size at launch (it stays a multiple of the NES picture).
 - Row-scroll frames, boss arenas (map 5) and scripted cameras keep the guest frame.
+- **HUD modes on frames that keep the guest frame.** Boss fights (2,521 frames of Transylvania,
+  1,960 of the Mines), deaths, transitions and unverified row scrolls show the NES HUD band in the
+  guest's columns in Compact and Hidden; in Hidden it appears at every boss fight. The band fill
+  must cover those frames before the plates can.
+- **TOTAL in Compact and Hidden.** It shows only on frames that keep the guest's HUD (and in
+  Original); the game itself shows no TOTAL on its pause screen.

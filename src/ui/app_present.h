@@ -23,6 +23,12 @@
  *                  (native/native_wide_window_actors.h). Unlike the rest of
  *                  this file it changes the game: objects of the proven
  *                  kinds start in the margins and enter the game early
+ *   HUD mode       [Game] HudMode = original (default), compact or hidden, or
+ *                  --hud for one run: how the HUD sits over a wide picture
+ *                  (docs/WIDESCREEN.md "HUD modes", native/native_wide_plates.h).
+ *                  In force only while Widescreen is; Original is the docked
+ *                  HUD band, Compact and Hidden show the level in the band
+ *                  with the game's own boxes as plates
  *
  * Everything here works on the picture CycHostExtras.present hands the
  * window, after cyc_render_present (and any compositor the game installed),
@@ -58,6 +64,13 @@ typedef enum {
 } AppAspect;
 
 typedef enum {
+    APP_HUD_ORIGINAL,
+    APP_HUD_COMPACT,
+    APP_HUD_HIDDEN,
+    APP_HUD_COUNT
+} AppHudMode;
+
+typedef enum {
     APP_OVERSCAN_OFF,
     APP_OVERSCAN_TOP_BOTTOM,
     APP_OVERSCAN_ALL,
@@ -72,6 +85,7 @@ typedef struct {
     int aspect;            /* AppAspect */
     int widescreen;        /* bool: saved choice; app_present_widescreen() is the one in force */
     int widescreen_actors; /* bool: saved choice; app_present_widescreen_actors() is the one in force */
+    int hud_mode;          /* AppHudMode: saved choice; app_present_hud_mode() is the one in force */
 } AppPresentation;
 
 void app_present_get(AppPresentation *out);
@@ -108,6 +122,14 @@ bool app_present_widescreen_actors(void);
 /* --widescreen-actors on|off: this run only (-1 clears), as
  * app_present_override_widescreen. */
 void app_present_override_widescreen_actors(int on);
+/* The HUD mode (AppHudMode): a --hud value for this run, else the saved
+ * [Game] HudMode. It applies while Widescreen is in force. */
+int app_present_hud_mode(void);
+const char *app_present_hud_mode_name(void);
+/* original, compact or hidden into *mode; false for another name. */
+bool app_present_parse_hud_mode(const char *name, int *mode);
+/* --hud: this run only (-1 clears), as app_present_override_widescreen. */
+void app_present_override_hud_mode(int mode);
 
 /* The guest frame (256x240) as the window would show it before the crop and
  * scaling: cyc_render_present with the clean HUD split when it is on. */

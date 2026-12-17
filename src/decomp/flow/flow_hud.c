@@ -13,7 +13,7 @@
 /* $E28C: the HUD time loses a second every 60 frames; at 000 the time box
  * shows the time-out word and the next frame kills Scrooge. Stops while he
  * dies or holds up a treasure. Below 30 seconds a warning sounds every 16
- * frames. */
+ * frames. A cancelled EVENT_TIMER_TICK returns at once (events.c). */
 void Timer_Tick(Regs *r)
 {
     Decomp_Enter(DT_CODE_TIMER_TICK, r->a, r->x, r->y);
@@ -25,7 +25,9 @@ void Timer_Tick(Regs *r)
         gFinalArena = 0;
         return;
     }
-    Decomp_RaiseEvent(EVENT_TIMER_TICK);
+    if (Decomp_RaiseEvent(EVENT_TIMER_TICK) == EVENT_CANCEL) {
+        return;
+    }
     if (--gTickFrames == 0) {
         gTickFrames = DT_TICK_FRAMES_RELOAD;
         uint8_t borrow = 1;

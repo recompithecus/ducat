@@ -145,11 +145,12 @@ int nw_objects_crossing(const uint8_t *ram, NwActorSprite *out, int cap)
     return k;
 }
 
-int nw_objects_parked(const uint8_t *ram, NwActorSprite *out, int cap)
+/* The parked objects' slots in a copy of ram (the other world slots empty). */
+static const NwGame *parked_image(const uint8_t *ram)
 {
     const WideSpawner *sp = Wide_Spawner();
     if (!s_on || !sp->parks) {
-        return 0;
+        return NULL;
     }
     static uint8_t image[0x800];
     memcpy(image, ram, sizeof image);
@@ -161,15 +162,37 @@ int nw_objects_parked(const uint8_t *ram, NwActorSprite *out, int cap)
             image[DT_OBJ_BASE + f * WORLD_SLOTS + 1 + i] = sp->park[i][f];
         }
     }
-    NwGame g = game_of(image);
-    return nw_actors_build(&g, out, cap);
+    static NwGame g;
+    g = game_of(image);
+    return &g;
 }
 
-int nw_objects_list(const uint8_t *ram, NwActorSprite *out, int cap, int *crossing)
+int nw_objects_parked(const uint8_t *ram, NwActorSprite *out, int cap)
+{
+    const NwGame *g = parked_image(ram);
+    return g ? nw_actors_build(g, out, cap) : 0;
+}
+
+int nw_objects_parked_band(const uint8_t *ram, NwActorSprite *out, int cap)
+{
+    static NwActorSprite all[NW_ACTOR_SPRITES_MAX];
+    const NwGame *g = parked_image(ram);
+    int n = g ? nw_actors_build_all(g, all, NW_ACTOR_SPRITES_MAX) : 0, k = 0;
+    for (int i = 0; i < n && k < cap; i++) {
+        if (all[i].cut) {
+            out[k++] = all[i];
+        }
+    }
+    return k;
+}
+
+int nw_objects_list(const uint8_t *ram, NwActorSprite *out, int cap, int *crossing, int *band)
 {
     int n = nw_objects_crossing(ram, out, cap);
     *crossing = n;
-    return n + nw_objects_parked(ram, out + n, cap - n);
+    n += nw_objects_parked(ram, out + n, cap - n);
+    *band = nw_objects_parked_band(ram, out + n, cap - n);
+    return n;
 }
 
 bool nw_objects_open_log(const char *path)

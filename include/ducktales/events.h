@@ -12,7 +12,8 @@
  *
  *   EVENT_PLAYER_DAMAGED  a hit is about to cost an HP dot      cancel: no dot is lost (the knock-back still happens)
  *   EVENT_LIFE_LOST       a death is about to cost a life        cancel: the lives count stays
- *   EVENT_TIMER_TICK      a frame of the HUD timer elapses       cancel: the HUD second does not advance
+ *   EVENT_TIMER_TICK      a frame of the HUD timer elapses       cancel: the HUD second does not advance and
+ *                                                                the low-time warning does not sound
  *   EVENT_BOSS_HIT        a hit is about to count against a boss cancel: the hits left stay (the boss still flashes)
  *   EVENT_NEW_GAME        the title set-up reset the HUD (lives = 2); not cancelable
  *   EVENT_JUMP_START      a jump copied the take-off velocity into Scrooge's; not cancelable

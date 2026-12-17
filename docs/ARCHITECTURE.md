@@ -131,12 +131,13 @@ match on every frame, with 100.0% native cycles (2026-11-21).
 
 ## Enhancements (`src/game/enhancements.[ch]`)
 
-Five optional changes, all off by default. `enhancements.c` holds one table that gives each its
+Six optional changes, all off by default. `enhancements.c` holds one table that gives each its
 `config.ini` `[Game]` key, its command-line option, its menu label, its range and its stock value.
 The host (load, save, usage), the menu and the tests iterate that table. Each enhancement is a
 handler of one game event (`include/ducktales/events.h`, [DECOMPILATION.md](DECOMPILATION.md)
 "Events"), registered only while its value differs from stock, and an event without handlers keeps
-its `[[mod_function_hook]]` site disabled. So with an enhancement off, the generated code runs the
+its `[[mod_function_hook]]` site disabled; Easy pogo has two sites of its own, enabled only while it
+is on. So with an enhancement off, the generated code runs the
 original instruction, as described under Mechanism. All sites are in the fixed bank 7, so the bank
 mapped at `$8000` never matters.
 
@@ -144,9 +145,10 @@ mapped at `$8000` never matters.
 |---|---|---|---|
 | `JumpScale` / `--jump-scale` | 25-400, 100 = stock | `$E3FE` | See "Jump experiment" above. |
 | `NoDamage` / `--no-damage` | on/off | `$EB5E`, entry of `damage` (`PLAYER_DAMAGED`) | Cancels it: the routine returns as its RTS would, so no HP dot is marked and the Easy hit counter `$5F` is left alone. The knock-back is done by the callers and still happens. |
-| `InfiniteTime` / `--infinite-time` | on/off | `$E2A6`, in `timer_tick` (`$E28C`) (`TIMER_TICK`) | Cancels it: before the decrement of `$B0` (frames to the next time tick), `$B0` is set back to its reload value `$3C`, so it never reaches 0 and the HUD time never drops. |
+| `InfiniteTime` / `--infinite-time` | on/off | `$E2A6`, in `timer_tick` (`$E28C`) (`TIMER_TICK`) | Cancels it: before the decrement of `$B0` (frames to the next time tick), `$B0` is set back to its reload value `$3C` and `timer_tick` returns as its RTS would, so the HUD time never drops and the low-time warning (sound `$36` every 16 frames under 30) never sounds. Two more sites in the treasure's tally (`$EF70`), `$EF76` (remembers TIME's ones digit) and `$EF84` (puts it back and takes the `BEQ` for no time left), pay no time bonus: the land is left 60 frames on with TIME as it stopped; the decompiled `Treasure_Tick` does the same while it replaces the original. With Widescreen, the Compact and Hidden HUD show the lives alone ([WIDESCREEN.md](WIDESCREEN.md#hud-modes)). |
 | `InfiniteLives` / `--infinite-lives` | on/off | `$DCB0`, in `death_or_warp` (`$DC3E`) (`LIFE_LOST`) | Cancels it: before the decrement of `$0361`, one is added, so the count stays the same. |
 | `StartLives` / `--start-lives` | 0-9 or off (stock 2) | `$D59C`, title set-up (`NEW_GAME`) | After the copy of the HUD template sets `$0361` to 2, writes the chosen count. It takes effect from the next new game (power-on, reset, or the restart after a game over). |
+| `EasyPogo` / `--easy-pogo` | on/off | `$EA28` in the air pose (`$EA1A`) and `$E689` in the landing (`$E661`), no event (`src/game/ducktales_pogo.c`) | In the air, B alone counts as B and Down: at `$EA28` A = `$40` becomes `$44` outside the push pose, at `$E689` Down is added while B is held. The ground and the cane are untouched ([PLAYER.md](PLAYER.md#buttons-pogo-and-cane)). |
 
 Evidence for the sites (controlled runs with `tools/whoaccesses.py`, `tools/framelog.py` and a
 search of the ROM for every reference to the address; status: verified unless marked):
@@ -161,6 +163,10 @@ search of the ROM for every reference to the address; status: verified unless ma
 - `$DCB0` is the only instruction in the ROM that decrements `$0361`. In `moon_intro` stock
   lives go 2 -> 1 at frame 1592 and 1 -> 0 at frame 2731. A death with 0 lives goes to the game
   over instead (frame 3609).
+- `$EA28` and `$E689` are reached only by falling through from the instruction before each: a scan
+  of the PRG finds no branch, JMP, JSR or address word naming either. With Easy pogo on, a route
+  with A+B where the original had A+B+Down gives the original's RAM, apart from the pad bytes, on
+  every frame ([PLAYER.md](PLAYER.md#buttons-pogo-and-cane)).
 - `$D59C` is the first instruction after the loop at `$D591-$D59A` that copies the 13-byte HUD
   template into `$0358-$0364`. `whoaccesses` shows that loop writing `$0361 = 2` at frame 44. The
   game over restarts through the same set-up: `moon_intro` has lives 2 again at frame 3648.
