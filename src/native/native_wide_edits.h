@@ -23,8 +23,10 @@
  *   unknown  every slot is unknown after nw_edits_forget (power-on, a state
  *            without this model, the watch turned on), a change of land,
  *            leaving the lands and the start of each blank (the nametables
- *            may be cleared there, $C203); a decode of the row scroll ($E9)
- *            unbinds its slot. An unknown slot adds nothing: its world block
+ *            may be cleared there, $C203). A decode of the row scroll ($E9)
+ *            binds its slot to the screen it draws (the camera's, or the
+ *            half of the one beside it), and unbinds it when it is neither.
+ *            An unknown slot adds nothing: its world block
  *            shows the level data. A full list of pending decodes or edits
  *            (NW_EDIT_PENDING) makes every slot unknown too
  *   lookup   world (row, page) -> screen index row * stride + page; the

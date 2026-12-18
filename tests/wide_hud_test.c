@@ -5,7 +5,8 @@
  * behind the background), the HUD under them drawn from its own render, the
  * HUD's sprite records in the OAM and drawn over Scrooge, the split line's
  * playfield, and a frame whose HUD cannot part; the band filled with the
- * world (native_wide_fill.c) over the same layers. */
+ * world (native_wide_fill.c) over the same layers, the split sprite under
+ * the split included. */
 #include "native/native_wide_fill.h"
 #include "native/native_wide_hud.h"
 
@@ -117,13 +118,15 @@ static uint32_t at(int x, int y)
     return s_pic[y * WIDTH + x];
 }
 
+static bool s_pause_groups;
+
 static NwHudResult run(int guest_x, bool records)
 {
     guest();
     for (int i = 0; i < WIDTH * NV_HEIGHT; i++) {
         s_pic[i] = 0;
     }
-    NwHudBand b = { &s_v, s_guest, s_ram, records, TOP, guest_x, WIDTH };
+    NwHudBand b = { &s_v, s_guest, s_ram, records, TOP, guest_x, WIDTH, s_pause_groups };
     NwHudPlan p = nw_hud_plan(WIDTH, BUDGET);
     NwHudResult r;
     nw_hud_band(&b, &p, s_pic, &r);
@@ -276,6 +279,37 @@ static void test_unsafe(void)
     CHECK(r.state == NW_HUD_WHOLE);
 }
 
+/* While paused with pause_groups, the band is the pause screen: its ITEM box
+ * (left of column 76) docks left and its item box right, a sprite in it moves
+ * with its box, and a tile across column 76 keeps it whole. Without
+ * pause_groups, or not paused, the HUD's cuts apply. */
+static void test_pause(void)
+{
+    setup();
+    hud_tile(2, 2);
+    hud_tile(11, 2);
+    hud_tile(12, 2);
+    oam(1, 20, SPRITE, 0, 120);
+    s_ram[DT_ADDR_PAUSE] = 1;
+    s_pause_groups = true;
+    NwHudResult r = run(BUDGET, false);
+    int spare = WIDTH - NV_WIDTH;
+    CHECK(r.state == NW_HUD_DOCKED && r.dx[NW_HUD_LEFT] == 0 && r.dx[NW_HUD_RIGHT] == spare);
+    CHECK(at(16, 20) == argb(C_HUD) && at(88 + spare, 20) == argb(C_HUD) && at(96 + spare, 20) == argb(C_HUD));
+    CHECK(at(120 + spare, 22) == argb(C_SPR) && at(120 + BUDGET, 22) != argb(C_SPR));
+    hud_tile(9, 3);
+    hud_tile(10, 3);
+    r = run(BUDGET, false);
+    CHECK(r.state == NW_HUD_WHOLE);
+    s_ram[DT_ADDR_PAUSE] = 0;
+    r = run(BUDGET, false);
+    CHECK(r.state == NW_HUD_DOCKED && at(88, 20) == argb(C_HUD));
+    s_pause_groups = false;
+    s_ram[DT_ADDR_PAUSE] = 1;
+    r = run(BUDGET, false);
+    CHECK(r.state == NW_HUD_DOCKED && at(88, 20) == argb(C_HUD) && at(120 + spare, 22) != argb(C_SPR));
+}
+
 static uint32_t s_world[WIDTH * NV_HEIGHT];
 static uint8_t s_world_opaque[WIDTH * NV_HEIGHT];
 static uint8_t s_world_data[WIDTH * NV_HEIGHT];
@@ -330,6 +364,34 @@ static void test_fill(void)
     CHECK(at(40, 47) == PRESET && r.split_hud == 0);
 }
 
+/* Sprite 0 (the split sprite) reaching under the split: its pixels from top
+ * to line 47 are the HUD's and become the world, on odd pages too; a sprite
+ * pixel beside its box stays. */
+static void test_fill_split_sprite(void)
+{
+    setup();
+    oam(0, 40, SPRITE, 0x20, 16);
+    guest();
+    for (int i = 0; i < WIDTH * NV_HEIGHT; i++) {
+        s_pic[i] = PRESET;
+        s_world[i] = argb(C_FIELD);
+        s_world_data[i] = 1;
+        s_world_opaque[i] = 0;
+    }
+    memset(s_under, 1, sizeof s_under);
+    for (int x = 16; x < 26; x++) {
+        s_under[46 * NV_WIDTH + x] = 0;
+        s_under[47 * NV_WIDTH + x] = 0;
+    }
+    NwFillBand b = { &s_v, s_guest, s_ram,   false,          46,          40, WIDTH, 0, WIDTH,
+                     256,  true,    s_world, s_world_opaque, s_world_data };
+    NwFillResult r = { 0 };
+    nw_fill_band(&b, s_pic, s_under, &r);
+    CHECK(at(40 + 16, 46) == argb(C_FIELD) && at(40 + 23, 47) == argb(C_FIELD));
+    CHECK(at(40 + 24, 46) == PRESET && at(40 + 25, 47) == PRESET && at(40 + 30, 47) == PRESET);
+    CHECK(r.split_hud == 2 * 8);
+}
+
 int main(void)
 {
     test_plan();
@@ -339,7 +401,9 @@ int main(void)
     test_records();
     test_split_line();
     test_unsafe();
+    test_pause();
     test_fill();
+    test_fill_split_sprite();
     if (failures) {
         printf("wide_hud_test: %d failure(s)\n", failures);
         return 1;

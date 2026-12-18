@@ -1,0 +1,12 @@
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell --impure --expr "with import (builtins.getFlake ''nixpkgs'') {}; python3.withPackages (p: [ p.pillow p.numpy ])" --command python3
+"""Art harness launcher. Nix is the only prerequisite; Pillow and numpy come from nixpkgs. See SKILL.md."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+
+from duckart.cli import main  # noqa: E402
+
+sys.exit(main())

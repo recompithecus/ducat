@@ -30,8 +30,12 @@ typedef struct {
     bool no_edits;         /* --wide-edits off */
     bool actors;           /* --wide-actors on */
     bool hud_guest;        /* --wide-hud off */
+    int hud_mode;          /* --wide-hud original|compact|hidden (NwHudMode) */
+    bool hud_time_off;     /* the plates without TIME (the run's Infinite time; NwFrame.hud_time_off) */
     bool band_fill;        /* --wide-band-fill on */
     bool band_sprites_off; /* --wide-band-sprites off */
+    bool classic;          /* --wide-continuity off */
+    bool edge_off;         /* --wide-edge off */
     NwResidentsEdge edge;  /* the first window size's last frame, for the resident pool */
 } NwDump;
 
@@ -44,8 +48,9 @@ bool nw_dump_frame(NwDump *dump, long frame);
 void nw_dump_close(NwDump *dump);
 /* The resident pool's sprites the next frame's picture draws with the
  * actors (native_wide.h, NwFrame.residents); the first `exits` are live
- * slots off the page (NwFrame.exit_count). */
-void nw_dump_set_residents(const NwActorSprite *list, int n, int exits);
+ * slots off the page (NwFrame.exit_count); `band` more after the n are
+ * deleted in the HUD band (NwFrame.band_count). */
+void nw_dump_set_residents(const NwActorSprite *list, int n, int exits, int band);
 
 #ifdef __cplusplus
 }

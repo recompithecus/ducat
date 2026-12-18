@@ -7,6 +7,19 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
+- Widescreen fills the sides of narrow rooms (docs/WIDESCREEN.md "Edge fill"): beside a one-screen
+  shaft or a room whose walls narrow the picture, the room's own wall material repeats outward on
+  its 32x32 block grid, at the same world Y, so it scrolls with the room; black before.
+  `ducktales_native --wide-edge off` draws black as before. In Compact and Hidden a message box
+  shows over the world as two plates docked like the pause screen's (the MESSAGE box left, the
+  text box right) instead of the game's band on a black bar; Original keeps the band.
+- Widescreen keeps the picture wide in play (docs/WIDESCREEN.md "Continuity"): a land's entry and
+  fade-in, row scrolls (the vine and every vertical transition, each row in its own room), the boss
+  pan and boss fights (the arena from the land's map with the bounds and walls rule) are wide; while
+  paused the game's ITEM screen docks like the HUD (Original) or shows as two plates over the world
+  (Compact, Hidden); the in-game menu draws the wide picture behind it. With Widescreen actors on,
+  the game's window starts at a land's first frame. `ducktales_native --wide-continuity off`
+  composes as before; `tools/wide_continuity.py` measures the frames that are not wide.
 - A Hor+ widescreen spike (docs/WIDESCREEN.md), offline only: `ducktales_native --wide-*` renders
   wider windows with the room drawn from the level data around the unchanged guest frame, at the
   same pixel size, sliding against the room's bounds.
@@ -62,6 +75,40 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   The pool now takes the five kinds it proved (`--wide-residents 02,14,1E,2F,35`: walker, hidden
   item, ledge walker, door, talker) at both edges, keeps Scrooge out of their handlers' 8-bit
   contact test, leaves one free slot to the game's spawner, and refuses every other kind.
+- The HUD setting for Widescreen (docs/WIDESCREEN.md "HUD modes"), a spike: `[Game] HudMode` in the
+  HUD row under Widescreen in Settings, Graphics (greyed while Widescreen is off), or `--hud
+  original|compact|hidden` for one run, not saved. Original (default) is the docked HUD band,
+  unchanged. Compact shows the level in the band and brings back the game's own money and HP box at
+  the top left and its TIME box, with the lives under TIME, at the top right, cut from the game's
+  HUD at its own pixel size, inside a 16:9 field, on the black rows above the picture when they
+  hold them. Hidden shows no HUD while you play: HP when it changes, the time under 30 seconds,
+  lives after a death and both boxes when a land starts, counted in frames of play. Pause shows the
+  game's own pause screen as Original does; boss fights, deaths and transitions keep the NES picture
+  with its HUD in both. `ducktales_native --wide-hud compact|hidden` renders them offline.
+- Compact and Hidden HUD with Widescreen actors draw the whole of an object in the margins: the
+  sprites the game leaves out of its HUD band (above line 48) are drawn for objects in the margins,
+  off the camera's page and parked, so such an object no longer loses its top half there or at the
+  guest's edge (docs/WIDESCREEN.md "HUD modes"). Original is unchanged.
+- Compact and Hidden HUD draw their plates over the sprites in the old HUD band, as the console's
+  HUD covers them: an object in the band (the Transylvania ghost) now passes behind the purse and
+  TIME plates instead of in front. Scrooge and the game's own sprites let into the band stay in
+  front (docs/WIDESCREEN.md "HUD modes").
+- Compact and Hidden HUD draw the Amazon spider's thread up to the top of the picture: the game's
+  thread is a fixed length, and once the spider dropped its top end hung in mid-air where the HUD no
+  longer covers it (docs/WIDESCREEN.md "The dangler's thread"). Original and Widescreen off keep the
+  console's picture, with its short gap under the HUD.
+- With Widescreen and side margins the title is a picture of its own (docs/WIDESCREEN.md "Title"):
+  the title's sky with Launchpad's clouds in the upper margins, the ending's brick wall under the
+  whole picture and piles of the ending's gold of four sizes, more of them on wider windows. The
+  five green credit lines are left out there (the game still writes them) and the About page now
+  shows them word for word. The tiles come from the player's ROM at run time and follow the game's
+  fades; the logo and menu rows are the original pixels, and 4:3, 8:7 and Widescreen off show the
+  original title.
+- Widescreen widens the title, Land Select (with its LAND CLEAR tally) and the ending's screens
+  (docs/WIDESCREEN.md "Menus"): none holds more picture than the guest frame, so their margins
+  repeat the screen's own border, the guest's outermost 16 columns of background in its own
+  colours (the title's blue, Land Select's curtain and stage floor, the ending's sky, bricks and
+  Duck Press border), never a sprite, while the guest frame stays centred and unchanged.
 - Three example script mods in `examples/mods/` (docs/MODS.md "Example mods"): Money or Life, where
   one beaten enemy in three drops money, an HP dot or now and then a life through `dt.spawn_item`,
   Money Rain, where diamonds rain from the top of the screen for 8 seconds every 20 or so, and
@@ -90,6 +137,37 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
   OAM's order and 8-a-line limit. It wins over tile replacements and palettes; presentation only,
   on the headless build and the native player. `--mods-dump` writes every object frame drawn as
   `sprites/<kind>/<frame>_<x>_<y>.png`, ready to edit.
+- Easy pogo (`[Game] EasyPogo`, Enhancements > Gameplay, `--easy-pogo on|off`), off by default: in
+  the air B alone starts and keeps the pogo, as in DuckTales Remastered's Easy Pogo; the original
+  needs B and Down. B in the push pose still swings the cane (golf), and the ground is unchanged
+  (docs/PLAYER.md "Buttons: pogo and cane"). `ducktales_native` takes the enhancements' options.
+- With Infinite time on, the Compact and Hidden HUD drop TIME: the clock plate is a narrow box with
+  the lives `P.n` alone, centred, made of the TIME box's own ends, and Hidden never shows the clock
+  for low time. Original keeps the game's TIME box.
+- `ducktales_native --tune NAME=VALUE` sets one of Scrooge's tunables (a mod's `dt.tune`) for a run.
+
+### Changed
+
+- Infinite time (and a mod's `timer-tick` cancel) also stops the low-time warning: turned on with
+  TIME under 30, the clock stopped but the warning kept sounding every 16 frames.
+- Infinite time: the treasure's tally pays no time bonus (it turned the stopped TIME into money,
+  $50,000 for 500); TIME stays as it stopped and the land is left as with no time left.
+
+### Fixed
+
+- A mod's `dt.tune` gravity, walk speed and pogo velocity did nothing with Widescreen actors on and
+  the decompiled code off: actors run Scrooge's update as C there, and the C used the tuned values
+  in replace mode only.
+- Widescreen after a row scroll (a vine, a rope): the tile edit model forgot every block the scroll
+  drew, so stones Scrooge broke there came back in the picture, the frame fell back to the 4:3
+  guest frame with the full HUD, and with Widescreen actors on Scrooge stood on and bumped into the
+  broken stones ("invisible blocks"). The scroll's blocks are now tracked, and Widescreen actors
+  never replaces the collision of a block inside the camera's 256 columns (docs/WIDESCREEN.md
+  "Results: invisible blocks").
+- Widescreen actors spawned a land's boss when the picture's margin reached it: the Transylvania
+  boss walled its arena before Scrooge could reach the boss trigger, and it was drawn in the margin
+  with another object's tiles. Bosses now wait for the guest's columns, and the spawner hands its
+  ends back to the game across the boss pan.
 
 ## [1.1.0] - 2026-11-25
 

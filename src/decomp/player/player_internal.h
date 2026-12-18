@@ -18,6 +18,8 @@
 #include "ducktales/objects.h"
 #include "ducktales/player.h"
 #include "ducktales/tune.h"
+#include "game/ducktales_pogo.h"
+#include "game/enhancements.h"
 
 #define P_ PLAYER_SLOT
 
@@ -70,13 +72,28 @@
 #define gTotalDigit(i) RAM_U8(DT_ADDR_TOTAL_DIGITS + (i))
 
 /* A tunable at the point its site replaces the game's value: the tuned value
- * in replace mode, the game's otherwise (in off and check mode the site
- * stores the tuned value on the machine, so check compares the C with an
- * original that has the game's). */
+ * while the C replaces the original (replace mode, or Widescreen actors'
+ * sites, where the original's site is never reached), the game's otherwise
+ * (in off and check mode the site stores the tuned value on the machine, so
+ * check compares the C with an original that has the game's). */
 static inline uint16_t Tune_Value(TuneId id, uint16_t original)
 {
     int32_t v = Tune_Get(id);
-    return v != TUNE_UNSET && Decomp_Mode() == DECOMP_REPLACE ? (uint16_t)v : original;
+    return v != TUNE_UNSET && dc_replacing() ? (uint16_t)v : original;
+}
+
+/* Easy pogo (game/ducktales_pogo.h) while the C replaces the original; in
+ * check mode the C keeps the original rule, as the isolated original does. */
+static inline bool Player_EasyPogo(void)
+{
+    return dt_pogo_easy() && dc_replacing();
+}
+
+/* Infinite time (game/enhancements.h) at the treasure's tally while the C
+ * replaces the original: no time bonus. Check mode keeps the original rule. */
+static inline bool Player_NoTimeBonus(void)
+{
+    return dt_enh_get(DT_ENH_INFINITE_TIME) && dc_replacing();
 }
 
 static inline void Player_SetAction(uint8_t action)

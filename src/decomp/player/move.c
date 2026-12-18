@@ -33,14 +33,19 @@ uint8_t Player_ProbeVertical(void)
     return P_;
 }
 
-/* $EA1A: the pose while airborne: pogo with B+Down (or in a bounce), the
- * push pose kept against a wall, otherwise jumping. */
+/* $EA1A: the pose while airborne: pogo with B+Down (or in a bounce; with
+ * Easy pogo B alone outside the push pose), the push pose kept against a
+ * wall, otherwise jumping. */
 static void Player_AirPose(void)
 {
     if (gPlayerMode == PLAYER_MODE_CANE) {
         return;
     }
-    if (gPlayerMode == PLAYER_MODE_POGO || (gPadHeld & (DT_PAD_B | DT_PAD_DOWN)) == (DT_PAD_B | DT_PAD_DOWN)) {
+    uint8_t pogo = gPadHeld & (DT_PAD_B | DT_PAD_DOWN);
+    if (pogo == DT_PAD_B && Player_EasyPogo() && gObjects->action[P_] != PLAYER_ACTION_PUSH) {
+        pogo |= DT_PAD_DOWN;
+    }
+    if (gPlayerMode == PLAYER_MODE_POGO || pogo == (DT_PAD_B | DT_PAD_DOWN)) {
         if (gObjects->action[P_] == PLAYER_ACTION_POGO) {
             return;
         }

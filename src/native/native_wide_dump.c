@@ -11,10 +11,13 @@
  *   --wide-range A:B        frames whose game-pixel pictures (first window
  *   --wide-canvas-out DIR   size) are written as DIR/<frame>.png, for a video
  *   --wide-log FILE         one line per frame and window size:
- *       <frame> <W>x<H> wide=0|1 [why="..."] view=<x> world=<x> guest=<col>
+ *       <frame> <W>x<H> wide=0|1 [why="..."] [menu=1] [title=1 fade=<level>] view=<x> world=<x> guest=<col>
  *       room=<row>:<first page>-<last page> seam=<differ>/<checked>
  *       edits=<quadrants drawn from the tile edit model>
  *       hud=<docked|whole|guest|none> band=<gameplay>/<covered>
+ *       (menu=1: a menu frame, its margins the screen's border,
+ *       native_wide_menu.h; title=1: the title's picture at that fade
+ *       level, native_wide_title.h)
  *       (native_wide_hud.h: where the HUD went, the band pixels kept with
  *       the guest frame and the HUD pixels drawn from its own render)
  *   and at the end, on stdout, the model's counts (native_wide_edits.h):
@@ -26,6 +29,16 @@
  *                           without the tile edit model, to compare
  *   --wide-hud off          keep the HUD with the guest frame (the picture
  *                           before the HUD band was parted), to compare
+ *   --wide-hud original|compact|hidden
+ *                           the HUD setting (native_wide_plates.h): original
+ *                           (= on) is the docked HUD; compact and hidden fill
+ *                           the band and draw the HUD's plates, hidden as
+ *                           its reveal model (native_wide_reveal.h, stepped
+ *                           after every frame) says. The pictures then hold
+ *                           the layout's rows above the picture, and each log
+ *                           line ends with the fill fields and
+ *       plates=<p purse, c clock, - none> platepx=<pixels drawn>
+ *       pad=<rows above the picture>
  *   --wide-band-fill on     the HUD band shows the world instead of the HUD,
  *                           and the object sprites the builder deletes there
  *                           are drawn (native_wide_fill.h); each log line
@@ -40,6 +53,18 @@
  *       slots=<slot:kind:record,...>
  *   --wide-band-sprites off with --wide-band-fill on: measure the band's deleted
  *                           sprites but do not draw them, to compare
+ *   --wide-continuity off   the picture before continuity (docs/WIDESCREEN.md
+ *                           "Continuity"): only gameplay frames of two
+ *                           segments are wide, and pause and a land's entry
+ *                           keep Original's band, to compare. With it on (the
+ *                           default) each log line ends with
+ *       kind=<none|play|entry|rows|pan|arena> [flat=1: the guest frame is one
+ *       colour] [pause=plates: the pause screen's plates] [message=plates:
+ *       a message's plates] [edge=<pixels the edge fill drew beside a narrow
+ *       room>]
+ *   --wide-edge off         no edge fill (native_wide_edge.h): black beside a
+ *                           room narrower than the picture, as before, to
+ *                           compare
  *   --wide-actors on        draw the live objects in the margins
  *                           (native_wide_actors.h), from the RAM after the
  *                           frame before; each log line then ends with
@@ -62,6 +87,7 @@
 #include "native/native_runtime.h"
 #include "native/native_wide.h"
 #include "native/native_wide_band.h"
+#include "native/native_wide_reveal.h"
 #include "native/native_wide_watch.h"
 
 #include "game/ducktales_symbols.h"
@@ -79,7 +105,8 @@ static NvVideo s_video;
 static uint8_t s_prev_ram[0x800];
 static long s_prev_frame = -2;
 static NwActorSprite s_residents[NW_ACTOR_SPRITES_MAX];
-static int s_resident_count, s_exit_count;
+static int s_resident_count, s_exit_count, s_band_count;
+static NwReveal s_reveal;
 
 static bool parse_size(const char *s, int *w, int *h)
 {
@@ -123,12 +150,20 @@ bool nw_dump_arg(NwDump *d, int argc, char **argv, int *i)
         d->no_edits = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->hud_guest = !strcmp(v, "off");
+        d->hud_mode = NW_HUD_MODE_ORIGINAL;
+    } else if (!strcmp(a, "--wide-hud") && (!strcmp(v, "original") || !strcmp(v, "compact") || !strcmp(v, "hidden"))) {
+        d->hud_guest = false;
+        d->hud_mode = v[0] == 'o' ? NW_HUD_MODE_ORIGINAL : v[0] == 'c' ? NW_HUD_MODE_COMPACT : NW_HUD_MODE_HIDDEN;
     } else if (!strcmp(a, "--wide-band-fill") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->band_fill = !strcmp(v, "on");
     } else if (!strcmp(a, "--wide-band-sprites") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->band_sprites_off = !strcmp(v, "off");
     } else if (!strcmp(a, "--wide-actors") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
         d->actors = !strcmp(v, "on");
+    } else if (!strcmp(a, "--wide-continuity") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->classic = !strcmp(v, "off");
+    } else if (!strcmp(a, "--wide-edge") && (!strcmp(v, "on") || !strcmp(v, "off"))) {
+        d->edge_off = !strcmp(v, "off");
     } else {
         return false;
     }
@@ -171,7 +206,7 @@ static bool listed(const NwDump *d, long frame)
 }
 
 static bool write_window(const NwDump *d, int k, long frame, const char *kind, const uint32_t *picture,
-                         const uint32_t *guest)
+                         const uint32_t *guest, int pad_top)
 {
     size_t n = (size_t)d->w[k] * (size_t)d->h[k];
     uint32_t *window = (uint32_t *)malloc(n * sizeof *window);
@@ -179,7 +214,8 @@ static bool write_window(const NwDump *d, int k, long frame, const char *kind, c
         return false;
     }
     if (picture) {
-        nw_window(&d->plan[k], d->w[k], d->h[k], picture, window);
+        NwPlan shown = nw_plan_padded(&d->plan[k], pad_top);
+        nw_window(&shown, d->w[k], d->h[k], picture, window);
     } else {
         nw_window_native(&d->plan[k], d->w[k], d->h[k], guest, window);
     }
@@ -219,6 +255,12 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (!r->wide && r->why) {
         fprintf(d->log, " why=\"%s\"", r->why);
     }
+    if (r->menu) {
+        fprintf(d->log, " menu=1");
+    }
+    if (r->title) {
+        fprintf(d->log, " title=1 fade=%d", r->title_fade);
+    }
     fprintf(d->log, " view=%d world=%d guest=%d room=%d:%d-%d seam=%ld/%ld edits=%d", r->view_x, r->span.world_x,
             r->span.guest_x, r->room.row, r->room.page_first, r->room.page_last, r->seam_differ, r->seam_checked,
             r->edits_drawn);
@@ -239,8 +281,20 @@ static void log_line(const NwDump *d, int k, long frame, const NwResult *r)
     if (r->wide) {
         fprintf(d->log, " bounds=%d-%d", r->bound_left, r->bound_right);
     }
-    if (d->band_fill) {
+    if (d->band_fill || d->hud_mode != NW_HUD_MODE_ORIGINAL) {
         fill_fields(d->log, &r->fill);
+    }
+    if (d->hud_mode != NW_HUD_MODE_ORIGINAL) {
+        fprintf(d->log, " plates=%s%s%s platepx=%ld pad=%d", r->plates & NW_PLATE_BIT(NW_PLATE_PURSE) ? "p" : "",
+                r->plates & NW_PLATE_BIT(NW_PLATE_CLOCK) ? "c" : "", r->plates ? "" : "-", r->plate_pixels, r->pad_top);
+    }
+    if (!d->classic) {
+        static const char *const KIND[] = { "none", "play", "entry", "rows", "pan", "arena" };
+        fprintf(d->log, " kind=%s%s%s%s", KIND[r->kind], r->flat ? " flat=1" : "",
+                r->pause_plates ? " pause=plates" : "", r->message_plates ? " message=plates" : "");
+        if (r->edge_pixels) {
+            fprintf(d->log, " edge=%ld", r->edge_pixels);
+        }
     }
     fputc('\n', d->log);
 }
@@ -257,6 +311,11 @@ bool nw_dump_frame(NwDump *d, long frame)
     const uint8_t *prg = native_prg(&prg_size);
     NwGame before = { s_prev_ram, prg, prg_size };
     bool actors = d->actors && s_prev_frame == frame - 1;
+    bool modes = d->hud_mode != NW_HUD_MODE_ORIGINAL;
+    if (s_prev_frame != frame - 1) {
+        nw_reveal_reset(&s_reveal);
+    }
+    nw_reveal_step(&s_reveal, native_cpu_ram());
     NwFrame f = { &s_video,
                   cyc_frame_argb(),
                   { native_cpu_ram(), prg, prg_size },
@@ -268,9 +327,16 @@ bool nw_dump_frame(NwDump *d, long frame)
                   actors ? s_resident_count : 0,
                   actors ? s_exit_count : 0,
                   d->band_fill,
-                  d->band_fill && s_prev_frame == frame - 1 ? &before : NULL,
-                  d->band_sprites_off };
-    static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
+                  (d->band_fill || modes) && s_prev_frame == frame - 1 ? &before : NULL,
+                  d->band_sprites_off,
+                  d->hud_mode,
+                  nw_reveal_plates(&s_reveal, native_cpu_ram(), !d->hud_time_off),
+                  NULL,
+                  actors ? s_band_count : 0,
+                  d->classic,
+                  d->hud_time_off,
+                  d->edge_off };
+    static uint32_t picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
     bool ok = true;
     for (int k = 0; k < d->windows; k++) {
         NwResult r;
@@ -284,30 +350,31 @@ bool nw_dump_frame(NwDump *d, long frame)
                  ok;
         }
         if (k == 0) {
-            d->edge = (NwResidentsEdge){ r.wide, d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH, r.bound_right,
-                                         r.span.guest_x, r.bound_left };
+            d->edge = (NwResidentsEdge){ nw_result_edges(&r), d->plan[k].picture_w - r.span.guest_x - NW_GUEST_WIDTH,
+                                         r.bound_right, r.span.guest_x, r.bound_left };
         }
         if (d->out_dir && listed(d, frame)) {
-            ok = write_window(d, k, frame, "wide", picture, NULL) && ok;
-            ok = write_window(d, k, frame, "native", NULL, f.argb) && ok;
+            ok = write_window(d, k, frame, "wide", picture, NULL, r.pad_top) && ok;
+            ok = write_window(d, k, frame, "native", NULL, f.argb, 0) && ok;
         }
         if (k == 0 && d->canvas_dir && frame >= d->range_first && frame <= d->range_last) {
             char path[1024];
             snprintf(path, sizeof path, "%s/%06ld.png", d->canvas_dir, frame);
-            ok = cyc_write_png(path, picture, d->plan[k].picture_w, d->plan[k].picture_h) && ok;
+            ok = cyc_write_png(path, picture, d->plan[k].picture_w, d->plan[k].picture_h + r.pad_top) && ok;
         }
     }
     memcpy(s_prev_ram, native_cpu_ram(), sizeof s_prev_ram);
     s_prev_frame = frame;
-    s_resident_count = s_exit_count = 0;
+    s_resident_count = s_exit_count = s_band_count = 0;
     return ok;
 }
 
-void nw_dump_set_residents(const NwActorSprite *list, int n, int exits)
+void nw_dump_set_residents(const NwActorSprite *list, int n, int exits, int band)
 {
     s_resident_count = n < NW_ACTOR_SPRITES_MAX ? n : NW_ACTOR_SPRITES_MAX;
     s_exit_count = exits < s_resident_count ? exits : s_resident_count;
-    memcpy(s_residents, list, (size_t)s_resident_count * sizeof *list);
+    s_band_count = band < NW_ACTOR_SPRITES_MAX - s_resident_count ? band : NW_ACTOR_SPRITES_MAX - s_resident_count;
+    memcpy(s_residents, list, (size_t)(s_resident_count + s_band_count) * sizeof *list);
 }
 
 void nw_dump_close(NwDump *d)

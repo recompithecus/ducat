@@ -3,7 +3,9 @@
  * X where the builder's 8-bit screen X would wrap, the builder's Y carry,
  * HUD band, hidden, skipped, screen and blinking slots, slot order, margin
  * columns only, sprite priority and the OAM check; the band list: only the
- * sprites the builder deletes in the HUD band. */
+ * sprites the builder deletes in the HUD band; the whole list: both, the
+ * deleted ones marked cut wherever the slot's X; a dangler's thread
+ * continued to the top line of the screen in both. */
 #include "native/native_wide_actors.h"
 
 #include "game/ducktales_symbols.h"
@@ -151,6 +153,115 @@ static void test_band(void)
     CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
 }
 
+/* nw_actors_build_all: nw_actors_build's sprites and nw_actors_build_band's
+ * in the builder's order, the band's marked cut, also off the page and
+ * across the X carry; the OAM check skips the cut ones. */
+static void test_all(void)
+{
+    setup(0x200);
+    slot(9, 0xA0, 0x00, 0x220, 0x28);
+    int n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && s_list[0].cut && s_list[0].y == 0x28 && !s_list[1].cut && s_list[1].y == 0x30);
+    slot(9, 0xA0, 0x10, 0x220, 0x28);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && !s_list[0].cut && !s_list[1].cut);
+    setup(0x200);
+    slot(0, 0xA0, 0x00, 0x240, 0x28);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && !s_list[0].cut && !s_list[1].cut);
+    setup(0x200);
+    slot(4, 0xA0, 0x00, 0x110, 0x10);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && s_list[0].cut && s_list[1].cut && !s_list[0].anchor_on && s_list[0].x == 0x110 - 8);
+    CHECK(nw_actors_build(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+    slot(4, 0xA0, 0x00, 0x200 + 250, 0x10);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 2 && s_list[0].cut && s_list[1].cut && s_list[0].x_fits && !s_list[1].x_fits);
+    uint8_t oam[256];
+    memset(oam, 0xF8, sizeof oam);
+    const uint8_t entry[4] = { 0x10, TILE, 0x01, 242 };
+    memcpy(&oam[0], entry, 4);
+    int checked = 0;
+    CHECK(nw_actors_check(s_list, n, 0x200, oam, &checked) == 0 && checked == 0);
+}
+
+#define DANGLER      0x06
+#define THREAD_META  3
+#define THREAD_TABLE 6
+#define THREAD_TILE  0x20
+#define DMETA        0x9300
+#define DOFFSETS     0x9400
+
+/* A dangler's metasprite: its body (dy 0, dx -8) and a column of three
+ * thread tiles above it (dy -8, -16, -24, dx -4); with column false the top
+ * tile differs, so there is no column. */
+static void setup_dangler(int camera, bool column)
+{
+    setup(camera);
+    poke5(SCRIPT + 2, THREAD_META);
+    pointer(DT_SPR_META_LO, DT_SPR_META_HI, THREAD_META, DMETA);
+    const uint8_t top = column ? THREAD_TILE : THREAD_TILE + 1;
+    const uint8_t meta[10] = { 3, THREAD_TABLE, TILE, 0x01, THREAD_TILE, 0x01, THREAD_TILE, 0x01, top, 0x01 };
+    const uint8_t offsets[8] = { 0x00, 0xF8, 0xF8, 0xFC, 0xF0, 0xFC, 0xE8, 0xFC };
+    for (int i = 0; i < 10; i++) {
+        poke5((uint16_t)(DMETA + i), meta[i]);
+    }
+    pointer(DT_SPR_OFFSET_LO, DT_SPR_OFFSET_HI, THREAD_TABLE, DOFFSETS);
+    for (int i = 0; i < 8; i++) {
+        poke5((uint16_t)(DOFFSETS + i), offsets[i]);
+    }
+}
+
+static int threads(int n)
+{
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        k += s_list[i].thread;
+    }
+    return k;
+}
+
+/* A dangler's thread continued upward, 8 lines at a time, until it covers
+ * line 0 (OAM Y -8 or more), with the art's own sprite there that the Y
+ * carry dropped: in the band and whole lists only, marked cut and thread,
+ * after the slot's own sprites; not for another kind or a top tile that is
+ * no column. */
+static void test_thread(void)
+{
+    setup_dangler(0x200, true);
+    slot(5, 0xA0, 0x00, 0x220, 0x60);
+    s_ram[DT_ROW_KIND + 5] = DANGLER;
+    CHECK(nw_actors_build(&G, s_list, NW_ACTOR_SPRITES_MAX) == 4 && threads(4) == 0);
+    int n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 4 + 10 && threads(n) == 10 && !s_list[3].thread);
+    CHECK(s_list[4].y == 0x40 && s_list[13].y == -8 && s_list[4].x == 0x220 - 4 && s_list[4].tile == THREAD_TILE);
+    CHECK(s_list[4].cut && s_list[13].cut && s_list[4].anchor_on && s_list[4].x_fits && s_list[4].attr == 0x01);
+    n = nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 10 && threads(n) == 10);
+    slot(5, 0xA0, 0x00, 0x220, 0x64);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 4 + 10 && s_list[13].y == -4);
+    slot(5, 0xA0, 0x00, 0x220, 0x18);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 4 + 1 && threads(n) == 1 && s_list[4].y == -8);
+    slot(5, 0xA0, 0x00, 0x220, 0x10);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 3 + 1 && threads(n) == 1 && s_list[3].y == -8 && s_list[3].thread);
+    slot(5, 0xA0, 0x00, 0x220, 0x04);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 1 + 1 && threads(n) == 1 && s_list[1].y == -4);
+    slot(5, 0xA0, 0x00, 0x110, 0x60);
+    CHECK(nw_actors_build_band(&G, s_list, NW_ACTOR_SPRITES_MAX) == 0);
+    n = nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX);
+    CHECK(n == 4 + 10 && threads(n) == 10 && !s_list[4].anchor_on);
+    s_ram[DT_ROW_KIND + 5] = DANGLER + 1;
+    CHECK(nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX) == 4);
+    setup_dangler(0x200, false);
+    slot(5, 0xA0, 0x00, 0x220, 0x60);
+    s_ram[DT_ROW_KIND + 5] = DANGLER;
+    CHECK(nw_actors_build_all(&G, s_list, NW_ACTOR_SPRITES_MAX) == 4);
+}
+
 static NvVideo s_video;
 static uint16_t s_index[300 * NV_HEIGHT];
 static uint8_t s_opaque[300 * NV_HEIGHT];
@@ -240,6 +351,8 @@ int main(void)
     test_signed_x();
     test_builder_rules();
     test_band();
+    test_all();
+    test_thread();
     test_draw();
     test_draw_over_guest();
     test_check();

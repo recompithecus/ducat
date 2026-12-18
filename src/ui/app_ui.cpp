@@ -15,7 +15,8 @@
 // and so does an open Reset or Quit question. A host without a tick (the cycle
 // host) pauses by construction. Nothing of the menu reaches the machine's
 // picture, screenshots or hashes. It draws the latest picture, dimmed by
-// [Game] MenuOpacity, with its own texture, and gives the renderer back
+// [Game] MenuOpacity, with its own texture (the host's widescreen picture when
+// it gives one, app_ui_set_menu_picture), and gives the renderer back
 // exactly as it found it. Events the host still needs (quit, resize,
 // controllers) are pushed back when it closes. A controller moves through it
 // while [Game] MenuControllerNav is on.
@@ -69,6 +70,7 @@ namespace ui = formae::ui;
 namespace {
 
 int (*s_menu_tick)(bool run) = nullptr;
+bool (*s_menu_picture)(int out_w, int out_h, AppUiPicture *out) = nullptr;
 
 float ui_base(SDL_Window *win, int out_h)
 {
@@ -202,16 +204,26 @@ void page_graphics(SDL_Window *win)
     if (ui::toggle("Widescreen", &widescreen,
                    "In a window wider than the NES picture, show more of the level at the sides, drawn from the "
                    "game's own level data, in whole-pixel steps with no crop. Enemies and items appear only in the "
-                   "middle part unless Widescreen actors is on. Title, menus, boss fights and transitions keep the "
-                   "NES picture. Changes only the picture.")) {
+                   "middle part unless Widescreen actors is on. The title and Land Select keep the NES picture. "
+                   "Changes only the picture.")) {
         d.widescreen = widescreen;
     }
+    static const char *const HUD[] = { "Original", "Compact", "Hidden" };
+    ImGui::BeginDisabled(!wide);
+    ui::combo("HUD", &d.hud_mode, HUD, APP_HUD_COUNT, nullptr,
+              "With Widescreen on, choose how the HUD sits over the level. Original: the game's HUD band across "
+              "the top, with its boxes moved to the picture's edges. Compact: money and HP in a small box at the "
+              "top left, time and lives at the top right, with the level behind and between them. Hidden: no HUD "
+              "while you play; HP shows when it changes, the time when under 30 seconds, and lives after a death. "
+              "Pause shows the game's ITEM boxes where the HUD sits; messages, the title and Land Select keep "
+              "the NES HUD. Changes only the picture.");
+    ImGui::EndDisabled();
     bool actors = d.widescreen_actors != 0;
     ImGui::BeginDisabled(!wide);
     if (ui::toggle("Widescreen actors", &actors,
                    "With Widescreen on, enemies and items appear and leave at the edges of the wider picture, "
                    "and move, touch Scrooge and make their sounds there as in the middle. The game meets them "
-                   "earlier than on the NES. Boss fights keep the NES picture. Changes the game, not only the "
+                   "earlier than on the NES. In boss fights they act as on the NES. Changes the game, not only the "
                    "picture.")) {
         d.widescreen_actors = actors;
     }
@@ -487,7 +499,12 @@ ui::About about(ui::Logo *logo)
         { "SDL2", "Sam Lantinga and contributors", "zlib" },
         { "TriCNES", "Chris Siebert, the verification reference", "MIT" },
     };
-    a.disclaimer = "DuckTales Recompiled is not affiliated with Disney or Capcom.";
+    a.disclaimer = "DuckTales Recompiled is not affiliated with Disney or Capcom.\n\n"
+                   "\xC2\xA9 THE WALT DISNEY COMPANY\n"
+                   "PRODUCED BY CAPCOM LTD./\n"
+                   "CAPCOM U.S.A.INC\n"
+                   "LICENSED BY\n"
+                   "NINTENDO OF AMERICA.INC";
     return a;
 }
 
@@ -591,6 +608,11 @@ extern "C" void app_ui_set_menu_tick(int (*tick)(bool run))
     s_menu_tick = tick;
 }
 
+extern "C" void app_ui_set_menu_picture(bool (*picture)(int out_w, int out_h, AppUiPicture *out))
+{
+    s_menu_picture = picture;
+}
+
 extern "C" bool app_menu_run(SDL_Window *win)
 {
     SDL_Renderer *ren = SDL_GetRenderer(win);
@@ -645,11 +667,22 @@ extern "C" bool app_menu_run(SDL_Window *win)
         });
     menu_ref = &menu;
     int pic_w = 0, pic_h = 0;
-    bool pic_exact = false;
+    bool pic_exact = false, pic_placed = false;
+    SDL_Rect pic_dst = { 0, 0, 0, 0 };
     SDL_Texture *pic = nullptr;
     auto update_picture = [&](int out_w, int out_h) {
         int w = 0, h = 0;
-        const uint32_t *picture = app_ui_picture(out_w, out_h, &w, &h, &pic_exact);
+        AppUiPicture host = {};
+        pic_placed = s_menu_picture && s_menu_picture(out_w, out_h, &host) && host.pixels && host.w > 0 && host.h > 0;
+        const uint32_t *picture = nullptr;
+        if (pic_placed) {
+            picture = host.pixels;
+            w = host.w;
+            h = host.h;
+            pic_dst = { host.dst_x, host.dst_y, host.dst_w, host.dst_h };
+        } else {
+            picture = app_ui_picture(out_w, out_h, &w, &h, &pic_exact);
+        }
         if (!picture) {
             return;
         }
@@ -771,7 +804,11 @@ extern "C" bool app_menu_run(SDL_Window *win)
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);
         update_picture(ow, oh);
-        draw_picture(ren, pic, pic_w, pic_h, pic_exact, ow, oh);
+        if (pic_placed && pic) {
+            SDL_RenderCopy(ren, pic, nullptr, &pic_dst);
+        } else {
+            draw_picture(ren, pic, pic_w, pic_h, pic_exact, ow, oh);
+        }
 
         ImGui_ImplSDLRenderer2_NewFrame();
         ImGui_ImplSDL2_NewFrame();

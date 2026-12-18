@@ -5,6 +5,7 @@
  */
 #include "native/native_wide_actors.h"
 
+#include "ducktales/objects.h"
 #include "game/ducktales_symbols.h"
 #include "native/native_wide_plan.h"
 
@@ -38,9 +39,76 @@ static bool carries(uint8_t base, uint8_t offset)
     return offset & 0x80 ? !carry : carry;
 }
 
-/* band: only the sprites the builder deletes for the HUD band (on its page,
- * kept by both carry tests); otherwise every sprite but those. */
-static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, bool band_only)
+typedef enum {
+    BUILD_KEPT, /* every sprite but those the builder deletes for the HUD band */
+    BUILD_BAND, /* only those, on its page, kept by both carry tests */
+    BUILD_ALL,  /* both, the deleted ones marked cut */
+} BuildMode;
+
+static bool left_out(BuildMode mode, bool cut, bool anchor_on, bool x_carry)
+{
+    switch (mode) {
+        case BUILD_KEPT:
+            return cut;
+        case BUILD_BAND:
+            return !cut || !anchor_on || x_carry;
+        default:
+            return false;
+    }
+}
+
+typedef struct {
+    int dy;       /* signed Y offset from the slot's Y */
+    uint8_t dx;   /* X offset */
+    uint8_t tile; /* OAM tile */
+    uint8_t attr; /* OAM attributes */
+} Piece;
+
+static bool has_piece(const Piece *p, int count, const Piece *like, int dy)
+{
+    for (int k = 0; k < count; k++) {
+        if (p[k].dy == dy && p[k].dx == like->dx && p[k].tile == like->tile) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A dangler (kind 6) hangs from its thread: a column of one tile at the
+ * top of its metasprite, two sprites or more 8 lines apart with the same
+ * tile and X offset. The builder draws the art's fixed length, which at
+ * rest under the ceiling runs past the screen's top (the sprites the Y
+ * carry drops, and the HUD over the rest); as the dangler drops, the top
+ * end comes down with it. The column continued upward, 8 lines at a time,
+ * until it covers line 0, with the art's own sprite there that the Y carry
+ * dropped; marked cut and thread: the machine draws none of them. */
+static int thread_sprites(const Piece *p, int count, int y0, int world, bool anchor_on, uint8_t screen_x, int n,
+                          BuildMode mode, NwActorSprite *out, int cap)
+{
+    int top = 0, length = 1;
+    for (int k = 1; k < count; k++) {
+        top = p[k].dy < p[top].dy ? k : top;
+    }
+    while (has_piece(p, count, &p[top], p[top].dy + 8 * length)) {
+        length++;
+    }
+    bool x_carry = carries(screen_x, p[top].dx);
+    if (length < 2 || left_out(mode, true, anchor_on, x_carry)) {
+        return 0;
+    }
+    int made = 0, y_top = y0 + p[top].dy;
+    for (int j = length - 1; y_top + 8 * j >= -8 && made < cap; j--) {
+        int y = y_top + 8 * j;
+        if (j < 0 || y < 0) {
+            out[made++] = (NwActorSprite){
+                world + (int8_t)p[top].dx, y, p[top].tile, p[top].attr, (uint8_t)n, anchor_on, !x_carry, true, true
+            };
+        }
+    }
+    return made;
+}
+
+static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, BuildMode mode)
 {
     const uint8_t *ram = g->ram;
     uint8_t status = ram[DT_ROW_STATUS + n], flags = ram[DT_ROW_FLAGS + n];
@@ -63,42 +131,53 @@ static int slot_sprites(const NwGame *g, int n, NwActorSprite *out, int cap, boo
     uint16_t offsets = (uint16_t)(rd16(g, DT_SPR_OFFSET_LO, DT_SPR_OFFSET_HI, table) - 2);
     uint8_t y0 = ram[DT_ROW_Y + n];
     bool band = n != DT_SLOT_SCROOGE && !(flags & FLAG_HUD_BAND);
+    static Piece pieces[256];
     int made = 0;
-    for (int k = 0; k < count && made < cap; k++) {
+    for (int k = 0; k < count; k++) {
         int at = 2 + 2 * k;
         uint8_t dy = rd(g, (uint16_t)(offsets + at)), dx = rd(g, (uint16_t)(offsets + at + 1));
         uint8_t y = (uint8_t)(y0 + dy);
         bool cut = band && y < DT_HUD_BAND_Y;
-        if (carries(y0, dy) || cut != band_only || (band_only && (!anchor_on || carries(screen_x, dx)))) {
-            continue;
-        }
         uint8_t attr = (uint8_t)((rd(g, (uint16_t)(meta + at + 1)) ^ (flip ? ATTR_FLIP_H : 0)) |
                                  ((flags & FLAG_PRIORITY) << 3));
-        out[made++] = (NwActorSprite){ world + (int8_t)dx, y,         rd(g, (uint16_t)(meta + at)), attr,
-                                       (uint8_t)n,         anchor_on, !carries(screen_x, dx) };
+        uint8_t tile = rd(g, (uint16_t)(meta + at));
+        pieces[k] = (Piece){ (int8_t)dy, dx, tile, attr };
+        if (made >= cap || carries(y0, dy) || left_out(mode, cut, anchor_on, carries(screen_x, dx))) {
+            continue;
+        }
+        out[made++] = (NwActorSprite){ world + (int8_t)dx,     y,   tile, attr, (uint8_t)n, anchor_on,
+                                       !carries(screen_x, dx), cut, false };
+    }
+    if (mode != BUILD_KEPT && ram[DT_ROW_KIND + n] == OBJ_KIND_DANGLER) {
+        made += thread_sprites(pieces, count, y0, world, anchor_on, screen_x, n, mode, out + made, cap - made);
     }
     return made;
 }
 
-static int build(const NwGame *game, NwActorSprite *out, int cap, bool band_only)
+static int build(const NwGame *game, NwActorSprite *out, int cap, BuildMode mode)
 {
     int n = 0;
     bool descending = game->ram[DT_ADDR_SPR_PHASE] & 1;
     for (int i = 0; i < NW_ACTOR_SLOTS; i++) {
         int slot = descending ? NW_ACTOR_SLOTS - 1 - i : i;
-        n += slot_sprites(game, slot, out + n, cap - n, band_only);
+        n += slot_sprites(game, slot, out + n, cap - n, mode);
     }
     return n;
 }
 
 int nw_actors_build(const NwGame *game, NwActorSprite *out, int cap)
 {
-    return build(game, out, cap, false);
+    return build(game, out, cap, BUILD_KEPT);
 }
 
 int nw_actors_build_band(const NwGame *game, NwActorSprite *out, int cap)
 {
-    return build(game, out, cap, true);
+    return build(game, out, cap, BUILD_BAND);
+}
+
+int nw_actors_build_all(const NwGame *game, NwActorSprite *out, int cap)
+{
+    return build(game, out, cap, BUILD_ALL);
 }
 
 static uint16_t pattern(const NwActorCanvas *c, const NwActorSprite *s, int row, int h)
@@ -186,7 +265,7 @@ int nw_actors_check(const NwActorSprite *list, int n, int view_x, const uint8_t 
     *checked = 0;
     for (int i = 0; i < n; i++) {
         const NwActorSprite *s = &list[i];
-        if (!s->anchor_on || !s->x_fits) {
+        if (!s->anchor_on || !s->x_fits || s->cut) {
             continue;
         }
         ++*checked;

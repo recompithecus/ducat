@@ -197,6 +197,7 @@ set(_ducktales_extras
     "${CMAKE_SOURCE_DIR}/src/game/ai.c"
     "${CMAKE_SOURCE_DIR}/src/game/tune.c"
     "${CMAKE_SOURCE_DIR}/src/game/ducktales_jump.c"
+    "${CMAKE_SOURCE_DIR}/src/game/ducktales_pogo.c"
     "${CMAKE_SOURCE_DIR}/src/game/enhancements.c"
     "${CMAKE_SOURCE_DIR}/src/host/ducktales_sprites.c"
     "${CMAKE_SOURCE_DIR}/src/host/ducktales_host.c"
@@ -364,7 +365,7 @@ if(DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/tests/wide_actors_test.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
-    target_include_directories(wide_actors_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_include_directories(wide_actors_test PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/include")
     # Unit test of the Hor+ HUD band: its plan, groups and layers, and the band fill (pure C, a made-up frame, no ROM).
     add_executable(wide_hud_test
         "${CMAKE_SOURCE_DIR}/tests/wide_hud_test.c"
@@ -376,6 +377,55 @@ if(DUCKTALES_HEADLESS)
     target_include_directories(wide_hud_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
     if(NOT MSVC)
         target_link_libraries(wide_hud_test PRIVATE m)
+    endif()
+    # Unit test of the HUD setting's plates: the layout over the window ladder, the cut and the drawing (pure C, no ROM).
+    add_executable(wide_plates_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_plates_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
+    target_include_directories(wide_plates_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the pause screen's plates and the whole-screen checks (pure C, a made-up picture, no ROM).
+    add_executable(wide_pause_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_pause_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c")
+    target_include_directories(wide_pause_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the edge fill beside a narrow room: the sources and the repeat (pure C, made-up classes, no ROM).
+    add_executable(wide_edge_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_edge_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edge.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c")
+    target_include_directories(wide_edge_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # Unit test of the menus' margins: the layout, the gate and the drawing (pure C, a made-up screen, no ROM).
+    add_executable(wide_menu_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_menu_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_menu_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_menu_test PRIVATE m)
+    endif()
+    # Unit test of the title's Widescreen picture: the layout over the window ladder, the tiles read through made-up
+    # CHR lists, the fade and the drawing (pure C, made-up data, no ROM).
+    add_executable(wide_title_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_title_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_title.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_title_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_title_test PRIVATE m)
+    endif()
+    # Unit test of Hidden mode's reveal model (pure C, made-up RAM, no ROM).
+    add_executable(wide_reveal_test
+        "${CMAKE_SOURCE_DIR}/tests/wide_reveal_test.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_reveal.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_render.c")
+    target_include_directories(wide_reveal_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    if(NOT MSVC)
+        target_link_libraries(wide_reveal_test PRIVATE m)
     endif()
 endif()
 
@@ -433,6 +483,9 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/game/events.c"
         "${CMAKE_SOURCE_DIR}/src/game/ai.c"
         "${CMAKE_SOURCE_DIR}/src/game/tune.c"
+        "${CMAKE_SOURCE_DIR}/src/game/ducktales_jump.c"
+        "${CMAKE_SOURCE_DIR}/src/game/ducktales_pogo.c"
+        "${CMAKE_SOURCE_DIR}/src/game/enhancements.c"
         ${_ducktales_decomp}
         "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_present.c"
@@ -440,11 +493,17 @@ if(DUCKTALES_NATIVE)
         "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edge.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_title.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_rows.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_reveal.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_dump.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_band.c"
@@ -477,11 +536,17 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/native/native_cycle.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_plan.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_world.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_edge.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_menu.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_title.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_actors.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_edits.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_hud.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_fill.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_rows.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_plates.c"
+        "${CMAKE_SOURCE_DIR}/src/native/native_wide_reveal.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_watch.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window.c"
         "${CMAKE_SOURCE_DIR}/src/native/native_wide_window_actors.c"
@@ -496,6 +561,7 @@ if(NOT DUCKTALES_HEADLESS)
         "${CMAKE_SOURCE_DIR}/src/game/ai.c"
         "${CMAKE_SOURCE_DIR}/src/game/tune.c"
         "${CMAKE_SOURCE_DIR}/src/game/ducktales_jump.c"
+        "${CMAKE_SOURCE_DIR}/src/game/ducktales_pogo.c"
         "${CMAKE_SOURCE_DIR}/src/game/enhancements.c"
         ${_ducktales_decomp}
         "${CMAKE_SOURCE_DIR}/src/decomp/decomp_native.c"

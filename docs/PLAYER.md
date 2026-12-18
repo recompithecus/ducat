@@ -34,7 +34,7 @@ run passes through `$E387`).
 | 13 (`$0D`) | `$EC9B` | Death jump | verified |
 | 7-12, 14 | `$EB82`...`$ECFF` | Other scripted states | not studied |
 | 15 (`$0F`) | `$ED05` | Message box: the text of message `$6E`, page by page, then what the message does as it closes | code (docs/DECOMPILATION.md) |
-| 16 (`$10`) | `$EF62` | Treasure held up: 256 frames of music, then the time turns into money and the land is left | code (docs/DECOMPILATION.md) |
+| 16 (`$10`) | `$EF62` | Treasure held up: 256 frames of music, then the time turns into money and the land is left (Infinite time: no money, TIME as it stopped, the land is left 60 frames on) | code (docs/DECOMPILATION.md) |
 
 ## Vertical motion
 
@@ -111,6 +111,46 @@ against 59 px / 47 frames when held.
   (velocity before gravity `$0410` < `$042D`).
 - Landing on objects: `$D291` (below) checks pogo (`$0620` = 6) when falling onto an object;
   the rest of that branch (`$D32F`...) was not studied.
+
+### Buttons: pogo and cane
+
+Read from the handlers above (`$E3B8`, `$E63B`, `$E7EA`, `$EA1A`) and checked with replays
+(2026-12-17, below). Bits of `$16`/`$14`: A `$80`, B `$40`, Select `$20`, Start `$10`, Up `$08`,
+Down `$04`, Left `$02`, Right `$01`.
+
+| Where | Buttons | Result |
+|---|---|---|
+| In the air (`$39` = 1) | B and Down held | Pogo pose (`$0620` = 6, `$EA24-$EA2A`); harmful objects landed on are bounced on (`$D291`) |
+| Landing (`$E661`) | B held, and Down held or already bouncing (`$39` = 2) | Bounce: `$39` = 2, velocity `$05A8` |
+| Bouncing (`$39` = 2) | B (copied into A) | Keeps bouncing at full height; Down is no longer needed. With neither A nor B, `$39` = 1 |
+| On the ground (`$39` = 0) | A newly pressed | Jump (with B and Down held, the pogo pose starts in the same frame) |
+| On the ground | Down | Crouch (`$0620` = 3); Down and B on the ground is a crouch, never a pogo |
+| On the ground | Left or Right into a wall or object for 16 frames | Push pose (`$0620` = 7, `$3E` counts down) |
+| In the push pose, ground or air | B newly pressed | Cane swing, the golf (`$39` = 4, `$0620` = 9; `$E3CB`, `$E642`) |
+| In the air with the push pose | the push direction still held | The push pose stays (`$EA2C-$EA39`), so B can still swing |
+
+B does nothing else: not on the ground outside the push pose, and not in the air without Down.
+The cane uses Left or Right (to reach the push pose) and B; Down is never part of it, and holding
+Down on the ground breaks the push pose into a crouch.
+
+**Easy pogo** (`[Game] EasyPogo`, `--easy-pogo on`, off by default; `src/game/ducktales_pogo.c`):
+in the air, B alone counts as B and Down, as in DuckTales Remastered's default Easy Pogo. Two hook
+sites change the register the original tests: at `$EA28` (the `CMP #$44` after `LDA $16 / AND
+#$44`) A = `$40` becomes `$44` unless the action is the push pose (7), so B in the push pose still
+swings the cane; at `$E689` (the `AND #$04` after `LDA $16`, reached only on a landing with `$39`
+not 2, past the push pose and cane tests) Down is added while B is held. The ground handler is not
+touched. The decompiled air pose and landing (`src/decomp/player/move.c`, `modes.c`) apply the same
+rule while the C replaces the original. Replays (`proof/2026-12-17-easy-pogo-time/`, outside the
+repository):
+
+- `re_amazon_moves` with `1788 A+B` instead of `A+B+DOWN`, Easy pogo on: RAM identical, apart
+  from the pad bytes `$14` and `$16`, to the original route with B and Down on all 2,130 frames, in
+  the recompiled original, the decompiled C and with Widescreen actors (whose C runs Scrooge).
+- With `1788 B` (B alone, A released): off, Scrooge lands at 1805 (`$39` 0, `$0620` 8); on, the pose
+  is the pogo from 1788 and he bounces from 1805 on, on every landing while B is held.
+- The cane: walk right into the first bush (push pose from frame 1771), B at 1790: the swing
+  (`$39` = 4, frames 1790-1821), back to the push pose at 1822; RAM identical with Easy pogo on and off
+  for frames 0-1899, then the route's jump with B held pogos only with it on.
 
 ## Horizontal motion
 

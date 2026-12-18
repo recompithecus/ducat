@@ -5,8 +5,28 @@
  * native renderer (native_render.h) with the frame's own pattern tables,
  * palette, control and mask, at the frame's own playfield scroll. Outside
  * gameplay, or when the level data does not reproduce the guest's own
- * background, the picture is the guest frame centred on black.
+ * background, the picture is the guest frame centred on black, except on
+ * the game's full-screen menus (title, Land Select, the ending's screens),
+ * whose margins repeat the screen's own border (native_wide_menu.h); on the
+ * title with side margins the title's own picture (native_wide_title.h).
  * docs/WIDESCREEN.md.
+ *
+ *   continuity a land's entry (one segment: split at line 47; the picture
+ *              is wide from the first frame the level is visible, after a
+ *              land load or a respawn, and the actors' window opens with
+ *              it, nw_result_edges), row scrolls
+ *              (two rows from the verified world Y, native_wide_rows.h), the
+ *              boss pan and boss fights are wide too, and while paused the
+ *              band is the pause screen, docked (Original) or as two plates
+ *              (Compact, Hidden). NwFrame.classic composes as before
+ *              (docs/WIDESCREEN.md "Continuity")
+ *
+ *   edge fill  where the room is narrower than the picture (a one-screen
+ *              shaft, a room its walls narrow), the columns beside it show
+ *              the room's own wall material repeated outward
+ *              (native_wide_edge.h), on every line, the HUD band's too, by
+ *              the same world Y; black before. NwFrame.edge_off and
+ *              NwFrame.classic draw black as before
  *
  *   HUD band   the lines above the playfield: the HUD placed by the
  *              picture's width, its groups docked to the edges, and the
@@ -47,6 +67,25 @@
  *              guest's columns. With NwFrame.band_ram the object sprites the
  *              builder deletes in the band are drawn from those slots, by
  *              the residents' background rule
+ *   HUD modes  with NwFrame.hud_mode Compact or Hidden (the HUD setting) the
+ *              band is filled as above, and on each frame whose band was
+ *              filled the HUD's plates (native_wide_plates.h) are drawn over
+ *              it, behind the guest's gameplay pixels the fill keeps and in
+ *              front of every sprite drawn there: Compact the purse and
+ *              the clock, Hidden those NwFrame.hud_reveal names
+ *              (native_wide_reveal.h). While the game's HUD gate is shut
+ *              (a message box, a scene, the ending, a land's start) or it is
+ *              paused, the band holds the game's message or pause screen, or
+ *              nothing yet, and the picture is Original's (the docked
+ *              band), with no plate; with continuity a message and the
+ *              pause screen show over the world band as two plates each,
+ *              docked at the purse's and the clock's places. The picture
+ *              then holds the layout's pad_top rows above its 240 lines
+ *              (nw_compose_rows), black but for the plates. A filled frame
+ *              is composed from NwFrame.argb_raw when given: the clean HUD
+ *              split line (HudSplit) marks a boundary the filled band no
+ *              longer has. A frame whose band is not filled is the guest
+ *              frame of NwFrame.argb with its own HUD, as Original shows it
  */
 #pragma once
 #include "native/native_render.h"
@@ -55,6 +94,7 @@
 #include "native/native_wide_fill.h"
 #include "native/native_wide_hud.h"
 #include "native/native_wide_plan.h"
+#include "native/native_wide_plates.h"
 #include "native/native_wide_world.h"
 
 #ifdef __cplusplus
@@ -79,7 +119,29 @@ typedef struct {
     bool band_fill;                 /* the band shows the world, not the HUD (native_wide_fill.h) */
     const NwGame *band_ram;         /* the RAM the shown OAM was built from: the band's object sprites; NULL: none */
     bool band_sprites_hidden;       /* list the band's object sprites but draw none (a comparison) */
+    int hud_mode;                   /* NwHudMode; Compact and Hidden fill the band whatever band_fill says */
+    unsigned hud_reveal;            /* Hidden: the plates shown (nw_reveal_plates) */
+    const uint32_t *argb_raw;       /* HUD modes: the guest's picture before the window's split clean-up (the
+                                       band and its split lines are filled from it); NULL: argb */
+    int band_count;                 /* after the residents: the parked objects' sprites the builder deletes in the
+                                       band (nw_objects_parked_band), drawn only while the band is filled */
+    bool classic;                   /* the picture before continuity (ducktales_native --wide-continuity off): no
+                                       frame of the kinds after NW_WIDE_PLAY is wide, and pause and a land's
+                                       entry keep Original's band */
+    bool hud_time_off;              /* Compact and Hidden: the clock plate without TIME (Infinite time) */
+    bool edge_off;                  /* no edge fill (ducktales_native --wide-edge off, to compare): black beside a
+                                       room narrower than the picture, as before */
 } NwFrame;
+
+/* What made a frame wide (docs/WIDESCREEN.md "Continuity"). */
+typedef enum {
+    NW_WIDE_NONE,  /* not wide */
+    NW_WIDE_PLAY,  /* gameplay: two segments, no vertical scroll, no boss */
+    NW_WIDE_ENTRY, /* one segment with the playfield unscrolled (a land's entry and fade-in): split at line 47 */
+    NW_WIDE_ROWS,  /* the playfield scrolled vertically (a row scroll): the verified world Y, each row's room */
+    NW_WIDE_PAN,   /* the boss pan ($F6 = 5): the land's row from the camera's screen */
+    NW_WIDE_ARENA, /* a boss fight ($FB bit 7): the land's own row, its room and walls */
+} NwWideKind;
 
 typedef struct {
     bool wide;       /* false: the guest frame centred on black */
@@ -99,10 +161,34 @@ typedef struct {
     int exit_found;                   /* exit sprites that the shown OAM holds (0: no second drawing) */
     NwHudResult hud;                  /* where the HUD went */
     NwFillResult fill;                /* the band's world (NwFrame.band_fill) */
+    int pad_top;                      /* rows above the picture's 240 lines (HUD modes) */
+    bool menu;                        /* not wide: a menu frame, its margins the screen's border (native_wide_menu.h) */
+    bool title;                       /* a menu frame drawn as the title's picture (native_wide_title.h) */
+    int title_fade;                   /* the fade level its colours took (nw_title_fade) */
+    unsigned plates;                  /* plates drawn (NW_PLATE_BIT) */
+    long plate_pixels;
+    int kind;            /* NwWideKind */
+    bool flat;           /* the guest frame is one colour (a black or faded frame) */
+    bool pause_plates;   /* the pause screen's plates were drawn (Compact, Hidden) */
+    bool message_plates; /* a message's plates were drawn (Compact, Hidden) */
+    long edge_pixels;    /* pixels the edge fill drew beside a narrow room (native_wide_edge.h) */
 } NwResult;
 
-/* Compose the picture (plan->picture_w x plan->picture_h ARGB). */
+/* The picture's edges are the ones Widescreen actors' window takes
+ * (native_wide_objects.h): gameplay and a land's entry. A row scroll, the
+ * boss pan and a boss fight keep the last ones, as before. */
+bool nw_result_edges(const NwResult *result);
+
+/* Rows the composed picture has: plan->picture_h, and with a HUD mode the
+ * layout's rows above it (native_wide_plates.h). */
+int nw_compose_rows(int hud_mode, const NwPlan *plan);
+
+/* Compose the picture (plan->picture_w x nw_compose_rows ARGB). */
 void nw_compose(const NwFrame *frame, const NwPlan *plan, uint32_t *picture, NwResult *result);
+
+/* The plan of a composed picture with pad_top rows above its 240 lines: its
+ * height and origin moved up by them. */
+NwPlan nw_plan_padded(const NwPlan *plan, int pad_top);
 
 /* The window's pixels (drawable_w x drawable_h): the picture scaled by
  * plan->scale with nearest neighbour at plan->origin, black around it. */

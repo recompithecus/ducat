@@ -1,8 +1,9 @@
 /* Unit test of the walls and the camera's reach in
  * src/native/native_wide_world.c, on a made-up map, no game and no ROM:
  * full-height solid columns, the half block row, a walk-through (class 3)
- * metatile, the Himalayas passage, the reach from Scrooge's X, and the
- * collision bytes of a page ($0580's layout). */
+ * metatile, the Himalayas passage, the reach from Scrooge's X, the
+ * collision bytes of a page ($0580's layout), and the rooms a boss fight and
+ * its pan count as with NW_ROOM_BOSS. */
 #include "native/native_wide_world.h"
 
 #include "game/ducktales_symbols.h"
@@ -172,9 +173,38 @@ static void check_reach(void)
     CHECK(r.left == 0 && r.right == 4 * 256 + 2 * 16 + 128);
 }
 
+/* The room in play, in a boss fight and in the boss pan ($F6 = 5, $F1
+ * reused, the row from the camera's screen $2D). */
+static void check_rooms(void)
+{
+    setup();
+    NwRoom room;
+    const char *why = NULL;
+    s_ram[DT_ADDR_HUD_SPLIT] = 0x40;
+    s_ram[DT_ADDR_CAMERA_PAGE] = 1;
+    s_ram[DT_ADDR_CAMERA_X] = 0x20;
+    s_ram[DT_ADDR_CAMERA_SCREEN] = ROW * 8 + 1;
+    CHECK(nw_world_room(&G, &room, &why) && room.row == ROW && room.page_first == 0 && room.page_last == 1);
+    CHECK(room.bound_left == 0 && room.bound_right == 512 && room.camera_x == 256 + 0x20);
+    s_ram[DT_ADDR_BOSS_FIGHT] = 0xFF;
+    CHECK(!nw_world_room(&G, &room, &why) && !strcmp(why, "boss fight"));
+    CHECK(nw_world_room_wide(&G, NW_ROOM_BOSS, &room, &why) && room.row == ROW && room.page_last == 1);
+    s_ram[DT_ADDR_BOSS_FIGHT] = 0;
+    s_ram[DT_ADDR_LAND] = 5;
+    s_ram[DT_ADDR_MAP_ROW] = 1;
+    CHECK(!nw_world_room(&G, &room, &why) && !strcmp(why, "not a land"));
+    CHECK(nw_world_room_wide(&G, NW_ROOM_BOSS, &room, &why) && room.row == ROW && room.page_first == 0);
+    s_ram[DT_ADDR_HUD_SPLIT] = 0;
+    CHECK(!nw_world_room_wide(&G, NW_ROOM_BOSS, &room, &why) && !strcmp(why, "not a land"));
+    s_ram[DT_ADDR_HUD_SPLIT] = 0x40;
+    s_ram[DT_ADDR_CAMERA_SCREEN] = 6 * 8 + 1;
+    CHECK(!nw_world_room_wide(&G, NW_ROOM_BOSS, &room, &why));
+}
+
 int main(void)
 {
     check_walls();
+    check_rooms();
     check_collision();
     check_reach();
     if (failures) {

@@ -9,6 +9,7 @@
 
 #include "native/native_cycle.h"
 #include "native/native_runtime.h"
+#include "native/native_wide_reveal.h"
 #include "native/native_wide_watch.h"
 
 #include "cyc_render.h"
@@ -18,23 +19,30 @@
 #define BLACK 0xFF000000u
 
 static NvVideo s_video;
-static uint32_t s_picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
+static uint32_t s_picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
 static NwPlan s_plan;
 static NwResult s_result;
 static NwPlanInput s_input;
 static uint64_t s_generation;
 static bool s_valid;
 static NwWindowActors s_actors;
+static int s_hud_mode, s_composed_mode;
+static bool s_time_off, s_composed_time_off;
+static uint8_t s_before[0x800];
+static bool s_before_valid;
+static NwReveal s_reveal;
 
 static void centred(const NwPlan *plan, const uint32_t *guest)
 {
-    for (int i = 0; i < plan->picture_w * plan->picture_h; i++) {
+    int rows = nw_compose_rows(s_hud_mode, plan), pad = rows - plan->picture_h;
+    for (int i = 0; i < plan->picture_w * rows; i++) {
         s_picture[i] = BLACK;
     }
     for (int y = 0; y < NW_GUEST_HEIGHT; y++) {
-        memcpy(s_picture + (size_t)y * plan->picture_w + plan->budget_left, guest + (size_t)y * NW_GUEST_WIDTH,
+        memcpy(s_picture + (size_t)(y + pad) * plan->picture_w + plan->budget_left, guest + (size_t)y * NW_GUEST_WIDTH,
                NW_GUEST_WIDTH * sizeof *guest);
     }
+    s_result.pad_top = pad;
 }
 
 static void compose(const uint32_t *guest, bool hud_records)
@@ -48,6 +56,8 @@ static void compose(const uint32_t *guest, bool hud_records)
     size_t prg_size = 0;
     const uint8_t *prg = native_prg(&prg_size);
     NwGame before = { s_actors.before, prg, prg_size };
+    NwGame band = { s_before, prg, prg_size };
+    bool modes = s_hud_mode != NW_HUD_MODE_ORIGINAL;
     NwFrame f = { &s_video,
                   guest,
                   { native_cpu_ram(), prg, prg_size },
@@ -57,8 +67,44 @@ static void compose(const uint32_t *guest, bool hud_records)
                   false,
                   s_actors.residents,
                   s_actors.before ? s_actors.resident_count : 0,
-                  s_actors.before ? s_actors.exit_count : 0 };
+                  s_actors.before ? s_actors.exit_count : 0,
+                  modes,
+                  modes && s_before_valid ? &band : NULL,
+                  false,
+                  s_hud_mode,
+                  modes ? nw_reveal_plates(&s_reveal, native_cpu_ram(), !s_time_off) : 0,
+                  NULL,
+                  s_actors.before ? s_actors.band_count : 0,
+                  false,
+                  s_time_off };
+    int raw_w = 0, raw_h = 0;
+    const uint32_t *raw = modes ? cyc_render_present(&raw_w, &raw_h) : NULL;
+    f.argb_raw = raw && raw_w == NW_GUEST_WIDTH && raw_h == NW_GUEST_HEIGHT ? raw : NULL;
     nw_compose(&f, &s_plan, s_picture, &s_result);
+}
+
+void nw_window_set_hud(int hud_mode, bool time_off)
+{
+    s_hud_mode = hud_mode >= 0 && hud_mode < NW_HUD_MODE_COUNT ? hud_mode : NW_HUD_MODE_ORIGINAL;
+    s_time_off = time_off;
+}
+
+void nw_window_before_frame(void)
+{
+    memcpy(s_before, native_cpu_ram(), sizeof s_before);
+    s_before_valid = true;
+}
+
+void nw_window_after_frame(void)
+{
+    nw_reveal_step(&s_reveal, native_cpu_ram());
+}
+
+void nw_window_hud_reset(void)
+{
+    s_before_valid = false;
+    nw_reveal_reset(&s_reveal);
+    s_valid = false;
 }
 
 void nw_window_set_actors(const NwWindowActors *actors)
@@ -84,18 +130,22 @@ bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_
         s_input = in;
     }
     uint64_t generation = cyc_render_generation();
-    if (!same_plan || generation != s_generation) {
+    if (!same_plan || generation != s_generation || s_hud_mode != s_composed_mode ||
+        s_time_off != s_composed_time_off) {
         compose(guest, hud_records);
         s_generation = generation;
+        s_composed_mode = s_hud_mode;
+        s_composed_time_off = s_time_off;
         s_valid = true;
     }
+    NwPlan shown = nw_plan_padded(&s_plan, s_result.pad_top);
     out->pixels = s_picture;
-    out->w = s_plan.picture_w;
-    out->h = s_plan.picture_h;
-    out->dst_x = s_plan.origin_x;
-    out->dst_y = s_plan.origin_y;
-    out->dst_w = (int)((long long)s_plan.picture_w * s_plan.scale * s_plan.aspect_num / s_plan.aspect_den);
-    out->dst_h = s_plan.picture_h * s_plan.scale;
+    out->w = shown.picture_w;
+    out->h = shown.picture_h;
+    out->dst_x = shown.origin_x;
+    out->dst_y = shown.origin_y;
+    out->dst_w = (int)((long long)shown.picture_w * shown.scale * shown.aspect_num / shown.aspect_den);
+    out->dst_h = shown.picture_h * shown.scale;
     out->result = s_result;
     return true;
 }

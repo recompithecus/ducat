@@ -20,7 +20,7 @@
 static bool s_on;
 static uint8_t s_before[0x800];
 static NwActorSprite s_list[NW_ACTOR_SPRITES_MAX];
-static int s_count, s_crossing;
+static int s_count, s_crossing, s_band;
 static long s_frames;
 
 void nw_window_actors_enable(bool on)
@@ -43,7 +43,7 @@ void nw_window_actors_before_frame(void)
 {
     if (s_on) {
         memcpy(s_before, native_cpu_ram(), sizeof s_before);
-        s_count = nw_objects_list(s_before, s_list, NW_ACTOR_SPRITES_MAX, &s_crossing);
+        s_count = nw_objects_list(s_before, s_list, NW_ACTOR_SPRITES_MAX, &s_crossing, &s_band);
     }
 }
 
@@ -53,14 +53,14 @@ void nw_window_actors_after_frame(int drawable_w, int drawable_h, int aspect_num
     if (!s_on) {
         return;
     }
-    NwWindowActors now = { s_before, s_list, s_count, s_crossing };
+    NwWindowActors now = { s_before, s_list, s_count, s_crossing, s_band };
     nw_window_set_actors(&now);
     NwShown shown;
     NwResidentsEdge edge = { false, 0, 0, 0, 0 };
     if (nw_window_frame(drawable_w, drawable_h, aspect_num, aspect_den, guest, hud_records, &shown)) {
         const NwResult *r = &shown.result;
-        edge = (NwResidentsEdge){ r->wide, shown.w - r->span.guest_x - NW_GUEST_WIDTH, r->bound_right, r->span.guest_x,
-                                  r->bound_left };
+        edge = (NwResidentsEdge){ nw_result_edges(r), shown.w - r->span.guest_x - NW_GUEST_WIDTH, r->bound_right,
+                                  r->span.guest_x, r->bound_left };
     }
     nw_objects_set_edge(&edge);
     nw_objects_log_frame(s_frames);
@@ -71,7 +71,7 @@ void nw_window_actors_loaded(void)
 {
     if (s_on) {
         memcpy(s_before, native_cpu_ram(), sizeof s_before);
-        s_count = nw_objects_list(s_before, s_list, NW_ACTOR_SPRITES_MAX, &s_crossing);
+        s_count = nw_objects_list(s_before, s_list, NW_ACTOR_SPRITES_MAX, &s_crossing, &s_band);
     }
 }
 

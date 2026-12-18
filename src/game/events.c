@@ -11,7 +11,8 @@
  *
  *   PLAYER_DAMAGED  entry of the damage routine: return as its RTS would
  *   LIFE_LOST       before the lives decrement: one more life first
- *   TIMER_TICK      before the decrement of $B0: reload it with 60
+ *   TIMER_TICK      before the decrement of $B0: reload it with 60 and return
+ *                   as timer_tick's RTS would (no second, no low-time warning)
  *   BOSS_HIT        before the decrement of $B1: one more hit first
  *
  * A boss hit that is not cancelled while $B1 is 1 is the boss's last: the
@@ -360,7 +361,7 @@ static int at_site(EventId id)
     GameRam_Begin();
     EventResult result = Events_Raise(id);
     GameRam_End();
-    return id == EVENT_PLAYER_DAMAGED && result == EVENT_CANCEL;
+    return (id == EVENT_PLAYER_DAMAGED || id == EVENT_TIMER_TICK) && result == EVENT_CANCEL;
 }
 
 static int at_object_site(EventId id)
