@@ -40,6 +40,56 @@ static const PlanCase PLANS[] = {
     { 15360, 1080, 1, 1, 4, 3840, 270, NW_MAX_MARGIN, NW_MAX_MARGIN, 5120, 60 },
 };
 
+typedef struct {
+    int w, h, fit;
+    int scale2, canvas_w, canvas_h, picture_w, origin_x, origin_y, grid_num, grid_den, grid_zoom;
+} ThirdsCase;
+
+/* 1.5x art: an art pixel is a whole number of window pixels; a game pixel
+ * is whole when that number is even, and by the fit when it is odd. */
+static void check_thirds(void)
+{
+    static const ThirdsCase CASES[] = {
+        /* z = 3: fill keeps it (4.5 window pixels a game pixel on the window's grid), whole takes z = 2,
+           nearest keeps it on the art's grid */
+        { 1920, 1080, NW_ART_FILL, 9, 426, 240, 426, 1, 0, 9, 2, 1 },
+        { 1920, 1080, NW_ART_WHOLE, 6, 640, 360, 640, 0, 180, 3, 1, 1 },
+        { 1920, 1080, NW_ART_NEAREST, 9, 426, 240, 426, 1, 0, 3, 2, 3 },
+        { 2688, 1216, NW_ART_FILL, 9, 597, 270, 597, 0, 68, 9, 2, 1 },
+        { 2688, 1216, NW_ART_WHOLE, 6, 896, 405, 896, 0, 248, 3, 1, 1 },
+        /* z even: every fit is whole */
+        { 2560, 1440, NW_ART_FILL, 12, 426, 240, 426, 2, 0, 3, 1, 2 },
+        { 2560, 1440, NW_ART_NEAREST, 12, 426, 240, 426, 2, 0, 3, 1, 2 },
+        { 3840, 2160, NW_ART_FILL, 18, 426, 240, 426, 3, 0, 3, 1, 3 },
+        { 1280, 720, NW_ART_WHOLE, 6, 426, 240, 426, 1, 0, 3, 1, 1 },
+        /* z = 1 cannot be made even */
+        { 640, 480, NW_ART_WHOLE, 3, 426, 320, 426, 0, 60, 3, 2, 1 },
+        { 640, 480, NW_ART_NEAREST, 3, 426, 320, 426, 0, 60, 3, 2, 1 },
+    };
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
+        const ThirdsCase *c = &CASES[i];
+        NwPlan p;
+        bool ok = nw_plan(&(NwPlanInput){ c->w, c->h, 1, 1, 3, c->fit }, &p);
+        if (!ok || p.scale2 != c->scale2 || p.canvas_w != c->canvas_w || p.canvas_h != c->canvas_h ||
+            p.picture_w != c->picture_w || p.origin_x != c->origin_x || p.origin_y != c->origin_y ||
+            p.grid_num != c->grid_num || p.grid_den != c->grid_den || p.grid_zoom != c->grid_zoom) {
+            printf("FAIL 1.5x %dx%d fit %d: scale2 %d canvas %dx%d picture %d origin %d,%d grid %d/%d zoom %d\n", c->w,
+                   c->h, c->fit, p.scale2, p.canvas_w, p.canvas_h, p.picture_w, p.origin_x, p.origin_y, p.grid_num,
+                   p.grid_den, p.grid_zoom);
+            failures++;
+        }
+        CHECK(p.scale == p.scale2 / 2);
+    }
+    NwPlan p;
+    /* pixels that are not square: whole */
+    CHECK(nw_plan(&(NwPlanInput){ 1920, 1080, 8, 7, 3, NW_ART_FILL }, &p) && p.scale2 == 6 && p.grid_num == 3 &&
+          p.grid_den == 1);
+    /* no denser art: the fit changes nothing */
+    CHECK(nw_plan(&(NwPlanInput){ 2688, 1216, 1, 1, 0, NW_ART_WHOLE }, &p) && p.scale == 5 && p.scale2 == 10 &&
+          p.grid_num == 1 && p.grid_den == 1 && p.grid_zoom == 5 && p.canvas_w == 537);
+    CHECK(nw_plan(&(NwPlanInput){ 300, 250, 1, 1, 3 }, &p) && p.scale == 1 && p.grid_zoom == 0);
+}
+
 static void check_plans(void)
 {
     for (size_t i = 0; i < sizeof PLANS / sizeof PLANS[0]; i++) {
@@ -67,6 +117,14 @@ static void check_plans(void)
     CHECK(!nw_plan(&(NwPlanInput){ 1920, 0, 1, 1 }, &p));
     CHECK(nw_plan(&(NwPlanInput){ 200, 100, 1, 1 }, &p) && p.scale == 1 && p.picture_w == NW_GUEST_WIDTH &&
           p.origin_x < 0);
+    /* 2x art: a whole number of window pixels per art pixel */
+    CHECK(nw_plan(&(NwPlanInput){ 2688, 1216, 1, 1, 4 }, &p) && p.scale == 4 && p.canvas_w == 672 &&
+          p.canvas_h == 304 && p.budget_left == 208 && p.budget_right == 208 && p.origin_y == 128);
+    CHECK(p.scale2 == 8 && p.grid_num == 2 && p.grid_den == 1 && p.grid_zoom == 2);
+    CHECK(nw_plan(&(NwPlanInput){ 1920, 1080, 1, 1, 4 }, &p) && p.scale == 4 && p.canvas_w == 480);
+    CHECK(nw_plan(&(NwPlanInput){ 3840, 2160, 1, 1, 4 }, &p) && p.scale == 8 && p.canvas_w == 480);
+    CHECK(nw_plan(&(NwPlanInput){ 300, 250, 1, 1, 4 }, &p) && p.scale == 1 && p.grid_zoom == 0);
+    check_thirds();
 }
 
 static void check_slide(void)

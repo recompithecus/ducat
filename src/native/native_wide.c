@@ -46,6 +46,13 @@ static NvVideo s_split_video;
 static NwPausePlate s_pause[NW_PAUSE_PLATES];
 static NwEdge s_edge;
 static uint8_t s_edge_column[MAX_PICTURE_W];
+static NvSource s_page_source[NV_WIDTH * NV_HEIGHT];
+static NvSource s_strip_source[MAX_PICTURE_W * NV_HEIGHT];
+static uint16_t s_strip_bg[MAX_PICTURE_W * NV_HEIGHT];
+static uint8_t s_art_cover[MAX_PICTURE_W * NV_HEIGHT];
+static uint32_t s_art_scratch[MAX_PICTURE_W * (NV_HEIGHT + NW_PLATES_PAD_MAX)];
+static bool s_art_world, s_art_band;
+static int s_art_width;
 
 #define ENTRY_SPLIT 47 /* the HUD split's line in play: the band of a one-segment frame */
 
@@ -137,6 +144,9 @@ static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room,
     static const NvSprite none[1];
     NvRenderOptions bg_only = { 0, none, 0 };
     nv_render(v, &bg_only, s_page_index, s_page_opaque);
+    if (f->art) {
+        nv_render_source(v, &bg_only, s_page_index, s_page_source);
+    }
     int page_x = page * NW_PAGE_PIXELS;
     for (int x = 0; x < NV_WIDTH; x++) {
         int sx = page_x + x - strip_x0;
@@ -146,6 +156,7 @@ static void draw_page(const NwFrame *f, const NvSegment *pf, const NwRoom *room,
         for (int y = 0; y < NV_HEIGHT; y++) {
             s_strip[y * width + sx] = s_page_index[y * NV_WIDTH + x];
             s_strip_opaque[y * width + sx] = s_page_opaque[y * NV_WIDTH + x];
+            s_strip_source[y * width + sx] = f->art ? s_page_source[y * NV_WIDTH + x] : NV_SOURCE_NONE;
         }
     }
 }
@@ -179,6 +190,7 @@ static void edge_fill(const NwFrame *f, int width, NwResult *r)
             }
             s_strip[y * width + x] = s_strip[y * width + sx];
             s_strip_opaque[y * width + x] = s_strip_opaque[y * width + sx];
+            s_strip_source[y * width + x] = s_strip_source[y * width + sx];
             s_edge_column[x] = 1;
             r->edge_pixels++;
         }
@@ -213,6 +225,7 @@ static void merge_margins(int width)
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             s_strip[i] = s_over[i];
+            s_strip_source[i] = NV_SOURCE_NONE;
         }
     }
 }
@@ -233,7 +246,7 @@ static void draw_actors(const NwFrame *f, const NvSegment *pf, int width, NwResu
     int top = band ? 0 : r->playfield_top;
     NwActorCanvas c = { f->video,        pf->ctrl,        pf->mask, r->span.world_x, r->span.guest_x,
                         r->span.room_x0, r->span.room_x1, top,      width,           NULL };
-    if (band) {
+    if (band || f->art) {
         for (int i = 0; i < width * NV_HEIGHT; i++) {
             s_over[i] = 0xFFFF;
         }
@@ -310,6 +323,7 @@ static void draw_residents_over_guest(const NwFrame *f, const NvSegment *pf, int
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             nv_to_argb(&s_over[i], &picture[i], 1);
+            s_art_cover[i] = 1;
         }
     }
 }
@@ -403,6 +417,7 @@ static void fill_band(const NwFrame *f, const NvSegment *pf, const NwSpan *span,
     for (int i = 0; i < width * NV_HEIGHT; i++) {
         if (s_over[i] != 0xFFFF) {
             nv_to_argb(&s_over[i], &picture[i], 1);
+            s_art_cover[i] = 1;
             s_band_under[i / width * NV_WIDTH + i % width - span->guest_x] = 0;
         }
     }
@@ -634,6 +649,9 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         native_picture(f, plan, picture, r);
         return;
     }
+    if (f->art) {
+        memcpy(s_strip_bg, s_strip, (size_t)width * NV_HEIGHT * sizeof *s_strip);
+    }
     if (f->actors) {
         draw_actors(f, pf, width, r);
     }
@@ -644,6 +662,10 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
             picture[y * width + x] = room ? s_strip_argb[y * width + x] : BLACK;
             if (f->band_fill) {
                 s_strip_data[y * width + x] = room;
+            }
+            if (f->art && !room) {
+                s_strip_source[y * width + x] = NV_SOURCE_NONE;
+                s_strip_bg[y * width + x] = 0xFFFF;
             }
         }
     }
@@ -666,6 +688,8 @@ static void compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwR
         draw_residents_over_guest(f, pf, width, r, picture);
     }
     r->wide = true;
+    s_art_world = f->art;
+    s_art_band = r->hud.state == NW_HUD_FILLED;
     const uint8_t *ram = f->game.ram;
     r->kind = ram[DT_ADDR_LAND] >= 5 ? NW_WIDE_PAN : (ram[DT_ADDR_BOSS_FIGHT] & 0x80) ? NW_WIDE_ARENA : NW_WIDE_PLAY;
 }
@@ -684,7 +708,7 @@ NwPlan nw_plan_padded(const NwPlan *plan, int pad_top)
 {
     NwPlan p = *plan;
     p.picture_h += pad_top;
-    p.origin_y -= pad_top * p.scale;
+    p.origin_y -= pad_top * p.scale2 / 2;
     return p;
 }
 
@@ -698,6 +722,24 @@ static unsigned plates_shown(const NwFrame *f, const NwHudSource *src, bool entr
     }
     return f->hud_mode == NW_HUD_MODE_HIDDEN ? f->hud_reveal
                                              : NW_PLATE_BIT(NW_PLATE_PURSE) | NW_PLATE_BIT(NW_PLATE_CLOCK);
+}
+
+/* 2x art: the plates' pixels, drawn a second time into the emptied
+ * s_art_scratch, cover what is under them. */
+static void art_plates(int pad_top, int width)
+{
+    for (int i = 0; i < width * NV_HEIGHT; i++) {
+        s_art_cover[i] |= s_art_scratch[pad_top * width + i] != 0;
+    }
+}
+
+bool nw_compose_art(NwArt *out)
+{
+    for (int i = 0; s_art_world && s_art_band && i < s_art_width * NV_HEIGHT; i++) {
+        s_art_cover[i] |= s_front[i];
+    }
+    *out = (NwArt){ s_art_width, s_strip_source, s_strip_bg, s_art_cover, s_art_band };
+    return s_art_world;
 }
 
 static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
@@ -745,6 +787,11 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
         if (nw_plates_message_ready(g.argb)) {
             nw_plates_message_build(g.argb, s_pause);
             r->plate_pixels = nw_plates_message_draw(&l, s_pause, picture, width, s_front);
+            if (f->art) {
+                memset(s_art_scratch, 0, sizeof s_art_scratch);
+                nw_plates_message_draw(&l, s_pause, s_art_scratch, width, s_front);
+                art_plates(l.pad_top, width);
+            }
             r->message_plates = true;
         }
         return;
@@ -753,6 +800,11 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
         if (nw_plates_pause_ready(g.argb)) {
             nw_plates_pause_build(g.argb, s_pause);
             r->plate_pixels = nw_plates_pause_draw(&l, s_pause, picture, width, s_front);
+            if (f->art) {
+                memset(s_art_scratch, 0, sizeof s_art_scratch);
+                nw_plates_pause_draw(&l, s_pause, s_art_scratch, width, s_front);
+                art_plates(l.pad_top, width);
+            }
             r->pause_plates = true;
         }
         return;
@@ -763,6 +815,11 @@ static void compose_modes(const NwFrame *f, const NwPlan *plan, uint32_t *pictur
     if (r->plates) {
         nw_plates_build(&s_source, s_plates, !f->hud_time_off);
         r->plate_pixels = nw_plates_draw(&l, s_plates, r->plates, picture, width, s_front);
+        if (f->art) {
+            memset(s_art_scratch, 0, sizeof s_art_scratch);
+            nw_plates_draw(&l, s_plates, r->plates, s_art_scratch, width, s_front);
+            art_plates(l.pad_top, width);
+        }
     }
 }
 
@@ -790,6 +847,11 @@ static bool flat(const uint32_t *argb)
 
 void nw_compose(const NwFrame *f, const NwPlan *plan, uint32_t *picture, NwResult *r)
 {
+    s_art_world = false;
+    s_art_width = plan->picture_w <= MAX_PICTURE_W ? plan->picture_w : 0;
+    if (f->art) {
+        memset(s_art_cover, 0, sizeof s_art_cover);
+    }
     if (f->classic || !single_segment(f)) {
         compose_modes(f, plan, picture, r);
         r->flat = flat(f->argb);

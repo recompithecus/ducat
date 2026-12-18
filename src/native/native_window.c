@@ -424,6 +424,7 @@ static bool wide_frame(int ow, int oh, NwShown *wide)
     }
     bool tall = wide_tall();
     nw_window_set_hud(app_present_hud_mode(), dt_enh_get(DT_ENH_INFINITE_TIME) != 0);
+    nw_window_set_art_fit(app_present_art_fit());
     return nw_window_frame(ow, oh, tall ? 8 : 1, tall ? 7 : 1, app_present_guest(), dt_sprites_get(), wide);
 }
 
@@ -461,6 +462,26 @@ static void set_logical_size(int w, int h)
     }
 }
 
+/* Denser art without Widescreen (mods/app_mods.h): the plain 256x240
+ * picture on the art's units (2x: 512x480; 1.5x: 768x720, thirds of a game
+ * pixel, an art pixel two of them), so the window's whole scale keeps game
+ * and art pixels even. A picture of another size (crop, aspect, filter)
+ * stays as it is. */
+static const uint32_t *art_picture(const uint32_t *pic, int *w, int *h)
+{
+    static uint32_t art[9 * NV_WIDTH * NV_HEIGHT];
+    int density = app_mods_art_density();
+    if (density == APP_ART_1X || *w != NV_WIDTH || *h != NV_HEIGHT) {
+        return pic;
+    }
+    AppModsArtFrame f = { pic, NV_WIDTH, NV_HEIGHT, 0, 0, 0, NULL, false, NULL, APP_ART_GAME(density), 1, 0 };
+    if (app_mods_art_compose(&f, art)) {
+        app_mods_art_size(&f, w, h);
+        return art;
+    }
+    return pic;
+}
+
 static void show(void)
 {
     int ow = 0, oh = 0, w, h;
@@ -477,6 +498,7 @@ static void show(void)
         if (!pic || w <= 0 || h <= 0) {
             pic = cyc_render_present(&w, &h);
         }
+        pic = art_picture(pic, &w, &h);
     }
     if (!ensure_texture(w, h)) {
         return;
@@ -630,6 +652,7 @@ static void run_frame(uint8_t pad0, uint8_t pad1)
     nw_window_actors_before_frame();
     if (wide) {
         nw_window_set_hud(app_present_hud_mode(), dt_enh_get(DT_ENH_INFINITE_TIME) != 0);
+        nw_window_set_art_fit(app_present_art_fit());
         nw_window_before_frame();
     }
     player_run_frame(pad0, pad1);

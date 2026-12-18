@@ -69,6 +69,10 @@ my-mod.dtmod
   mod.toml
   tiles/        8x8 PNG replacements, named by tile key
   sprites/      whole object frames, any size, by kind and frame
+  tiles@2x/     16x16 PNG replacements at twice the density (spike, see Denser art)
+  sprites@2x/   whole object frames at twice the density (spike, see Denser art)
+  tiles@1.5x/   12x12 PNG replacements at one and a half times the density (the same)
+  sprites@1.5x/ whole object frames at one and a half times the density (the same)
   palettes/     global.pal, or one per land
   music/        OGG Vorbis or WAV, named by music request id
   sfx/          OGG Vorbis or WAV, named by effect request id
@@ -176,7 +180,98 @@ is drawn where they were, in their place in the drawing order:
 
 A sprite replacement wins over tile replacements and palettes for the pixels it draws. Earlier
 mods in the order win per kind, frame and flip, as for tiles. A file named in another way, or a
-PNG larger than 256x240, refuses the mod with the reason.
+PNG larger than 256x240 (512x480 in `sprites@2x/`, 384x360 in `sprites@1.5x/`), refuses the mod with
+the reason.
+
+### Denser art
+
+Status: spike (2026-12-17), native player only, checked on Linux builds. Art finer than the
+console's pixels, in any RGBA colours, at one of two densities:
+
+| Density | Folders | An art pixel | A tile | A sprite at most |
+|---|---|---|---|---|
+| 2x | `tiles@2x/`, `sprites@2x/` | half a game pixel (a game pixel is 2x2 art pixels) | 16x16 | 512x480, even width and height |
+| 1.5x | `tiles@1.5x/`, `sprites@1.5x/` | two thirds of a game pixel (two game pixels are three art pixels) | 12x12 | 384x360 |
+
+- `tiles@2x/<key>.png`, `tiles@1.5x/<key>.png`: the same key names as `tiles/`.
+- `sprites@2x/<kind>/<frame>_<x>_<y>[_flip].png` and the same under `sprites@1.5x/`: the same names
+  as `sprites/`, with the picture and the anchor in art pixels. A dumped frame becomes a 2x file
+  when its canvas is exactly twice the size and both anchor numbers are doubled.
+- **Anchors are exact, with no rounding.** The picture is placed on a grid on which every edge of
+  a game pixel and of an art pixel lies (halves of a game pixel at 2x, thirds at 1.5x, where an art
+  pixel is two thirds): the top left corner of the anchor's art pixel sits on the top left corner
+  of the game pixel at the object's position. So an anchor of any value works, odd ones too, and a
+  1.5x picture needs no padding to a multiple of 3: an anchor of 17 puts the picture 11 1/3 game
+  pixels left of the object. (Before 1.5x art, an odd 2x anchor was rounded down to the game pixel.)
+  Only what the window can show rounds: see ArtFit below.
+- A pack holds a folder at 1x next to one density above it. A key (a tile key, or a sprite's kind,
+  frame and flip) must be in one folder only: two refuse the mod with the reason, as two files for
+  one key do.
+- **One density above 1x.** A mod with art at both 1.5x and 2x is refused (*The mod has art at 1.5x
+  and at 2x; a mod holds one density above 1x*), and so is a mod whose density differs from that
+  of a mod above it in the list (*The mod's art is at 2x, and a mod above it uses 1.5x; one
+  density above 1x is shown*): the picture is drawn on one grid.
+
+While any denser file is loaded, the window presents the picture on that grid:
+
+- Everything with no denser replacement is the game pixel scaled up (nearest neighbour): plain
+  tiles and sprites, 1x replacements, the HUD and its plates, the menus.
+- A denser sprite replacement is placed, ordered, cut, hidden behind the background, blinked and
+  faded by the rules of "Sprites", one game pixel at a time: a game pixel belongs to the picture
+  where an art pixel that lies in it, wholly or in part, has alpha 128 or more (at 1.5x an art
+  pixel can lie across two game pixels; where the game cuts the picture between them, half of it
+  shows). Inside such a pixel, an art pixel with lower alpha shows what is behind the object at
+  the art's density: the next sprite, else the background, with its denser tile when it has one.
+- A denser tile is drawn for background tiles only: in the game's own 256 columns, and with
+  Widescreen in the margins, the edge fill and the band that Compact and Hidden fill with the
+  world. An art pixel with alpha below 128 shows the plain game pixel. Sprites, plates and margin
+  actors stay in front.
+- **Window scale with Widescreen.** An art pixel is always a whole number of window pixels, the
+  largest that fits the height, and is never stretched.
+  - 2x: a game pixel is twice that. 2688x1216 gives 2 per art pixel (4 per game pixel, where a pack
+    without denser art gets 5), so the picture is 672 game pixels across instead of 537; 1920x1080
+    gives 2 (4 per game pixel, as before).
+  - 1.5x: a game pixel is one and a half times that. When the art pixel is an even number of
+    window pixels (heights from 720, 1440, 2160: 2, 4, 6), game pixels are whole too (3, 6, 9) and
+    everything is even. When it is odd (3 at 1920x1080 and at 2688x1216), `[Game] ArtFit` in
+    `config.ini`, or `--art-fit` for one run, chooses:
+
+    | ArtFit | Art pixel | Game pixel | 1920x1080 | 2688x1216 |
+    |---|---|---|---|---|
+    | `fill` (default) | 3 | 4 and 5 window pixels in turn (4.5) | 1080 rows used, 426 game pixels across | 1080 rows used (68 black above and below), 597 across |
+    | `whole` | 2 | 3, every pixel even | 720 rows used (180 black above and below), 640 across | 720 rows used (248 black above and below), 896 across |
+    | `nearest` | 3 | 6 and 3 in turn: a game pixel is two art pixels or one | as `fill` | as `fill` |
+
+    `fill` keeps the art crisp and as large as the window allows and makes plain game pixels
+    slightly uneven; `whole` keeps every pixel even and makes the picture two thirds the size.
+    `nearest` is the art's own grid stretched over the game's pixels; it is there to compare and
+    looks worst. With Pixel aspect 8:7 the fit is `whole`.
+- Without Widescreen, Integer scaling counts the grid's pixels: the picture is 512x480 at 2x and
+  768x720 at 1.5x (thirds of a game pixel, an art pixel two of them).
+- **The game does not depend on the art.** With Widescreen actors, the objects live in the columns
+  the window shows without denser art (537 at 2688x1216), whatever a pack makes the picture: at 2x
+  the 135 extra columns are drawn but hold no new object until the game reaches them, and with
+  `fill` at 1920x1080 the objects live 27 columns past each side of the 426 shown. A pack therefore
+  leaves the machine's RAM as it is without it (docs/WIDESCREEN.md "Denser art").
+- With no denser file loaded nothing changes: the picture is the one of a build without this.
+
+Limits of the spike (docs/WIDESCREEN.md "2x art" and "Denser art" have the engine side and the results):
+
+- A denser tile used by a sprite (a sprite palette) is not replaced: the sprite stays as the game
+  draws it. Use `sprites@2x/` or `sprites@1.5x/` for objects.
+- Widescreen's margin actors are the game's 8x8 sprites: an object with a sprite replacement (at
+  any density) shows it only inside the game's 256 columns. Scrooge is always inside them.
+- In a row scroll (the vine, a fall to another row) the margins show plain tiles.
+- Palette mods do not reach the margins (as before), so a denser tile there is found by the
+  machine's palette.
+- A picture the presentation changes (Crop overscan, Pixel aspect 8:7, Sharp or Smooth pixels
+  without Widescreen) is shown at 1x: a denser sprite with one art pixel for each game pixel, a
+  denser tile as the plain tile.
+- `fill` and `nearest` keep their uneven game pixels in place on the window, so a plain pixel of
+  the world changes width (4 to 5 window pixels with `fill`) as the world scrolls under it.
+- 1.5x without Widescreen is the 768x720 picture only: at 1920x1080 it is shown at 1 window pixel
+  per grid pixel (3 per game pixel), like `whole`.
+- `--mods-dump` writes 1x templates only.
 
 ### Palettes
 
@@ -669,7 +764,7 @@ save a fix. Only the scripts of mods loaded at start reload: a mod that had no
 |---|---|
 | `core/` | Knows no game. `fm_mods.h` is its interface: the package format and catalogue (`fm_catalog.c`: folders, `mod.toml`, order, switches, restart check), the archive and folder reader (`fm_archive.c`), PNG, OGG, WAV and deflate on stb (`fm_codec.c`) and the Lua sandbox with the generic script API (`fm_script.c`: `dt.on`, cancel, `dt.ai`, log, limits, hot reload; `fm_script_state.c`: `dt.state`, `dt.set`, `dt.tune` and the queries over the fields, tunables and records the game describes, with the records' handle methods; `fm_script_show.c`: toast and `dt.draw`; `fm_script_store.c`: store; `fm_script_internal.h`: what they share) |
 | `nes/` | NES games: tile keys, the replacement tile table, `.pal` palettes and tile templates (`fm_nes.c`) |
-| `ducktales/` | This game: what the assets mean and how they are loaded (`dt_mods.c`), painted (`dt_mods_picture.c`, with the toast and `dt.draw` overlay), the sprite replacements and their dump (`dt_mods_sprites.c`) and mixed (`dt_mods_audio.c`); the event list, the `dt.state` and writable fields, the tunables, the queries and their handles, the `dt.ai` kinds (`o:despawn()` runs the decompiled `Obj_Despawn` and `dt.spawn` `Obj_FindFreeSlot` and `Obj_SpawnTemplate`, through `Decomp_Outside`), `dt.level.set` (`Level_EditCell`) and the store folder (`dt_mods_script.c`) |
+| `ducktales/` | This game: what the assets mean and how they are loaded (`dt_mods.c`), painted (`dt_mods_picture.c`, with the toast and `dt.draw` overlay), the sprite replacements and their dump (`dt_mods_sprites.c`), the picture on the grid of denser art (`dt_mods_art.c`) and mixed (`dt_mods_audio.c`); the event list, the `dt.state` and writable fields, the tunables, the queries and their handles, the `dt.ai` kinds (`o:despawn()` runs the decompiled `Obj_Despawn` and `dt.spawn` `Obj_FindFreeSlot` and `Obj_SpawnTemplate`, through `Decomp_Outside`), `dt.level.set` (`Level_EditCell`) and the store folder (`dt_mods_script.c`) |
 | `app_mods.h` | The interface the hosts and the menu call |
 
 Both hosts and the native player call the same entry points:
@@ -684,6 +779,16 @@ Both hosts and the native player call the same entry points:
   the slot's sprites; their pixels are marked so the tile and palette painting leaves them alone.
   With No sprite flicker off it composes the OAM in its own order only while a replaced object is
   on screen, and presents the machine's picture otherwise.
+- **Denser art.** The game-pixel picture stays what every layout is made from. Beside it, tables
+  say what a game pixel shows on the art's grid: the compositor's for its denser sprite
+  replacements (their game pixel carries alpha `0xFE`, so the pixel is recognised wherever the
+  presentation copies it), the tile painting's for the background tiles of the game's frame, and
+  the Widescreen window's for the level data in the margins (`nw_compose_art`). An entry names the
+  art picture and the unit of it under the game pixel's corner (a game pixel is 2 units and an art
+  pixel 1 at 2x; 3 and 2 at 1.5x). The window scales the finished picture to its grid (a whole
+  number of grid pixels per game pixel, or with ArtFit `fill` the window's own pixels), then draws,
+  under each output pixel of a game pixel that still shows what its entry expects and has nothing
+  drawn over it, the entry's art pixel there (`app_mods_art_compose`).
 - **Sound.** At the end of each frame the sound driver's request ids in RAM start and stop the
   replacements; the mixer mutes the channels the driver gave the request and adds the decoded file.
 - **Scripts.** Each mod gets its own `lua_State` with a capped allocator and a count hook. A game

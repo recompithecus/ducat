@@ -10,6 +10,11 @@
  *              is neither Land Select's nor the title's, else global.pal
  *   sprites    a pixel a sprite replacement drew (keep) is left as it is:
  *              that object's art wins over tile replacements and palettes
+ *   denser     a background tile with a 16x16 or 12x12 replacement
+ *   tiles      (tiles@2x/, tiles@1.5x/) is
+ *              left as the game draws it here, and entered in the guest's
+ *              art table instead (dt_mods_art.c), also under a sprite
+ *              replacement's pixels; a sprite's tile stays as the game draws it
  *   dump       --mods-dump: every tile drawn, once (fm_nes.h); the object
  *              frames are dt_mods_sprites.c's
  *   overlay    the scripts' toast and dt.draw, drawn with cyc_overlay
@@ -157,9 +162,11 @@ void app_mods_video_apply(const NvVideo *video, const NvRenderOptions *options, 
     s_painted_palette = pal;
     const uint32_t *base = nv_palette_argb();
     const bool tiles = fm_nes_tile_count() || fm_nes_dumping();
+    AppModsArt *twice = dt_mods_art_tiles();
     for (int p = 0; p < NV_WIDTH * NV_HEIGHT; p++) {
         uint16_t i = index[p] & 0x1FF;
-        if (argb[p] != base[i] || (keep && keep[p])) {
+        bool kept = keep && keep[p];
+        if ((argb[p] != base[i] || kept) && !(kept && twice)) {
             continue;
         }
         uint32_t out = pal ? pal[i] : base[i];
@@ -176,7 +183,9 @@ void app_mods_video_apply(const NvVideo *video, const NvRenderOptions *options, 
                 fm_nes_dump_tile(&video->chr[tile * 16], group >= 4, hashes[tile], palette, base);
             }
             const FmNesTile *art = cache[slot];
-            if (art) {
+            if (art && art->w != 8 && twice && group < 4) {
+                twice[p] = dt_mods_art_tile(art, NV_SOURCE_ROW(s), NV_SOURCE_COLUMN(s), out);
+            } else if (art && art->w == 8 && !kept) {
                 uint32_t c =
                     art->argb[(int)NV_SOURCE_ROW(s) * art->h / 8 * art->w + (int)NV_SOURCE_COLUMN(s) * art->w / 8];
                 if ((c >> 24) >= 0x80) {
@@ -184,6 +193,8 @@ void app_mods_video_apply(const NvVideo *video, const NvRenderOptions *options, 
                 }
             }
         }
-        argb[p] = out;
+        if (!kept) {
+            argb[p] = out;
+        }
     }
 }

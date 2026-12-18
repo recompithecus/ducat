@@ -131,6 +131,7 @@ typedef struct {
     bool hud_time_off;              /* Compact and Hidden: the clock plate without TIME (Infinite time) */
     bool edge_off;                  /* no edge fill (ducktales_native --wide-edge off, to compare): black beside a
                                        room narrower than the picture, as before */
+    bool art;                       /* 2x art: keep what nw_compose_art gives (the window, mods/app_mods.h) */
 } NwFrame;
 
 /* What made a frame wide (docs/WIDESCREEN.md "Continuity"). */
@@ -185,6 +186,21 @@ int nw_compose_rows(int hud_mode, const NwPlan *plan);
 
 /* Compose the picture (plan->picture_w x nw_compose_rows ARGB). */
 void nw_compose(const NwFrame *frame, const NwPlan *plan, uint32_t *picture, NwResult *result);
+
+/* 2x art (NwFrame.art): what the last composition knows beyond its picture,
+ * for the art pass over it (native_wide_window.c). False when it was not
+ * wide from one map row (a row scroll, a centred guest frame). */
+typedef struct {
+    int width;              /* the picture's columns */
+    const NvSource *source; /* width x 240: the tile of each background pixel of the level data's picture,
+                               NV_SOURCE_NONE where it has none or a margin sprite was drawn over it */
+    const uint16_t *index;  /* width x 240: that picture's colour index before any sprite, 0xFFFF outside it */
+    const uint8_t *cover;   /* width x 240: 1 where a sprite or a plate was drawn over the level data's
+                               picture or the guest frame after they were placed */
+    bool band;              /* the lines above the playfield show the level data's picture */
+} NwArt;
+
+bool nw_compose_art(NwArt *out);
 
 /* The plan of a composed picture with pad_top rows above its 240 lines: its
  * height and origin moved up by them. */

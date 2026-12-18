@@ -55,6 +55,16 @@
  *               order, 8 sprites a line, the replaced slots' entries swapped
  *               for their pictures; the machine's own picture is shown as
  *               long as no replaced slot is on screen
+ *   denser art  a replacement from sprites@2x/ or sprites@1.5x/
+ *               (AppModsSprite.density) is placed on the art's units
+ *               (app_mods.h: its anchor's top left corner on the corner of
+ *               the object's position, exactly, whatever the anchor) and
+ *               cut by the same rules, a game pixel at a time: the pixel is
+ *               the art's where any art pixel that lies in it, wholly or in
+ *               part, is opaque. Its game pixel carries alpha 0xFE, and the
+ *               art table (app_mods_art_begin) gets its art, the fade and
+ *               what shows behind it (the next sprite, else the
+ *               background), for the denser picture (dt_mods_art.c)
  *   dump        --mods-dump: every slot frame in the list is drawn unflipped
  *               with the lines' pattern table and palettes, once
  */
@@ -78,8 +88,9 @@
 #define HUD_RECORDS  16
 #define LIST_MAX     (64 + 3 * HUD_RECORDS + DT_OBJ_SLOTS * SLOT_SPRITES)
 
-/* An OAM sprite, or with art a sprite replacement: art column c of row r
- * at (left + step * c, top + r), rows above clip cut, attr bit 5 behind;
+/* An OAM sprite, or with art a sprite replacement: in the art's units
+ * (app_mods.h), unit u of an art row is at unit left + step * u of the line
+ * and its rows start at unit top; rows above clip cut, attr bit 5 behind;
  * pieces are the sprites it replaces, counted for the line limit. */
 typedef struct Sprite {
     uint8_t y, tile, attr, x;
@@ -115,7 +126,20 @@ static uint8_t s_last_oam[256];
 static bool s_last_valid;
 static uint32_t s_background[256 * 240];
 static uint8_t s_keep[256 * 240];
-static int s_fade; /* $10 steps the shown sprite colours are below the master palette, 0-4 */
+static int s_fade;        /* $10 steps the shown sprite colours are below the master palette, 0-4 */
+static AppModsArt *s_art; /* the picture's denser art table, NULL at APP_ART_1X */
+
+/* One line's columns while it is drawn, front first: hi is the denser art a
+ * sprite replacement put there (lx, ly: its unit under the column's corner),
+ * below (1, or 2 behind the background) and under the next sprite behind
+ * it. */
+typedef struct {
+    uint32_t color[256], under[256];
+    uint8_t taken[256], behind[256], art[256], below[256];
+    const AppModsSprite *hi[256];
+    int16_t lx[256], ly[256];
+    int8_t step[256];
+} Line;
 
 /* ---- the builder's rules on a saved RAM image ---- */
 
@@ -341,10 +365,11 @@ static int add_slot(const Replay *r, int s, int count, Sprite *list, int n, int 
     bool mirror;
     const AppModsSprite *art = app_mods_sprite(f->kind, f->id, f->flip, &mirror);
     if (art) {
+        int game = APP_ART_GAME(art->density), pixel = APP_ART_PIXEL(art->density);
         list[n] = (Sprite){ 0xFF, 0, f->behind ? 0x20 : 0, 0, false, art };
-        list[n].left = mirror ? f->x + flip_axis(f->id) - 1 + art->ax : f->x - art->ax;
+        list[n].left = mirror ? game * (f->x + flip_axis(f->id)) - 1 + pixel * art->ax : game * f->x - pixel * art->ax;
         list[n].step = mirror ? -1 : 1;
-        list[n].top = f->y + 1 - art->ay;
+        list[n].top = game * (f->y + 1) - pixel * art->ay;
         list[n].clip = f->band ? DT_HUD_BAND_Y + 1 : 0;
         list[n].pieces = r->slot[s];
         list[n].piece_n = count;
@@ -427,6 +452,94 @@ static int sprite_fade(const uint8_t *ram)
     return fade > 4 ? 4 : fade;
 }
 
+/* A sprite pixel at column px: in front when nothing took the column,
+ * else what shows behind a 2x art pixel there. */
+static bool put(Line *l, int px, uint32_t color, bool behind)
+{
+    if (!l->taken[px]) {
+        l->taken[px] = 1;
+        l->behind[px] = behind;
+        l->color[px] = color;
+        return true;
+    }
+    if (l->hi[px] && !l->below[px]) {
+        l->below[px] = (uint8_t)(1 + behind);
+        l->under[px] = color | 0xFF000000u;
+    }
+    return false;
+}
+
+/* The colour of the game pixel whose top left unit is unit (lx, ly) of a
+ * (step: its next unit to the right): the first opaque art pixel's among
+ * those its units lie in, 0 when none is. */
+static uint32_t art_color(const AppModsSprite *a, int lx, int ly, int step)
+{
+    int game = APP_ART_GAME(a->density), pixel = APP_ART_PIXEL(a->density);
+    for (int i = 0; i < game * game; i++) {
+        int ux = lx + step * (i % game), uy = ly + i / game;
+        if (ux < 0 || uy < 0 || ux / pixel >= a->w || uy / pixel >= a->h) {
+            continue;
+        }
+        uint32_t c = a->argb[uy / pixel * a->w + ux / pixel];
+        if ((c >> 24) >= 0x80) {
+            return c;
+        }
+    }
+    return 0;
+}
+
+static int floor_div(int a, int b)
+{
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+/* A sprite replacement's row on line y (h: the line's sprite height): its
+ * pieces count for the line limit, and the columns only pieces past the
+ * limit cover are left out. */
+static void draw_art(Line *l, const Sprite *s, int y, int h, int limit, uint8_t mask, int *on_line)
+{
+    const AppModsSprite *a = s->art;
+    int game = APP_ART_GAME(a->density), pixel = APP_ART_PIXEL(a->density), ly = game * y - s->top;
+    uint8_t cut[256] = { 0 };
+    for (int i = 0; i < s->piece_n; i++) {
+        const Sprite *p = &s->pieces[i];
+        int pr = y - (p->y + 1);
+        if (p->y >= 0xEF || pr < 0 || pr >= h) {
+            continue;
+        }
+        uint8_t mark = ++*on_line > limit && limit ? 1 : 2;
+        for (int c = 0; c < 8 && p->x + c < 256; c++) {
+            cut[p->x + c] = cut[p->x + c] > mark ? cut[p->x + c] : mark;
+        }
+    }
+    if (ly + game <= 0 || ly >= pixel * a->h || y < s->clip) {
+        return;
+    }
+    /* the game columns the art's units 0 to pixel * w - 1 reach, left to right */
+    int far = s->left + s->step * (pixel * a->w - 1);
+    int px0 = floor_div(s->step > 0 ? s->left : far, game), px1 = floor_div(s->step > 0 ? far : s->left, game);
+    for (int px = px0 < 0 ? 0 : px0; px <= px1 && px <= 255; px++) {
+        int lx = s->step * (game * px - s->left);
+        uint32_t rgb = art_color(a, lx, ly, s->step), keep = (uint32_t)(4 - s_fade);
+        if (cut[px] == 1 || (px < 8 && !(mask & 0x04)) || (rgb >> 24) < 0x80) {
+            continue;
+        }
+        uint32_t color = (a->density != APP_ART_1X ? 0xFE000000u : 0xFF000000u) |
+                         ((rgb >> 16 & 0xFF) * keep / 4) << 16 | ((rgb >> 8 & 0xFF) * keep / 4) << 8 |
+                         (rgb & 0xFF) * keep / 4;
+        if (!put(l, px, color, (s->attr & 0x20) != 0)) {
+            continue;
+        }
+        l->art[px] = 1;
+        if (a->density != APP_ART_1X && s_art) {
+            l->hi[px] = a;
+            l->lx[px] = (int16_t)lx;
+            l->ly[px] = (int16_t)ly;
+            l->step[px] = (int8_t)s->step;
+        }
+    }
+}
+
 /* limit: sprites a line shows (8 on the console), 0 for no limit; a sprite
  * replacement counts as its sprites on the line, and the columns only its
  * sprites past the limit cover are left out of it there. s_keep marks the
@@ -448,40 +561,15 @@ static int draw(uint32_t *out, const Sprite *list, int n, uint16_t hud_table, in
         bool tall = cyc_render_line_sprite16(y);
         int h = tall ? 16 : 8, on_line = 0;
         uint16_t table = cyc_render_line_sprite_table(y);
-        uint32_t color[256];
-        uint8_t taken[256] = { 0 }, behind[256], art[256] = { 0 };
+        static Line l;
+        memset(l.taken, 0, sizeof l.taken);
+        memset(l.art, 0, sizeof l.art);
+        memset(l.below, 0, sizeof l.below);
+        memset(l.hi, 0, sizeof l.hi);
         for (int i = 0; i < n; i++) {
             const Sprite *s = &list[i];
             if (s->art) {
-                int r = y - s->top;
-                uint8_t cut[256] = { 0 };
-                for (int k = 0; k < s->piece_n; k++) {
-                    const Sprite *p = &s->pieces[k];
-                    int pr = y - (p->y + 1);
-                    if (p->y >= 0xEF || pr < 0 || pr >= h) {
-                        continue;
-                    }
-                    uint8_t mark = ++on_line > limit && limit ? 1 : 2;
-                    for (int c = 0; c < 8 && p->x + c < 256; c++) {
-                        cut[p->x + c] = cut[p->x + c] > mark ? cut[p->x + c] : mark;
-                    }
-                }
-                if (r < 0 || r >= s->art->h || y < s->clip) {
-                    continue;
-                }
-                const uint32_t *row = &s->art->argb[r * s->art->w];
-                for (int c = 0; c < s->art->w; c++) {
-                    int px = s->left + s->step * c;
-                    if (px < 0 || px > 255 || taken[px] || cut[px] == 1 || (px < 8 && !(mask & 0x04)) ||
-                        (row[c] >> 24) < 0x80) {
-                        continue;
-                    }
-                    uint32_t rgb = row[c], keep = (uint32_t)(4 - s_fade);
-                    taken[px] = art[px] = 1;
-                    behind[px] = (s->attr & 0x20) != 0;
-                    color[px] = 0xFF000000u | ((rgb >> 16 & 0xFF) * keep / 4) << 16 |
-                                ((rgb >> 8 & 0xFF) * keep / 4) << 8 | (rgb & 0xFF) * keep / 4;
-                }
+                draw_art(&l, s, y, h, limit, mask, &on_line);
                 continue;
             }
             int r = y - (s->y + 1);
@@ -498,7 +586,7 @@ static int draw(uint32_t *out, const Sprite *list, int n, uint16_t hud_table, in
                 if (px > 255) {
                     break;
                 }
-                if (taken[px] || (px < 8 && !(mask & 0x04))) {
+                if ((l.taken[px] && !l.hi[px]) || (px < 8 && !(mask & 0x04))) {
                     continue;
                 }
                 int bit = (s->attr & 0x40) ? c : 7 - c;
@@ -506,16 +594,23 @@ static int draw(uint32_t *out, const Sprite *list, int n, uint16_t hud_table, in
                 if (!v) {
                     continue;
                 }
-                taken[px] = 1;
-                behind[px] = (s->attr & 0x20) != 0;
-                color[px] = cyc_render_color(16 + (s->attr & 3) * 4 + v);
+                put(&l, px, cyc_render_color(16 + (s->attr & 3) * 4 + v), (s->attr & 0x20) != 0);
             }
         }
         crowded += on_line > 8;
         for (int x = 0; x < 256; x++) {
-            if (taken[x] && !(behind[x] && opaque[y * 256 + x])) {
-                line[x] = color[x];
-                s_keep[y * 256 + x] = art[x];
+            int p = y * 256 + x;
+            if (!l.taken[x] || (l.behind[x] && opaque[p])) {
+                continue;
+            }
+            line[x] = l.color[x];
+            s_keep[p] = l.art[x];
+            if (l.hi[x]) {
+                bool below = l.below[x] && !(l.below[x] == 2 && opaque[p]);
+                const AppModsSprite *a = l.hi[x];
+                s_art[p] = (AppModsArt){ a->argb,         (int16_t)a->w, (int16_t)a->h,
+                                         l.lx[x],         l.ly[x],       l.step[x],
+                                         (uint8_t)s_fade, l.color[x],    below ? l.under[x] : bg[x] };
             }
         }
     }
@@ -569,6 +664,7 @@ static int compose(uint32_t *out, int width, int height, int native_x0, const ui
 {
     (void)native_x0;
     (void)user;
+    s_art = app_mods_art_begin();
     if (!s_on || width != 256 || height != 240 || !load_prg() || !cyc_render_background(s_background)) {
         s_stats.declined++;
         if (s_log) {

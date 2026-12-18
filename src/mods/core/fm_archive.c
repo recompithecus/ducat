@@ -148,15 +148,27 @@ void fm_list_dir(const char *dir, void (*fn)(void *user, const char *name, bool 
     FindClose(h);
 }
 #else
+/* The callers join paths with the Windows separator: path with '/' for it. */
+static const char *slashed(const char *path, char *out, size_t cap)
+{
+    snprintf(out, cap, "%s", path);
+    for (char *c = out; *c; c++) {
+        *c = *c == '\\' ? '/' : *c;
+    }
+    return out;
+}
+
 FILE *fm_open_file(const char *path, const char *mode)
 {
-    return fopen(path, mode);
+    char native[2048];
+    return fopen(slashed(path, native, sizeof native), mode);
 }
 
 bool fm_is_dir(const char *path)
 {
+    char native[2048];
     struct stat st;
-    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+    return stat(slashed(path, native, sizeof native), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
 bool fm_make_dir(const char *path)
@@ -164,8 +176,11 @@ bool fm_make_dir(const char *path)
     if (fm_is_dir(path)) {
         return true;
     }
-    char parent[1024];
-    snprintf(parent, sizeof parent, "%s", path);
+    char parent[2048];
+    path = slashed(path, parent, sizeof parent);
+    char native[2048];
+    snprintf(native, sizeof native, "%s", path);
+    path = native;
     char *slash = strrchr(parent, '/');
     if (slash && slash > parent && slash[1]) {
         *slash = 0;
@@ -176,6 +191,8 @@ bool fm_make_dir(const char *path)
 
 void fm_list_dir(const char *dir, void (*fn)(void *user, const char *name, bool folder), void *user)
 {
+    char native[2048];
+    dir = slashed(dir, native, sizeof native);
     DIR *d = opendir(dir);
     if (!d) {
         return;

@@ -51,6 +51,7 @@
 #include "native/native_wide_objects.h"
 #include "native/native_wide_residents.h"
 #include "native/native_wide_watch.h"
+#include "native/native_wide_window_actors.h"
 
 #include "decomp/decomp.h"
 #include "ducktales/events.h"
@@ -232,6 +233,7 @@ static int usage(const char *self)
             "       [--start-lives 0-9|off] [--easy-pogo on|off] [--no-sprite-flicker on|off]\n"
             "       [--music-under-effects on|off] [--overlap-effects on|off] [--widescreen on|off]\n"
             "       [--widescreen-actors on|off] [--hud original|compact|hidden]\n"
+            "       [--art-fit fill|whole|nearest] [--actor-edges window|shown]\n"
             "       [--mods on|off] [--mods-dir DIR] [--mods-order ID:on|off,...] [--mods-dump DIR]\n",
             self);
     return 2;
@@ -243,7 +245,7 @@ int ducktales_host_main(int argc, char **argv)
     AudioSim sim;
     player_parse_audio_sim("refresh=0", &sim);
     long exit_after = -1, present_every = 1, frames = -1, state_check = -1;
-    int lag = -1, widescreen = -1, widescreen_actors = -1, hud_mode = -1;
+    int lag = -1, widescreen = -1, widescreen_actors = -1, hud_mode = -1, art_fit = -1, shown_edges = 0;
     bool hidden = false, uncapped = false, mod_ok = false;
 
     struct {
@@ -297,6 +299,10 @@ int ducktales_host_main(int argc, char **argv)
             widescreen_actors = !strcmp(argv[++i], "on");
         } else if (!strcmp(a, "--hud") && v && app_present_parse_hud_mode(v, &hud_mode)) {
             i++;
+        } else if (!strcmp(a, "--art-fit") && v && app_present_parse_art_fit(v, &art_fit)) {
+            i++;
+        } else if (!strcmp(a, "--actor-edges") && v && (!strcmp(v, "window") || !strcmp(v, "shown"))) {
+            shown_edges = !strcmp(argv[++i], "shown");
         } else if (!strcmp(a, "--lag") && v && !strcmp(v, "none")) {
             lag = NATIVE_LAG_NONE, i++;
         } else if (!strcmp(a, "--lag") && v && !strcmp(v, "faithful")) {
@@ -342,6 +348,8 @@ int ducktales_host_main(int argc, char **argv)
         app_present_override_widescreen(widescreen);
         app_present_override_widescreen_actors(widescreen_actors);
         app_present_override_hud_mode(hud_mode);
+        app_present_override_art_fit(art_fit);
+        nw_window_actors_shown_edges(shown_edges != 0);
     } else {
         ducktales_host_set_decompiled(false);
     }

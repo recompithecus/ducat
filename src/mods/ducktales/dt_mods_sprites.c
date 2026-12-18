@@ -9,6 +9,9 @@
  *             digits, and the anchor (the pixel at the object's position) in
  *             decimal; _flip before .png is the art for the flipped frame,
  *             else the plain art is mirrored about the game's own axis
+ *   denser    the same names under sprites@2x/ or sprites@1.5x/: the
+ *             picture and its anchor are in art pixels, two to a game pixel
+ *             or three to two (docs/MODS.md "Denser art")
  *   table     first added wins (mods are added top first)
  *   dump      --mods-dump: every frame drawn, once, as DIR/sprites/<kind>/
  *             <frame>_<x>_<y>.png, unflipped, in the colours it was drawn in
@@ -64,12 +67,33 @@ static const char *number(const char *s, int *out)
     return c;
 }
 
-bool dt_mods_sprite_key(const char *name, uint8_t *kind, uint8_t *frame, bool *flip, int *ax, int *ay)
+int dt_mods_art_folder(const char *name, const char *base, const char **rest)
 {
-    if (_strnicmp(name, "sprites/", 8)) {
+    static const struct {
+        const char *suffix;
+        int density;
+    } FOLDERS[] = { { "/", APP_ART_1X }, { "@1.5x/", APP_ART_1_5X }, { "@2x/", APP_ART_2X } };
+
+    size_t n = strlen(base);
+    if (_strnicmp(name, base, n)) {
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof FOLDERS / sizeof FOLDERS[0]; i++) {
+        size_t len = strlen(FOLDERS[i].suffix);
+        if (!_strnicmp(name + n, FOLDERS[i].suffix, len)) {
+            *rest = name + n + len;
+            return FOLDERS[i].density;
+        }
+    }
+    return 0;
+}
+
+bool dt_mods_sprite_key(const char *name, uint8_t *kind, uint8_t *frame, bool *flip, int *ax, int *ay, int *density)
+{
+    const char *s;
+    if (!(*density = dt_mods_art_folder(name, "sprites", &s))) {
         return false;
     }
-    const char *s = name + 8;
     int k = hex2(s), f = s[2] == '/' ? hex2(s + 3) : -1;
     if (k < 0 || f < 0 || s[5] != '_') {
         return false;
@@ -107,6 +131,7 @@ bool dt_mods_sprite_insert(uint8_t kind, uint8_t frame, bool flip, const AppMods
     }
     s_entries = grown;
     s_entries[s_count++] = (Entry){ kind, frame, flip, *art };
+    dt_mods_art_loaded(art->density);
     return true;
 }
 

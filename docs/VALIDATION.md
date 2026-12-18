@@ -1044,6 +1044,31 @@ equals e0342af in picture and RAM on five cases; the title, the rope shaft, the 
 Transylvania arena equal each branch's own pictures, and the Amazon's row 0 with Simon's settings
 equals `local/invisible-blocks` in RAM with the edge fill beside the room.
 
+## 2x art (2026-12-17)
+
+A spike on aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: 2x art". Builds and 14 unit
+tests: ok; `tests/wide_routes_test.py` 6 of 6; clang-format: no change. In the window, with no 2x
+pack, the picture and the RAM equal 1d3e50c's code on 500 of 500 frames of the Amazon's first room at
+2688x1216 and 1920x1080, with Widescreen off and with Widescreen, actors and Compact. With a
+placeholder 2x pack the picture is wide on 500 of 500 frames at both shapes; at 1920x1080 the RAM
+equals the run without the pack, and at 2688x1216 it differs because the picture is 672 columns
+wide instead of 537. A 1x pack (tiles and Scrooge's sprite frames) gives the picture and the RAM of
+1d3e50c with the Linux path fix alone on 500 of 500 frames, Widescreen off and on. Not run: the
+sprite and mods tests of the Windows builds (`tests/sprites_test.py`, `tests/mods_test.py`) and the
+cycle host, although the sprite compositor's line drawing (`host/ducktales_sprites.c`) changed
+shape.
+
+## 1.5x art (2026-12-17)
+
+A spike on aka, results in [WIDESCREEN.md](WIDESCREEN.md) "Results: 1.5x art". Builds and 14 unit
+tests: ok; `tests/wide_routes_test.py` 6 of 6; clang-format: no change. In the window, with
+Widescreen, actors and Compact, on 780 frames of the Amazon's first room at 2688x1216 and
+1920x1080: with no pack, with a 1x pack and with a 2x pack (its actors' edges as before), the
+pictures, the RAM and the objects log equal e44c6f3's. With a 2x or a 1.5x pack, at every fit, the
+RAM and the objects log equal the run without a pack at the same window, because Widescreen actors'
+edges now come from the window's plan without denser art. Not run: 1.5x tiles, the sprite and mods
+tests of the Windows builds, the cycle host, the ARM64 build.
+
 ## Not verified
 
 - The full `tests/verify_routes.py`, `tests/enhancements_test.py` and `tests/decomp_test.py` on

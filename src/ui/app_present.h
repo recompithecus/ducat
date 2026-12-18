@@ -86,6 +86,8 @@ typedef struct {
     int widescreen;        /* bool: saved choice; app_present_widescreen() is the one in force */
     int widescreen_actors; /* bool: saved choice; app_present_widescreen_actors() is the one in force */
     int hud_mode;          /* AppHudMode: saved choice; app_present_hud_mode() is the one in force */
+    int art_fit;           /* NwArtFit (native/native_wide_plan.h): saved choice; app_present_art_fit() is the
+                              one in force */
 } AppPresentation;
 
 void app_present_get(AppPresentation *out);
@@ -130,6 +132,15 @@ const char *app_present_hud_mode_name(void);
 bool app_present_parse_hud_mode(const char *name, int *mode);
 /* --hud: this run only (-1 clears), as app_present_override_widescreen. */
 void app_present_override_hud_mode(int mode);
+
+/* What 1.5x art does with Widescreen where its pixels are an odd number of
+ * window pixels (docs/MODS.md "Denser art"): an --art-fit value for this
+ * run, else the saved [Game] ArtFit = fill (default), whole or nearest. */
+int app_present_art_fit(void);
+/* fill, whole or nearest into *fit; false for another name. */
+bool app_present_parse_art_fit(const char *name, int *fit);
+/* --art-fit: this run only (-1 clears), as app_present_override_widescreen. */
+void app_present_override_art_fit(int fit);
 
 /* The guest frame (256x240) as the window would show it before the crop and
  * scaling: cyc_render_present with the clean HUD split when it is on. */

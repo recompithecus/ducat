@@ -45,8 +45,9 @@ extern "C" {
 #endif
 
 typedef struct {
-    const uint32_t *pixels; /* w x h ARGB game pixels */
+    const uint32_t *pixels; /* w x h ARGB game pixels (with denser art loaded: the pixels of the plan's grid) */
     int w, h;
+    int columns;                    /* the picture's width in game pixels */
     int dst_x, dst_y, dst_w, dst_h; /* drawable pixels it is drawn to */
     NwResult result;                /* the composition's result (wide or why not) */
 } NwShown;
@@ -66,6 +67,10 @@ void nw_window_set_actors(const NwWindowActors *actors);
  * (Infinite time: NwFrame.hud_time_off); a change composes the picture
  * again. */
 void nw_window_set_hud(int hud_mode, bool time_off);
+
+/* What 1.5x art does in a window where its pixels are an odd number of
+ * window pixels (NwArtFit, native_wide_plan.h; NW_ART_FILL until set). */
+void nw_window_set_art_fit(int fit);
 
 /* Around each machine frame while the picture is in force: the RAM before it
  * (the frame before's, which the shown OAM was built from) and the reveal

@@ -35,6 +35,11 @@ extern "C" {
 void nw_window_actors_enable(bool on);
 bool nw_window_actors_on(void);
 void nw_window_actors_before_frame(void);
+/* true: the objects' edges are the shown picture's, also when denser art
+ * makes it wider than the window's picture without it (to measure; the
+ * machine then depends on the art's density). */
+void nw_window_actors_shown_edges(bool on);
+
 /* guest and hud_records as nw_window_frame (native_wide_window.h). */
 void nw_window_actors_after_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,
                                   bool hud_records);
