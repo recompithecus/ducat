@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from . import checks, labels, paint, rig
-from .project import ArtError
+from .project import ArtError, scale_tag
 from .recipe import load_recipe
 
 EXIT_PASS, EXIT_USAGE, EXIT_FAIL = 0, 2, 3
@@ -30,15 +30,19 @@ def render_frame(project, recipe, fid):
     """(base on the grown canvas, frame on the grown canvas, render)."""
     raw = project.base(fid, raw=True)
     frame = labels.load_frame(project, fid)
-    problems = labels.validate(frame, raw, set(recipe.by_label))
+    problems = labels.validate(frame, raw, set(recipe.by_label)) if frame.rows else []
     if problems:
         more = f' (+{len(problems) - 8} more)' if len(problems) > 8 else ''
         raise ArtError(f'frames/{raw.fid}.toml: ' + '; '.join(problems[:8]) + more)
     base = project.base(fid)
     frame = labels.padded(frame, base.pad)
     if frame.places:
-        shape = (base.rgba.shape[0] * 2, base.rgba.shape[1] * 2)
-        return base, frame, rig.render(frame, recipe, shape, (base.pad[0] * 2, base.pad[1] * 2))
+        return base, frame, rig.render(frame, recipe, base.art_shape, base.pad_art[:2], base.scale)
+    if base.scale != 2:
+        raise ArtError(
+            f'frames/{raw.fid}.toml: a traced frame (no [[place]]) needs scale 2; at scale {base.scale:g} '
+            'build the frame from parts'
+        )
     return base, frame, paint.render(frame, recipe)
 
 
@@ -108,6 +112,9 @@ def check_all(project, fids=None):
                 out.append(checks.check_volume(rendered[a], rendered[b], recipe, limits, f'{anim}: {a}-{b}'))
             if fid in (a, b) and r.rig is not None and rendered[a][2].rig and rendered[b][2].rig:
                 out.append(checks.check_walk(rendered[a][2], rendered[b][2], recipe, limits, f'{anim}: {a}-{b}'))
+        fixed_ref = next((v for v in rendered.values() if v[2].rig is not None), None)
+        if r.rig is not None and recipe.rig.get('fixed') and fixed_ref is not None:
+            out.append(checks.check_fixed(r, fixed_ref[2], base, fixed_ref[0], recipe))
         if r.rig is not None:
             for anim, spec in project.anims().items():
                 seq = [rendered[f][2] for f in spec['frames'] if f in rendered and rendered[f][2].rig]
@@ -124,6 +131,19 @@ def check_all(project, fids=None):
         }
     report['pass'] = bool(report['frames']) and all(f['pass'] for f in report['frames'].values())
     return report, rendered
+
+
+def style_of(project, paths):
+    """The edge treatment of outside PNGs (a style target), in the recipe's families: see checks.edge_style."""
+    recipe = load_recipe(project)
+    out = {}
+    for path in paths:
+        rgba = load_png(path)
+        out[str(path)] = {**checks.edge_style(rgba, recipe), 'orphans': int(checks.orphan_mask(rgba).sum())}
+    keys = ('ink', 'light', 'colors', 'orphans')
+    if out:
+        out['range'] = {k: [min(v[k] for v in out.values()), max(v[k] for v in out.values())] for k in keys}
+    return out
 
 
 def check_png(project, fid, path):
@@ -164,7 +184,7 @@ def pack(project):
     write_report(project, report)
     cfg = project.cfg.get('pack', {})
     group = cfg.get('group', '00')
-    folder = project.root / 'pack' / 'sprites@2x' / group
+    folder = project.root / 'pack' / f'sprites@{scale_tag(project.scale)}' / group
     folder.mkdir(parents=True, exist_ok=True)
     packed, refused = [], []
     for fid, (base, _frame, r) in rendered.items():

@@ -8,6 +8,7 @@ import numpy as np
 
 from . import paint, rig
 from .paint import N4, edge_mask, shift, thin_mask
+from .project import art_len
 
 N8 = N4 + ((-1, -1), (-1, 1), (1, -1), (1, 1))
 
@@ -35,28 +36,28 @@ def erode(mask, n):
 
 
 def check_canvas(rgba, base):
-    h, w = base.alpha.shape
-    ok = rgba.shape[:2] == (2 * h, 2 * w)
+    h, w = base.art_shape
+    ok = rgba.shape[:2] == (h, w)
     return result(
-        'CANVAS_NOT_2X',
+        'CANVAS_NOT_2X',  # the code keeps its name at every scale
         ok,
         list(rgba.shape[1::-1]),
-        [2 * w, 2 * h],
-        'canvas is exactly twice the 1x frame, so the doubled anchor holds',
+        [w, h],
+        f'canvas is the 1x frame times {base.scale:g}, so the scaled anchor in the file name holds',
     )
 
 
 def check_feet(rgba, base):
     mine = np.nonzero((rgba[:, :, 3] > 0).any(axis=1))[0]
     theirs = np.nonzero(base.alpha.any(axis=1))[0]
-    want = int(theirs[-1]) * 2 + 1
+    want = art_len(int(theirs[-1]) + 1, base.scale) - 1
     got = int(mine[-1]) if len(mine) else -1
     return result(
         'FEET_OFF_LINE',
         got == want,
         got - want,
         0,
-        'lowest opaque row against the doubled lowest row of the 1x frame, in art pixels',
+        'lowest opaque row against the scaled lowest row of the 1x frame, in art pixels',
     )
 
 
@@ -70,7 +71,7 @@ def colors_of(rgba):
     return {tuple(int(v) for v in c) for c in np.unique(px, axis=0)} if len(px) else set()
 
 
-def check_palette(rgba, palette, limit):
+def check_palette(rgba, palette, limit, least=0):
     used = colors_of(rgba)
     out = []
     if palette is not None:
@@ -85,6 +86,10 @@ def check_palette(rgba, palette, limit):
             )
         )
     out.append(result('TOO_MANY_COLORS', len(used) <= limit, len(used), limit, 'opaque colours in the frame'))
+    if least:
+        out.append(
+            result('TOO_FEW_COLORS', len(used) >= least, len(used), least, 'opaque colours against the style target')
+        )
     return out
 
 
@@ -225,7 +230,7 @@ def picture_checks(rgba, base, limits, palette=None):
     if not out[0]['pass']:
         return out
     out.append(check_feet(rgba, base))
-    out += check_palette(rgba, palette, limits['colors_max'])
+    out += check_palette(rgba, palette, limits['colors_max'], limits['colors_min'])
     out += check_silhouette(rgba, base, limits)
     out.append(check_jaggies(rgba, limits['jaggies_max']))
     return out
@@ -407,10 +412,68 @@ def check_patches(r, limits):
     )
 
 
+def edge_style(rgba, recipe):
+    """How the silhouette edge is coloured, for a lineless style: the numbers `art style` prints for a
+    reference sprite and the typed-edge checks hold a frame to.
+
+    ink: share of edge pixels in the line colour. light: share in the lightest tone of a family that
+    has two or more tones. tones: tones of each family that the picture uses. stray: colours in no family.
+    """
+    opaque = rgba[:, :, 3] > 0
+    edge = edge_mask(opaque)
+    n = max(int(edge.sum()), 1)
+    families = recipe.style.get('families', {})
+    ink = recipe.palette[recipe.style['ink']] if recipe.style.get('ink') else None
+    count = {}
+    for c in rgba[edge][:, :3]:
+        c = tuple(int(v) for v in c)
+        count[c] = count.get(c, 0) + 1
+    used = colors_of(rgba)
+    light = {recipe.palette[t[-1]] for t in families.values() if len(t) > 1}
+    known = {recipe.palette[c] for t in families.values() for c in t} | ({ink} if ink else set())
+    return {
+        'edge_px': int(edge.sum()),
+        'ink': round(count.get(ink, 0) / n, 3),
+        'light': round(sum(v for c, v in count.items() if c in light) / n, 3),
+        'tones': {k: sum(1 for c in t if recipe.palette[c] in used) for k, t in families.items()},
+        'stray': sorted('#%02x%02x%02x' % c for c in used - known),
+        'colors': len(used),
+    }
+
+
+def check_edge_style(r, recipe, limits):
+    """Typed edges: the edge treatment against limits measured on the style target."""
+    s = edge_style(r.rgba, recipe)
+    over = {k: v for k, v in s['tones'].items() if v > limits['family_tones_max']}
+    return [
+        result(
+            'EDGE_INK_SHARE',
+            limits['edge_ink_min'] <= s['ink'] <= limits['edge_ink_max'],
+            s['ink'],
+            [limits['edge_ink_min'], limits['edge_ink_max']],
+            'share of the silhouette edge in the line colour (a lineless style: ink only where the material is dark)',
+        ),
+        result(
+            'EDGE_LIGHT_SHARE',
+            s['light'] <= limits['edge_light_max'],
+            s['light'],
+            limits['edge_light_max'],
+            'share of the silhouette edge in the lightest tone of its family (edges carry the shadow tone)',
+        ),
+        result(
+            'FAMILY_TONES',
+            not over and not s['stray'],
+            {'tones': s['tones'], 'stray': s['stray']},
+            limits['family_tones_max'],
+            'tones used per colour family, and colours that are in no family of [style.families]',
+        ),
+    ]
+
+
 def render_checks(r, frame, recipe, limits):
     exempt = (r.role == paint.ROLE_STAMP) | (r.role == paint.ROLE_PATCH) | np.isin(r.labels, recipe.detail_letters())
     out = [check_orphans(r.rgba, limits['orphans_max'], exempt)]
-    out += check_outline(r, recipe, limits)
+    out += check_edge_style(r, recipe, limits) if recipe.typed else check_outline(r, recipe, limits)
     out += check_shading(r, recipe, limits)
     if r.rig is None:  # a rig frame has its own required placements; letters and stamps belong to traced frames
         out += check_parts(r, frame, recipe, limits)
@@ -704,8 +767,8 @@ def check_proportions(r, frame, recipe, limits):
 
 
 def check_fill(r, base, limits):
-    """The figure uses its container: bounding box against the dumped 2x canvas."""
-    left, top, right, bottom = (2 * v for v in base.pad)
+    """The figure uses its container: bounding box against the dumped canvas at art scale."""
+    left, top, right, bottom = base.pad_art
     h, w = r.labels.shape
     fh = round(_extent(r, 'figure', 'h') / (h - top - bottom), 3)
     fw = round(_extent(r, 'figure', 'w') / (w - left - right), 3)
@@ -737,9 +800,10 @@ def check_walk(ra, rb, recipe, limits, pair):
             (ax, ay), (bx, by) = ra.landmarks[point], rb.landmarks[point]
             moves[point] = max(abs(ax - bx), abs(ay - by))
     best = max(moves.values()) if moves else 0
+    declared = bool(recipe.rig.get('motion', {}).get('points'))
     return result(
         'WALK_FROZEN',
-        best >= limits['walk_move_min'],
+        best >= limits['walk_move_min'] or not declared,  # a rig without leg points (a flyer) has no walk
         {'pair': pair, 'moves': moves},
         limits['walk_move_min'],
         'largest move of a leg landmark between neighbouring animation frames, art px',
@@ -762,7 +826,7 @@ def check_bob(seq, recipe, limits, anim):
 
 
 def past_canvas(r, base):
-    left, top, right, bottom = (2 * v for v in base.pad)
+    left, top, right, bottom = base.pad_art
     h, w = r.labels.shape
     ys, xs = np.nonzero(r.rgba[:, :, 3] > 0)
     if not len(ys):
@@ -778,7 +842,9 @@ def check_pad(every, base, limits):
     need = {}
     for i, side in enumerate(('left', 'top', 'right', 'bottom')):
         used = max(past_canvas(r, base)[side] for r in every)
-        need[side] = -(-(used + limits['pad_slack_max']) // 2) if used else 0
+        need[side] = int(np.ceil((used + limits['pad_slack_max']) / base.scale - 1e-9)) if used else 0
+        if (need[side] * base.scale) % 1:  # the pad must give whole art pixels
+            need[side] += 1
     have = dict(zip(('left', 'top', 'right', 'bottom'), base.pad))
     loose = {k: {'pad': have[k], 'needed': need[k]} for k in have if have[k] > need[k]}
     return result(
@@ -790,8 +856,67 @@ def check_pad(every, base, limits):
     )
 
 
+def check_centre(r, base, limits):
+    """The figure sits where the game's picture sits: box centres, art px, x and y."""
+    ys, xs = np.nonzero(r.rgba[:, :, 3] > 0)
+    by, bx = np.nonzero(base.alpha)
+    if not len(ys) or not len(by):
+        return result('CENTRE_OFF', False, None, limits['centre_tol'], 'the figure or the game frame is empty')
+    mine = ((int(xs.min()) + int(xs.max()) + 1) / 2, (int(ys.min()) + int(ys.max()) + 1) / 2)
+    s = base.scale
+    theirs = ((int(bx.min()) + int(bx.max()) + 1) * s / 2, (int(by.min()) + int(by.max()) + 1) * s / 2)
+    off = [round(mine[0] - theirs[0], 2), round(mine[1] - theirs[1], 2)]
+    return result(
+        'CENTRE_OFF',
+        max(abs(off[0]), abs(off[1])) <= limits['centre_tol'],
+        {'offset': off, 'art': list(mine), 'game': list(theirs)},
+        limits['centre_tol'],
+        'figure box centre minus the game frame box centre, art px',
+    )
+
+
+def check_fixed(r, ref, base, ref_base, recipe):
+    """[rig] fixed placements (a body under moving wings): the same place about the anchor and the
+    same pixels in every frame. Compared on the cells that show in both frames."""
+    mine = {i.name: i for i in r.rig.instances}
+    theirs = {i.name: i for i in ref.rig.instances}
+    differ = {}
+    shown = {}
+    for name in recipe.rig.get('fixed', []):
+        a, b = mine.get(name), theirs.get(name)
+        if a is None or b is None:
+            differ[name] = 'missing'
+            continue
+        pa = (a.origin[0] - base.art_anchor[0], a.origin[1] - base.art_anchor[1])
+        pb = (b.origin[0] - ref_base.art_anchor[0], b.origin[1] - ref_base.art_anchor[1])
+        if pa != pb or a.codes.shape != b.codes.shape:
+            differ[name] = {'moved': [pa[0] - pb[0], pa[1] - pb[1]]}
+            continue
+        h, w = a.codes.shape
+        both = np.zeros((h, w), dtype=bool)
+        n = 0
+        for y, x in zip(*np.nonzero(a.codes)):
+            ya, xa, yb, xb = a.origin[1] + y, a.origin[0] + x, b.origin[1] + y, b.origin[0] + x
+            in_a = 0 <= ya < r.rgba.shape[0] and 0 <= xa < r.rgba.shape[1] and a.visible[ya, xa]
+            in_b = 0 <= yb < ref.rgba.shape[0] and 0 <= xb < ref.rgba.shape[1] and b.visible[yb, xb]
+            if in_a and in_b:
+                both[y, x] = True
+                n += int((r.rgba[ya, xa] != ref.rgba[yb, xb]).any())
+        shown[name] = round(int(both.sum()) / max(int((a.codes > 0).sum()), 1), 2)
+        if n:
+            differ[name] = {'pixels': n}
+    return result(
+        'FIXED_PART_DIFFERS',
+        not differ,
+        {'differ': differ, 'share_compared': shown},
+        0,
+        'fixed placements against the first frame: place about the anchor, and pixels where both frames show the part',
+    )
+
+
 def rig_checks(r, frame, base, recipe, limits):
     out = check_part_pixels(r)
+    out.append(check_centre(r, base, limits))
     out += check_rig_structure(r, frame, base, recipe, limits)
     out += check_landmarks(r, base, recipe, limits)
     out.append(check_proportions(r, frame, recipe, limits))

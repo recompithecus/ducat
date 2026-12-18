@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import scale
-from .project import ArtError
+from .project import ArtError, art_pos
 
 ROLE_NONE, ROLE_FILL, ROLE_LINE, ROLE_OUTLINE, ROLE_STAMP, ROLE_PATCH = range(6)
 N4 = ((-1, 0), (0, -1), (0, 1), (1, 0))
@@ -243,7 +243,7 @@ def absorb_orphans(rgb, lab, role, keep=None):
             role[y, x] = ROLE_FILL
 
 
-def find_landmarks(lab, frame, recipe):
+def find_landmarks(lab, frame, recipe, scale=2):
     """Landmarks in art pixels: derived from the label map by the recipe, overridden by the frame."""
     out = {}
     for name, spec in recipe.landmarks.items():
@@ -266,7 +266,7 @@ def find_landmarks(lab, frame, recipe):
         else:
             raise ArtError(f'recipe [landmarks] {name}: unknown rule {how!r}')
     for name, xy in frame.landmarks.items():
-        out[name] = (int(round(xy[0] * 2)), int(round(xy[1] * 2)))
+        out[name] = (art_pos(xy[0], scale), art_pos(xy[1], scale))
     return out
 
 
@@ -326,8 +326,9 @@ def paint_labels(lab, recipe, outline=True):
         m = recipe.by_label[chr(int(lab[y, x]))]
         rgb[y, x] = recipe.rgb(m.ramp[int(tone[y, x])])
         role[y, x] = ROLE_FILL
-    _lines(lab, recipe, rgb, role, outline)
-    absorb_orphans(rgb, lab, role, np.isin(lab, recipe.detail_letters()))
+    if not recipe.typed:  # typed edges: the letters are the picture
+        _lines(lab, recipe, rgb, role, outline)
+        absorb_orphans(rgb, lab, role, np.isin(lab, recipe.detail_letters()))
     tone[role != ROLE_FILL] = -1
     return rgb, role, tone, forms
 

@@ -1,6 +1,7 @@
 """Project folder (not in Git: it holds art derived from the ROM): project.toml, recipe.toml, frames/."""
 
 import hashlib
+import math
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -12,6 +13,22 @@ from PIL import Image
 from . import scale
 
 BASE_NAME = re.compile(r'^([0-9a-f]{2})_(\d+)_(\d+)$')
+SCALES = (2, 1.5)  # art pixels per game pixel that the engine draws (docs/MODS.md "Denser art")
+
+
+def art_len(n, scale):
+    """Art pixels that cover n game pixels (rounded up: 1.5 x an odd length is not whole)."""
+    return int(math.ceil(n * scale - 1e-9))
+
+
+def art_pos(v, scale):
+    """A game-pixel position (may be .5) in art pixels, to the nearest art pixel."""
+    return int(round(v * scale))
+
+
+def scale_tag(scale):
+    return f'{scale:g}x'  # "2x", "1.5x": the pack folder is sprites@<tag>
+
 
 DEFAULT_LIMITS = {
     'iou_min': 0.94,  # information only: silhouette overlap with the EPX 2x base
@@ -36,6 +53,7 @@ DEFAULT_LIMITS = {
     'contrast_border_px': 6,  # only borders at least this long are tested
     'orphans_max': 0,
     'colors_max': 32,
+    'colors_min': 0,  # fewer colours than the style target uses is also off-style
     'outline_open_max': 0,  # silhouette edge pixels that are not an outline colour
     'outline_thick_max': 0,  # 2x2 blocks of outline colour on the silhouette edge
     'jaggies_max': 0,  # zigzag run lengths on the outer profiles
@@ -49,6 +67,11 @@ DEFAULT_LIMITS = {
     'rigid_shift_max': 1,  # rigid parts: offset from the rigid group's centroid, art pixels
     'volume_area_tol': 0.35,  # [volume] groups: area between neighbouring animation frames
     'volume_total_tol': 0.05,  # whole figure: area ratio between neighbours, against the 1x frames' ratio
+    'centre_tol': 99,  # rig: figure box centre against the game frame's box centre, art px (99 = not gated)
+    'edge_ink_min': 0.0,  # typed edges: share of the silhouette edge that is ink...
+    'edge_ink_max': 1.0,  # ...measured on the style target with `art style`
+    'edge_light_max': 1.0,  # typed edges: share of the silhouette edge that is the lightest tone of its family
+    'family_tones_max': 3,  # typed edges: tones of one colour family in a frame
 }
 
 
@@ -65,6 +88,21 @@ class Base:
     anchor: tuple  # (12, 20)
     rgba: np.ndarray  # h, w, 4 uint8
     pad: tuple = (0, 0, 0, 0)  # 1x pixels added left, top, right, bottom (the anchor already includes them)
+    scale: float = 2  # art pixels per game pixel
+
+    @property
+    def art_shape(self):
+        """(h, w) of the art canvas."""
+        return (art_len(self.rgba.shape[0], self.scale), art_len(self.rgba.shape[1], self.scale))
+
+    @property
+    def art_anchor(self):
+        return (art_pos(self.anchor[0], self.scale), art_pos(self.anchor[1], self.scale))
+
+    @property
+    def pad_art(self):
+        """The pad in art pixels (left, top, right, bottom)."""
+        return tuple(art_len(v, self.scale) for v in self.pad)
 
     @property
     def alpha(self):
@@ -72,7 +110,7 @@ class Base:
 
     @property
     def out_name(self):
-        return f'{self.fid}_{self.anchor[0] * 2}_{self.anchor[1] * 2}'
+        return f'{self.fid}_{self.art_anchor[0]}_{self.art_anchor[1]}'
 
     def colors(self):
         """Opaque colours in first-seen row-major order, as hex strings."""
@@ -92,10 +130,13 @@ class Base:
         return '#%02x%02x%02x' % tuple(int(v) for v in self.rgba[y, x, :3])
 
     def alpha_epx(self):
+        """The 1x silhouette at art size: Scale2x at 2x, nearest at any other scale."""
+        if self.scale != 2:
+            return self.alpha_nearest()
         return scale.scale2x(self.alpha.astype(np.int32), 0) > 0
 
     def alpha_nearest(self):
-        return scale.nearest2x(self.alpha)
+        return scale.nearest(self.alpha, self.scale)
 
 
 @dataclass
@@ -107,6 +148,14 @@ class Project:
     @property
     def frames(self):
         return list(self.cfg.get('frames', []))
+
+    @property
+    def scale(self):
+        """Art pixels per game pixel: 2 (default) or 1.5 (3 art pixels per 2 game pixels)."""
+        value = self.cfg.get('scale', 2)
+        if value not in SCALES:
+            raise ArtError(f'project.toml: scale is one of {list(SCALES)}, got {value!r}')
+        return value
 
     def path(self, key):
         """A path from project.toml, relative to the project folder."""
@@ -126,6 +175,11 @@ class Project:
         pad = tuple(int(v) for v in self.cfg.get('canvas', {}).get('pad', [0, 0, 0, 0]))
         if len(pad) != 4 or min(pad) < 0:
             raise ArtError('project.toml [canvas] pad is [left, top, right, bottom] in 1x pixels')
+        if any((v * self.scale) % 1 for v in pad):
+            raise ArtError(
+                f'project.toml [canvas] pad {list(pad)}: at scale {self.scale:g} each value must give whole art '
+                'pixels (use even numbers of 1x pixels)'
+            )
         return pad
 
     def base(self, fid, raw=False):
@@ -143,7 +197,7 @@ class Project:
         if left or top or right or bottom:
             rgba = np.pad(rgba, ((top, bottom), (left, right), (0, 0)))
             anchor = (anchor[0] + left, anchor[1] + top)
-        return Base(name, m.group(1), anchor, rgba, (left, top, right, bottom))
+        return Base(name, m.group(1), anchor, rgba, (left, top, right, bottom), self.scale)
 
     def frame_file(self, fid):
         return self.root / 'frames' / f'{self.base(fid).fid}.toml'

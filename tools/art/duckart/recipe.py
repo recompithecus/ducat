@@ -50,6 +50,12 @@ class Recipe:
     rig: dict  # required, joints, match, proportions, contrast
     seed_rules: list
     by_label: dict = field(default_factory=dict)
+    style: dict = field(default_factory=dict)  # edges ("ink" | "typed"), ink, families, letters, detail
+
+    @property
+    def typed(self):
+        """Typed edges: every letter is one colour and the painter adds no outline, line or tone."""
+        return self.style.get('edges', 'ink') == 'typed'
 
     def detail_letters(self):
         return [ord(c) for m in self.materials.values() if m.detail for c in m.labels]
@@ -109,6 +115,46 @@ def _material(name, d, palette):
     )
 
 
+def _style(d, palette):
+    """[style]: how edges are made, and the colour families the style checks measure.
+
+    edges = "ink" (default): the painter shades each part and draws the silhouette outline.
+    edges = "typed": a lineless style with coloured edges. Each letter of [style.letters] is one
+    palette colour, typed where it shows; the painter adds nothing.
+    """
+    style = dict(d.get('style', {}))
+    edges = style.get('edges', 'ink')
+    if edges not in ('ink', 'typed'):
+        raise ArtError(f'recipe [style]: edges is "ink" or "typed", got {edges!r}')
+    for letter, color in style.get('letters', {}).items():
+        if len(letter) != 1 or letter in '. ' or color not in palette:
+            raise ArtError(f'recipe [style.letters]: {letter!r} = {color!r} needs one letter and a palette name')
+    seen = {}
+    for family, tones in style.get('families', {}).items():
+        for c in tones:
+            if c not in palette:
+                raise ArtError(f'recipe [style.families] {family}: colour {c!r} is not in [palette]')
+            if c in seen:
+                raise ArtError(f'recipe [style.families]: colour {c!r} is in {seen[c]} and {family}')
+            seen[c] = family
+    if style.get('ink') and style['ink'] not in palette:
+        raise ArtError(f'recipe [style]: ink {style["ink"]!r} is not in [palette]')
+    if edges == 'typed' and not style.get('ink'):
+        raise ArtError('recipe [style]: typed edges need ink = <the palette name of the line colour>')
+    return style
+
+
+def _typed_materials(style):
+    """One flat material per typed letter: no outline, no line, no shading."""
+    out = {}
+    for letter, color in style.get('letters', {}).items():
+        out[f'typed_{letter}'] = {
+            'labels': letter, 'ramp': [color], 'outline': color, 'line': '', 'edge': False,
+            'detail': letter in style.get('detail', ''),
+        }  # fmt: skip
+    return out
+
+
 def _check_part(name, part, by_label):
     rows = part.get('rows')
     if not rows or len({len(r) for r in rows}) != 1:
@@ -137,7 +183,9 @@ def parse_recipe(text):
     palette = {k: parse_hex(v) for k, v in d.get('palette', {}).items()}
     if len(set(palette.values())) != len(palette):
         raise ArtError('recipe [palette]: two names have the same colour')
-    materials = {k: _material(k, v, palette) for k, v in d.get('materials', {}).items()}
+    style = _style(d, palette)
+    described = {**d.get('materials', {}), **_typed_materials(style)}
+    materials = {k: _material(k, v, palette) for k, v in described.items()}
     by_label = {}
     for m in materials.values():
         for c in m.labels:
@@ -188,6 +236,7 @@ def parse_recipe(text):
         rig=d.get('rig', {}),
         seed_rules=d.get('seed', {}).get('rules', []),
         by_label=by_label,
+        style=style,
     )
 
 

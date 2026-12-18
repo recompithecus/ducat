@@ -1,6 +1,6 @@
 ---
 name: art-harness
-description: Draw 2x pixel-art sprite frames for the DuckTales recomp as new art built from library parts (tools/art/art). Use when making, fixing or extending 2x sprite frames, their parts, their recipe or their pack, or when a frame fails a guardrail check.
+description: Draw 2x or 1.5x pixel-art sprite frames for the DuckTales recomp as new art built from library parts (tools/art/art). Use when making, fixing or extending denser sprite frames, their parts, their recipe or their pack, or when a frame fails a guardrail check.
 ---
 
 # Art harness: parts drawn once, posed per frame
@@ -26,6 +26,15 @@ check passes.
   one outline are added. Same inputs give the same bytes.
 
 File formats, every check and every limit: [REFERENCE.md](REFERENCE.md). Read it before the first edit.
+
+Two project settings change the method; both are in REFERENCE.md:
+
+- **`scale = 1.5`** (3 art pixels per 2 game pixels): for a pack beside art at that density. Rig frames only.
+- **`[style] edges = "typed"`**: for a lineless style target (coloured edges, no ink outline). Each letter is
+  one colour and the painter adds nothing; measure the target with `style` first and set the edge limits from
+  it. Use it for a small sprite (about 24x24) typed whole; view the game's frame beside every round, and keep
+  its view and pose: a redraw that changes the view (a side profile for a three-quarter head) loses the
+  character even when every check passes.
 
 ## Rules
 

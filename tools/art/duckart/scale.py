@@ -1,10 +1,20 @@
-"""Integer-map scaling: nearest 2x and Scale2x/EPX (edge-refining, adds no new values)."""
+"""Integer-map scaling: nearest at any scale, and Scale2x/EPX (edge-refining, adds no new values)."""
 
 import numpy as np
 
 
 def nearest2x(a):
     return np.repeat(np.repeat(a, 2, axis=0), 2, axis=1)
+
+
+def nearest(a, scale):
+    """Nearest-neighbour copy at `scale` art cells per input cell (1.5: cells are 2 and 1 wide in turn)."""
+    if scale == 2:
+        return nearest2x(a)
+    h, w = a.shape[:2]
+    ys = np.minimum((np.arange(int(np.ceil(h * scale - 1e-9))) / scale).astype(int), h - 1)
+    xs = np.minimum((np.arange(int(np.ceil(w * scale - 1e-9))) / scale).astype(int), w - 1)
+    return a[ys][:, xs]
 
 
 def scale2x(a, bg=0):

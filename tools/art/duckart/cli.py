@@ -5,8 +5,6 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image
-
 from . import labels, look, run
 from .project import ArtError, ingest, load_project
 from .recipe import load_recipe
@@ -112,7 +110,7 @@ def cmd_sheet(p, args):
         )
         rows.append((base.name, base.rgba, cells))
     path = p.root / 'sheet.png'
-    look.compare_sheet(rows, k=args.scale).save(path)
+    look.compare_sheet(rows, k=args.scale, scale=p.scale).save(path)
     print(path)
 
 
@@ -181,10 +179,10 @@ def cmd_gif(p, args):
             continue
         # GIF time is in 1/100 s; the game holds each picture for `hold` frames at 60 Hz
         ms = [max(20, round(h * 1000 / 60 / 10) * 10) for h in anim['hold']]
-        art = look.gif_frames(
-            [(done[f][2].rgba, tuple(2 * v for v in done[f][0].anchor)) for f in anim['frames']], args.scale
+        art = look.gif_frames([(done[f][2].rgba, done[f][0].art_anchor) for f in anim['frames']], args.scale)
+        nes = look.gif_frames(
+            [(done[f][0].rgba, done[f][0].anchor) for f in anim['frames']], look.base_k(args.scale, p.scale)
         )
-        nes = look.gif_frames([(done[f][0].rgba, done[f][0].anchor) for f in anim['frames']], args.scale * 2)
         both = [look.side_by_side(a, b) for a, b in zip(nes, art)]
         for kind, frames in (('harness', art), ('nes', nes), ('both', both)):
             path = p.out('gif', f'{name}-{kind}.gif')
@@ -192,9 +190,7 @@ def cmd_gif(p, args):
             out[f'{name}-{kind}'] = str(path)
         look.stack(both, horizontal=True).save(p.out('gif', f'{name}-both-strip.png'))
         strip = look.stack(
-            look.gif_frames(
-                [(done[f][2].rgba, tuple(2 * v for v in done[f][0].anchor)) for f in anim['frames']], args.scale
-            ),
+            look.gif_frames([(done[f][2].rgba, done[f][0].art_anchor) for f in anim['frames']], args.scale),
             horizontal=True,
         )
         strip.save(p.out('gif', f'{name}-strip.png'))
@@ -214,18 +210,21 @@ def cmd_mock(p, args):
             continue
         at = cfg['at'] if fid not in cfg.get('air', []) else [cfg['at'][0], cfg['at'][1] - cfg.get('air_rise', 24)]
         path = p.out('mock', f'{fid}.png')
-        look.room_mock(room, r.rgba, tuple(2 * v for v in base.anchor), at, k=args.scale).save(path)
+        look.room_mock(room, r.rgba, base.art_anchor, at, k=args.scale, scale=p.scale).save(path)
         out[fid] = str(path)
         if args.nes:
-            big = Image.fromarray(base.rgba, 'RGBA').resize(
-                (base.rgba.shape[1] * 2, base.rgba.shape[0] * 2), Image.NEAREST
-            )
-            import numpy as np
+            from . import scale as scaling
 
             path = p.out('mock', f'{fid}-nes.png')
-            look.room_mock(room, np.array(big), tuple(2 * v for v in base.anchor), at, k=args.scale).save(path)
+            big = scaling.nearest(base.rgba, p.scale)
+            look.room_mock(room, big, base.art_anchor, at, k=args.scale, scale=p.scale).save(path)
             out[f'{fid}-nes'] = str(path)
     print(json.dumps(out))
+
+
+def cmd_style(p, args):
+    """Measure a style target: edge treatment, tones per family, colours, of each PNG named."""
+    print(json.dumps(run.style_of(p, [Path(f) for f in args.pngs]), indent=1))
 
 
 def cmd_pack(p, args):
@@ -237,7 +236,7 @@ def cmd_pack(p, args):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog='art', description='Label-and-recipe 2x sprite harness (see SKILL.md).')
+    ap = argparse.ArgumentParser(prog='art', description='Label-and-recipe sprite harness, 2x or 1.5x (see SKILL.md).')
     ap.add_argument('--project', required=True, help='project folder with project.toml (not in Git)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('ingest', help='copy the dumped 1x frames into base/ and write their text views').set_defaults(
@@ -285,6 +284,9 @@ def build_parser():
     s.add_argument('--scale', type=int, default=8)
     s.set_defaults(fn=cmd_parts)
     sub.add_parser('pack', help='check, then copy only passing frames into pack/').set_defaults(fn=cmd_pack)
+    s = sub.add_parser('style', help='edge treatment, tones per family and colours of reference PNGs')
+    s.add_argument('pngs', nargs='+')
+    s.set_defaults(fn=cmd_style)
     return ap
 
 

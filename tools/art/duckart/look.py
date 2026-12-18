@@ -3,7 +3,8 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import paint, scale
+from . import paint
+from .project import ArtError
 
 BG = (86, 98, 122)
 BG2 = (70, 80, 100)
@@ -14,6 +15,14 @@ PART_COLORS = [
     (255, 250, 200), (128, 0, 0), (170, 255, 195), (128, 128, 0), (255, 215, 180), (0, 0, 128), (128, 128, 128),
     (255, 255, 255), (20, 20, 20),
 ]  # fmt: skip
+
+
+def base_k(k, scale):
+    """Enlargement of a 1x picture that matches art enlarged k times. At 1.5 the art factor must be even."""
+    kb = k * scale
+    if kb % 1:
+        raise ArtError(f'--scale {k}: at art scale {scale:g} use an even number, so a game pixel is whole')
+    return int(kb)
 
 
 def font():
@@ -140,16 +149,19 @@ def reference_crop(path, box, height):
 def look_sheet(r, base, recipe, refs, k=8):
     """One picture per frame: NES, render with grid and rulers, parts, diff, tones, references."""
     h, w = r.labels.shape
-    nes = caption(
-        ruler(grid(on_bg(base.rgba, k * 2), k * 2, 1), k * 2, w // 2, h // 2, every=2), 'NES 1x (rulers: 1x pixels)'
-    )
-    new = caption(ruler(grid(on_bg(r.rgba, k), k, 2), k, w, h), 'render (rulers: art pixels, grid: 1x pixels)')
+    kb = base_k(k, base.scale)
+    bh, bw = base.rgba.shape[:2]
+    nes = caption(ruler(grid(on_bg(base.rgba, kb), kb, 1), kb, bw, bh, every=2), 'NES 1x (rulers: 1x pixels)')
+    if base.scale == 2:
+        new = caption(ruler(grid(on_bg(r.rgba, k), k, 2), k, w, h), 'render (rulers: art pixels, grid: 1x pixels)')
+    else:  # 3 art pixels per 2 game pixels: the grid marks every 2 game pixels
+        new = caption(ruler(grid(on_bg(r.rgba, k), k, 3), k, w, h), 'render (rulers: art px, grid: 2 game px)')
     parts = caption(ruler(part_overlay(r.labels, recipe, k), k, w, h), 'parts')
     diff = caption(ruler(diff_overlay(r.rgba, base, k), k, w, h), 'diff: green added, red removed')
     tones = caption(
         ruler(tone_map(r, k), k, w, h), 'tones: grey fill, black outline, blue line, yellow stamp, pink patch'
     )
-    small = caption(on_bg(r.rgba, 2), 'at 2x')
+    small = caption(on_bg(r.rgba, 2), 'art x2')
     plain = caption(on_bg(r.rgba, k), 'render, no grid')
     row1 = stack([nes, new, parts], horizontal=True)
     row2 = [diff, tones, plain, small]
@@ -164,14 +176,15 @@ def big_view(r, k=10):
     return ruler(on_bg(r.rgba, k), k, w, h, every=2)
 
 
-def compare_sheet(rows, k=4):
-    """rows: (label, base rgba, [(column name, 2x rgba or None), ...]). Equal scale: 1x at 2k, 2x at k."""
+def compare_sheet(rows, k=4, scale=2):
+    """rows: (label, base rgba, [(column name, art rgba or None), ...]). Equal scale: 1x at scale * k, art at k."""
     cells = []
+    kb = base_k(k, scale)
     for label, nes, columns in rows:
-        parts = [caption(on_bg(nes, 2 * k), f'{label} NES')]
+        parts = [caption(on_bg(nes, kb), f'{label} NES')]
         for name, a in columns:
             if a is None:
-                a = np.zeros((nes.shape[0] * 2, nes.shape[1] * 2, 4), dtype=np.uint8)
+                a = np.zeros((int(nes.shape[0] * scale), int(nes.shape[1] * scale), 4), dtype=np.uint8)
                 name += ' (none)'
             parts.append(caption(on_bg(a, k), name))
         cells.append(stack(parts, horizontal=True, gap=12))
@@ -237,12 +250,17 @@ def room(tilemap_text, tiles_dir):
     return out
 
 
-def room_mock(room_1x, rgba, anchor, at, k=2):
-    """The 2x frame in the room. `at` is the anchor's place in 1x room pixels; the result is 2x * k."""
-    big = room_1x.resize((room_1x.width * 2, room_1x.height * 2), Image.NEAREST)
+def room_mock(room_1x, rgba, anchor, at, k=2, scale=2):
+    """The art frame in the room. `at` is the anchor's place in 1x room pixels; the result is art size * k.
+
+    The room is enlarged by base_k(k, scale), so a game pixel is whole on the result.
+    """
+    kb = base_k(k, scale)
+    big = room_1x.resize((room_1x.width * kb, room_1x.height * kb), Image.NEAREST)
     sprite = Image.fromarray(rgba, 'RGBA')
-    big.paste(sprite, (at[0] * 2 - anchor[0], at[1] * 2 - anchor[1]), sprite)
-    return big.resize((big.width * k, big.height * k), Image.NEAREST)
+    sprite = sprite.resize((sprite.width * k, sprite.height * k), Image.NEAREST)
+    big.paste(sprite, (at[0] * kb - anchor[0] * k, at[1] * kb - anchor[1] * k), sprite)
+    return big
 
 
 def measure_view(path, crop, marks, k=3):

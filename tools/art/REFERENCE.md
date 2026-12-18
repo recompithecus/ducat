@@ -21,7 +21,8 @@ Exit codes: 0 pass, 2 input or usage error, 3 a check failed.
 | `parts [--scale N]` | Every library part and variant painted alone, beside the reference crops | `parts.png`, `head.png` |
 | `gif [anims] [--scale N]` | Animation of the harness frames, of the NES frames, and of both side by side, at the hold lengths; strips | `out/gif/<anim>-harness.gif`, `-nes.gif`, `-both.gif`, `-strip.png`, `-both-strip.png` |
 | `mock [frames] [--nes] [--scale N]` | The frame in the dumped room | `out/mock/<id>.png` |
-| `pack` | Renders, runs `check`; copies only passing frames; removes the pack file of a failed frame | `pack/mod.toml`, `pack/sprites@2x/<group>/<id>_<2x>_<2y>.png` |
+| `pack` | Renders, runs `check`; copies only passing frames; removes the pack file of a failed frame | `pack/mod.toml`, `pack/sprites@<scale>x/<group>/<id>_<x>_<y>.png` (anchor in art pixels) |
+| `style <png>...` | Measures a style target in the recipe's `[style.families]`: share of the silhouette edge in ink and in the lightest tone of a family, tones per family, colours, lone pixels; and the range over the files | JSON |
 
 ## Project folder
 
@@ -38,6 +39,7 @@ sheet.png
 ### project.toml
 
 ```toml
+scale = 2                               # art pixels per game pixel: 2 (default) or 1.5; see "Scale 1.5"
 frames = ["04_12_20", "05_12_20"]      # dump names: <hex id>_<anchor x>_<anchor y>
 [canvas]
 pad = [3, 4, 3, 0]                      # 1x pixels added left, top, right, bottom; the file-name anchor grows with it
@@ -170,6 +172,40 @@ each leaves the form (a part in front, up to 3 art px wide, does not stop the ra
 that chord picks the ramp tone. Small and large parts therefore both read as one lit volume. Lone tone
 pixels are absorbed. Features 2 art px thick or less keep a fill pixel: only their far side gets the outline.
 
+## Scale 1.5
+
+`scale = 1.5` in `project.toml`: 3 art pixels for 2 game pixels (docs/MODS.md "Denser art").
+
+- The art canvas is the 1x frame times 1.5, rounded up (16x16 gives 24x24). The file-name anchor is the 1x
+  anchor times 1.5, in art pixels. The pack folder is `sprites@1.5x`.
+- `[canvas] pad` must give whole art pixels: even numbers of 1x pixels.
+- Landmarks stay in 1x pixels; placements (`at`) and parts are in art pixels.
+- Only frames built from parts: a traced frame (no `[[place]]`) is refused, because Scale2x has no 1.5x form.
+  A rig frame may leave out the `labels` block.
+- `--scale` of `look`, `sheet`, `gif` and `mock` must be even, so a game pixel is whole on the picture.
+
+## Typed edges (a lineless style)
+
+For a style target with no ink outline, where each form's edge is the shadow tone of its own material.
+
+```toml
+[style]
+edges = "typed"          # default "ink": the painter shades and outlines. "typed": the painter adds nothing
+ink = "ink"              # the palette name of the line colour
+detail = "n"             # letters that may be a single pixel (a glint)
+[style.letters]          # each letter is ONE palette colour, typed where it shows
+K = "ink"
+y = "yellow"
+[style.families]         # dark to light; the edge checks and `style` read them
+gold = ["brown", "orange", "yellow"]
+```
+
+- A part is then a picture typed colour by colour. No outline pass, no line between parts, no tone pass, no
+  absorbed speck: the render is the typed letters. The orphan check still reports lone pixels.
+- Measure the target first: `art --project P style <target frames>`; copy the ranges into `[limits]`
+  (`edge_ink_min`, `edge_ink_max`, `edge_light_max`, `family_tones_max`, `colors_min`, `colors_max`).
+- `[rig] fixed = ["body"]`: placements that keep their place about the anchor and their pixels in every frame.
+
 ## Checks
 
 Limits are in `project.toml [limits]`; the defaults are in `duckart/project.py`. P: also runs on an outside
@@ -177,14 +213,20 @@ PNG. R: rig frames only. T: traced frames only. The rest run on both.
 
 | Reason code | Measures | Default limit |
 |---|---|---|
-| `CANVAS_NOT_2X` P | Canvas size against twice the 1x frame (the file name doubles the anchor) | equal |
-| `FEET_OFF_LINE` P | Lowest opaque row against the doubled lowest row of the 1x frame | 0 px |
+| `CANVAS_NOT_2X` P | Canvas size against the 1x frame times the project scale (the code keeps its name at 1.5) | equal |
+| `FEET_OFF_LINE` P | Lowest opaque row against the scaled lowest row of the 1x frame | 0 px |
 | `ALPHA_NOT_BINARY` P | Alpha values in the file | 0 and 255 only |
 | `COLOR_OUTSIDE_PALETTE` | Opaque colours that the recipe palette lacks | none |
 | `TOO_MANY_COLORS` P | Opaque colours in the frame | `colors_max` 32 |
+| `TOO_FEW_COLORS` P | The same, against the least the style target uses; only when `colors_min` is set | `colors_min` 0 |
 | `SILHOUETTE_IOU_LOW`, `SILHOUETTE_OUTSIDE`, `SILHOUETTE_HOLES` P | Information only, never a failure: overlap with the Scale2x base, pixels outside it, holes inside it | `iou_min` 0.94, 0, 0 |
 | `JAGGIES` P | Places on the four outer profiles where run lengths go up, down, up on a 1-pixel staircase | `jaggies_max` 0 |
 | `ORPHAN_PIXELS` P | Pixels with no same-colour 8-neighbour; stamp and patch pixels exempt | `orphans_max` 0 |
+| `EDGE_INK_SHARE` | Typed edges only (they replace the two outline checks): share of the silhouette edge in the ink colour | `edge_ink_min` 0 to `edge_ink_max` 1 |
+| `EDGE_LIGHT_SHARE` | Typed edges: share of the silhouette edge in the lightest tone of a family with two or more tones | `edge_light_max` 1 |
+| `FAMILY_TONES` | Typed edges: tones used per colour family; colours in no family | `family_tones_max` 3, none |
+| `CENTRE_OFF` R | Figure box centre minus the game frame's box centre, art px, x and y | `centre_tol` 99 (not gated until set) |
+| `FIXED_PART_DIFFERS` R | `[rig] fixed` placements against the first frame: place about the anchor, and pixels where both frames show the part | 0 |
 | `OUTLINE_OPEN` | Silhouette edge pixels that are not an outline colour; thin features exempt | `outline_open_max` 0 |
 | `OUTLINE_THICK` | 2x2 blocks of outline on the silhouette edge (rig frames: of outline pixels only; blocks that include a line between parts are counted beside it) | `outline_thick_max` 0 |
 | `BANDING` | Pixels in 1-pixel-wide tone bands, 4 or more long, between a darker and a lighter tone | `band_px_max` 0 |
@@ -199,7 +241,7 @@ PNG. R: rig frames only. T: traced frames only. The rest run on both.
 | `PROPORTION_OFF` R | Height or width of one group of placements over another or over the figure, against the target the recipe took from the measured references | the proportion's `tol`, else `proportion_tol` 0.08 |
 | `FIGURE_FILL` R | Figure bounding box over the dumped 2x canvas | height 0.8 to 1.15, width 0.7 to 1.15 |
 | `TOO_MANY_VARIANTS` R | Declared variants per library part | `variants_max` 4 |
-| `WALK_FROZEN` R | Largest move of a `[rig.motion]` point between neighbouring animation frames | `walk_move_min` 4 art px |
+| `WALK_FROZEN` R | Largest move of a `[rig.motion]` point between neighbouring animation frames; passes when the rig declares no points | `walk_move_min` 4 art px |
 | `BOB_OFF` R | Vertical travel of the `[rig.motion] bob` point over an animation | `bob_min` 1 to `bob_max` 3 art px |
 | `CANVAS_PAD_LOOSE` R | Canvas pad against what the frames go past the dumped canvas plus `pad_slack_max` (1 art px), rounded up to a game pixel | equal or smaller |
 | `CONTRAST_LOW` R | Touching placements and named features: share of the common border where the two colours differ by `contrast_luma_min` (28) in luma, or by `contrast_hue_min` (30 degrees) in hue with both saturated; borders shorter than `contrast_border_px` (6) are skipped; two line pixels count as separated, and a fill pixel beside a line pixel needs half the difference | `contrast_share_min` 0.6 |
@@ -222,7 +264,7 @@ pixel, a `?`, a letter in no material, a wrong row width.
 | `duckart/project.py` | Project folder, limits, ingest |
 | `duckart/labels.py` | Frame files, validation, seeding, text view |
 | `duckart/recipe.py` | Recipe parsing and its errors |
-| `duckart/scale.py` | Nearest 2x and Scale2x on integer maps |
+| `duckart/scale.py` | Nearest at any scale and Scale2x on integer maps |
 | `duckart/paint.py` | The painter: label map to pixels |
 | `duckart/rig.py` | Library parts, placements, the composed frame |
 | `duckart/checks.py` | The guardrails |

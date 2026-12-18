@@ -38,6 +38,9 @@ class Frame:
 def padded(frame, pad):
     """The frame on the grown canvas: label rows and landmarks moved by the pad (left, top, right, bottom)."""
     left, top, right, bottom = pad
+    if not frame.rows:  # a rig frame without an NES label grid
+        marks = {k: [v[0] + left, v[1] + top] for k, v in frame.landmarks.items()}
+        return Frame(frame.fid, [], marks, frame.absent, frame.flex, frame.label_patches, frame.patches, frame.places)
     w = len(frame.rows[0]) + left + right
     rows = [EMPTY * w] * top + [EMPTY * left + r + EMPTY * right for r in frame.rows] + [EMPTY * w] * bottom
     marks = {k: [v[0] + left, v[1] + top] for k, v in frame.landmarks.items()}
@@ -50,8 +53,8 @@ def parse_frame(fid, text):
     except tomllib.TOMLDecodeError as e:
         raise ArtError(f'frames/{fid}.toml: {e}') from e
     rows = [r for r in d.get('labels', '').split('\n') if r != '']
-    if not rows:
-        raise ArtError(f'frames/{fid}.toml: no labels block')
+    if not rows and not d.get('place'):
+        raise ArtError(f'frames/{fid}.toml: no labels block (only a frame built from parts may leave it out)')
     for key in ('label_patch', 'patch'):
         for i, p in enumerate(d.get(key, [])):
             if 'at' not in p or 'rows' not in p or not p.get('why'):

@@ -11,7 +11,7 @@ import numpy as np
 
 from . import paint
 from .paint import N4, ROLE_FILL, ROLE_LINE, ROLE_NONE, shift
-from .project import ArtError
+from .project import ArtError, art_pos
 
 
 @dataclass
@@ -179,7 +179,7 @@ def _lines_between(r, info, recipe):
         info.touched[y, x] = True
 
 
-def render(frame, recipe, shape, pad_px=(0, 0)):
+def render(frame, recipe, shape, pad_px=(0, 0), scale=2):
     """Compose one frame from its placements on a canvas of `shape` (h, w) art pixels."""
     h, w = shape
     r = paint.Render(
@@ -187,7 +187,7 @@ def render(frame, recipe, shape, pad_px=(0, 0)):
         np.full((h, w), -1, dtype=np.int32), {}, {},
     )  # fmt: skip
     info = RigInfo([], np.full((h, w), -1, dtype=np.int32), np.zeros((h, w), dtype=bool))
-    info.nes = {k: (int(round(v[0] * 2)), int(round(v[1] * 2))) for k, v in frame.landmarks.items()}
+    info.nes = {k: (art_pos(v[0], scale), art_pos(v[1], scale)) for k, v in frame.landmarks.items()}
     marks = dict(info.nes)
     for i, inst in enumerate(resolve(frame, recipe, marks, pad_px)):
         _stamp(r, info, i, inst)
@@ -196,12 +196,14 @@ def render(frame, recipe, shape, pad_px=(0, 0)):
         inst.visible = info.inst == i
         for k, xy in inst.points.items():
             r.landmarks[f'{inst.name}.{k}'] = xy
-    _lines_between(r, info, recipe)
     rgb, role = r.rgba[:, :, :3].copy(), r.role.copy()
-    paint.draw_outline(r.labels, recipe, rgb, role)
-    paint.absorb_orphans(
-        rgb, r.labels, role, np.isin(r.labels, recipe.detail_letters())
-    )  # a speck left when its neighbours went under a part or the outline
+    if not recipe.typed:  # typed edges: no line between parts, no outline, no pixel is absorbed
+        _lines_between(r, info, recipe)
+        rgb, role = r.rgba[:, :, :3].copy(), r.role.copy()
+        paint.draw_outline(r.labels, recipe, rgb, role)
+        paint.absorb_orphans(
+            rgb, r.labels, role, np.isin(r.labels, recipe.detail_letters())
+        )  # a speck left when its neighbours went under a part or the outline
     info.touched |= (role != r.role) | (rgb != r.rgba[:, :, :3]).any(axis=2)
     r.rgba[:, :, :3], r.role = rgb, role
     before = r.rgba.copy()
