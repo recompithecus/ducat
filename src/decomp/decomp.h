@@ -78,6 +78,13 @@ typedef enum DecompMode {
 
 bool Decomp_SetMode(DecompMode mode);
 DecompMode Decomp_Mode(void);
+/* Widescreen actors (decomp/wide.h): the sites of the routines whose
+ * behaviour it widens run their C in every mode while on, as replace mode
+ * runs it, so the original code and the decompiled code reach the same
+ * window. The native runtime only; false where a backend cannot. */
+bool Decomp_SetWideSites(bool on);
+/* The C's events and mod hooks are raised: replace mode, or a wide site on. */
+bool dc_replacing(void);
 /* Each routine's call counts as the "decomp: mode=..." lines the host prints
  * at exit, labelled with mode; and the error that stopped the program ("" when
  * none). The native player writes both to its session summary. */
@@ -136,6 +143,14 @@ void Decomp_FrameEnd(void);
 int Decomp_RaiseEvent(int event);
 /* The same for an event about the object in slot (Events_RaiseSlot). */
 void Decomp_RaiseSlotEvent(int event, uint8_t slot);
+/* The step at the frame loop's site after the object spawner ($DBE4, the
+ * Widescreen actors' site in config/game.toml), for the decompiled
+ * FrameLoop_AfterSpawn that runs in place of the original there: step(ram)
+ * runs on the C's image before the routine's own work (replace mode only, as
+ * for events). None by default; the host that owns the site sets it while the
+ * site is enabled. */
+void Decomp_OnAfterSpawn(void (*step)(uint8_t *ram));
+void Decomp_RaiseAfterSpawn(void);
 /* dt.ai's call at slot's turn in the decompiled dispatch, before (after
  * false) or after the kind's code (Ai_Run; replace mode only, as for
  * events): true skips the kind's code. The bytes it changes are kept for

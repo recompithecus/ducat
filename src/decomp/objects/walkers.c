@@ -206,7 +206,7 @@ void Obj_Crawler(uint8_t x)
     if (Step(x) == 0) {
         uint16_t d = (uint16_t)(Obj_GetWorldX(P_) - Obj_GetWorldX(x));
         gScratch(0) = (uint8_t)d;
-        if (Obj_GetWorldX(P_) < Obj_GetWorldX(x) || gScratch(0) < 0x10) {
+        if (Obj_GetWorldX(P_) < Obj_GetWorldX(x) || Wide_DistanceX(Obj_GetWorldX(P_), Obj_GetWorldX(x)) < 0x10) {
             return;
         }
         gObjects->state[x] &= (uint8_t)~OBJ_STATUS_HIDDEN;

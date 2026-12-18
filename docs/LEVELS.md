@@ -76,6 +76,12 @@ hypothesis for the field meanings (static reading of bank 6 `$AE20-$AFB0`), veri
 pointers change per land (`$60-$69` differ between the five routes and stay constant within a
 land).
 
+Objects leave at the screen's edge too: the sprite builder (bank 5 `$80BE`) clears `$0600` bit 7
+for an object whose X is off the camera's page and deletes it at an 8-bit distance of `$40` or
+more, and most kind handlers clear their own slot as soon as that bit is clear. Status: verified
+on `full_amazon` ([WIDESCREEN.md](WIDESCREEN.md) "Results: actors": 64 of 65 objects that left the
+screen were gone 1-2 pixels past its edge, a kind 5 object at 63).
+
 ## Horizontal scrolling
 
 The camera follows Scrooge horizontally inside a row; new map columns are drawn at the edge
@@ -89,10 +95,14 @@ clamps there; not exercised).
 (`$E711`) or by climbing a rope past Y `$39` (up) or `$E0` (down) (`$E806-$E86A`). It only acts
 when the camera sits exactly on a page (`$F2 = 0`) whose number is odd, and only if the map cell
 above/below (`$2D -/+ $2B`) is not `$FF` and the new row is inside `$2A`. It then sets
-`$F1 -/+ 1` and `$2D`, and runs the vertical screen scroll (`$C976`). Status: static reading;
-no route has changed rows yet, and poking Scrooge's position did not trigger it (the collision
-map follows the drawn screen). The odd-page rule is consistent with the maps: single-screen
-vertical shafts (Transylvania rows 0-1, Amazon row 4, Himalayas row 1) sit in odd columns.
+`$F1 -/+ 1` and `$2D`, and runs the vertical screen scroll (`$C976`). Status: verified (routes).
+Two routes change rows by play, each twice, all upward and with the camera on an odd page:
+`full_transylvania` row 6 to 5 at frame 1407 (camera 768) and 5 to 4 at frame 2083 (camera 1280),
+`full_moon` row 4 to 3 at frame 1691 and 3 to 2 at frame 1945 (camera 768); each scroll runs
+61 frames (HUD band coverage logs, [WIDESCREEN.md](WIDESCREEN.md) "Results: HUD band coverage").
+Poking Scrooge's position did not trigger it (the collision map follows the drawn screen). The
+odd-page rule is consistent with the maps: single-screen vertical shafts (Transylvania rows 0-1,
+Amazon row 4, Himalayas row 1) sit in odd columns.
 
 ## Respawn and warp table
 
@@ -119,11 +129,18 @@ draw, `$24`, `$26`, Scrooge's Y and world X, and `$2D`, then draws the visible c
 
 The checkpoint is the screen that sets `$7C = 5` (`$DC04`); the trigger (`$CF93`) fires when
 `$F1` and Scrooge's X page (taken 8 pixels ahead or behind, per land) match, then moves the
-camera one pixel per frame in the listed direction until it is page-aligned (`$F2 = 0`), drawing
-the new columns from map 5 at row = land (row 5 for the final arena). Verified: the trigger
-fires in poke runs placing Scrooge on it in the Amazon and Transylvania, where `$F2` falls
-from `$80` to 0 over about 130 frames; the checkpoint in the Amazon. The other lands' rows,
+camera one pixel per frame in the listed direction until it is page-aligned (`$F2 = 0`). Verified:
+the trigger fires in poke runs placing Scrooge on it in the Amazon and Transylvania, where `$F2`
+falls from `$80` to 0 over about 130 frames; the checkpoint in the Amazon. The other lands' rows,
 pages and directions are read from the same tables.
+
+The fight's arena is the land's own map, not map 5. On `full_transylvania` the fight (frames
+3320-5840, `$FB` bit 7, `$F6` = 1, row 3, camera 1280 on every frame) shows row 3, page 5
+(screen `$48`): its decode equals the guest's background on all 2,521 frames, 0 of 49,152
+compared pixels differ, and map 5's screen (`$CF73` + land) does not match better. Status:
+verified (Transylvania only; the other bosses were not decoded). The pan before it (frames
+3202-3319, camera 1398 to 1280) runs with `$F6` = 5 and `$F1` = 1, so the game reads map 5 there;
+which screens the pan draws was not checked.
 
 ## African Mines and Transylvania
 
@@ -153,6 +170,6 @@ py -3 -I tools/world_state.py captures/w3.bin --changes
 
 - The screen id format is now documented in [RENDERING.md](RENDERING.md) (`$CE2C`, `$C830`,
   `$CCBD`).
-- A route that changes rows by play, to verify the vertical transition and the odd-page rule.
+- A row change downward, and one on another land than Transylvania and the Moon.
 - Which in-game objects are warps 0-6 and which carry each entry.
 - Horizontal limits of a row and how the camera clamps.

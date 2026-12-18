@@ -122,7 +122,10 @@ original instruction never runs, so the C raises those events itself (`Decomp_Ra
 `Decomp_RaiseSlotEvent`, replace mode only) at the same point in its logic (`$DB6F` is where the
 frame loop's C, `FrameLoop_AfterPlayer`, starts, so it raises `EVENT_UPDATE` first); the original measured
 in an isolated call raises nothing. In check mode only the original raises them. `Title_Lit` did
-not raise `EVENT_NEW_GAME` before, so StartLives had no effect with the decompiled routines on.
+not raise `EVENT_NEW_GAME` before, so StartLives had no effect with the decompiled routines on. The
+Widescreen actors' site at `$DBE4` (docs/WIDESCREEN.md "Pool site") is the first instruction of
+the resume point `FrameLoop_AfterSpawn`; its C calls `Decomp_RaiseAfterSpawn` first, which runs the
+step a host set with `Decomp_OnAfterSpawn` on the C's image (replace mode only, none by default).
 `tests/decomp_test.py --modes events` checks NoDamage, JumpScale and StartLives with the decompiled
 routines on, and that `full_moon` and `full_amazon` log the same events, frame for frame and with
 the same values, with `--decomp off`, `check` and `replace`.

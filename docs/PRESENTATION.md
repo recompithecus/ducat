@@ -19,12 +19,18 @@ on 2026-11-21 on the development laptop (Windows 11, Intel UHD + RTX 3050, 1920x
 |---|---|---|---|
 | Pixels | `Pixels` | `nearest`, `sharp`, `smooth` | `nearest` |
 | Pixel aspect | `PixelAspect` | `square`, `8:7` | `square` |
+| Widescreen (native player) | `Widescreen` | `off`, `on`; `--widescreen on\|off` for one run | `off` |
+| Widescreen actors (native player, under Widescreen) | `WidescreenActors` | `off`, `on`; `--widescreen-actors on\|off` for one run | `off` |
 | Crop overscan | `Overscan` | `off`, `top-bottom` (8 lines each), `all` (also 8 columns each side) | `off` |
 | HUD split line | `HudSplit` | `clean`, `original` | `clean` |
 | Frame pacing | `FramePacing` | `auto`, `vsync`, `steady` | `auto` |
 
 The keys live in `[Game]` because the host rewrites `[Display]` from its own list of keys
-whenever it saves. Everything but Frame pacing applies at once.
+whenever it saves. Everything but Frame pacing applies at once. With Widescreen on, the native
+window draws the Hor+ picture of docs/WIDESCREEN.md at a whole scale of its own: Integer scaling,
+Pixels and Crop overscan do not apply to it (the menu greys them out), Pixel aspect and HUD split
+line do. Widescreen actors is greyed out while Widescreen is off and in force only with it; unlike
+the rest of this page it changes the game (docs/WIDESCREEN.md "Window actors").
 
 ## How it attaches to NESRecomp
 

@@ -37,7 +37,7 @@ bool Obj_HitOthers(uint8_t x)
         if (AbsDiff(gScratch(1), gObjects->y[o]) >= Rom((uint16_t)(DT_CODE_HIT_HEIGHT + box))) {
             continue;
         }
-        if (AbsDiff16(wx, Obj_GetWorldX(o)) > Rom((uint16_t)(DT_CODE_HIT_WIDTH + box))) {
+        if (Wide_DistanceX(wx, Obj_GetWorldX(o)) > Rom((uint16_t)(DT_CODE_HIT_WIDTH + box))) {
             continue;
         }
         uint8_t pose = OBJ_ACTION_BREAK;

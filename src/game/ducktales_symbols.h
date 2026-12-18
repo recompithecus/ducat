@@ -976,6 +976,27 @@
 #define DT_SITE_TUNE_POGO    0xE6AD
 #define DT_SITE_TUNE_POGO_ID "ducktales.tune.pogo-velocity"
 
+/* Widescreen watch sites (native/native_wide_watch.c, docs/WIDESCREEN.md
+ * "Tile edits"): read-only, enabled only while the Hor+ picture is in force.
+ * The block decoder's entry, reached by JSR only from $C852 (the column
+ * streamer $C830), $CAB0 and $CBA2 (the row scroll); and the tile edit's
+ * entry, reached by JSR only from $F4F2 and $F55E. Both read the routine's
+ * inputs and return without handling it. The edit's site comes after the
+ * decompiled routine's at the same address in config/game.toml, so in replace
+ * mode the C (which tells the watch itself) runs instead. */
+#define DT_SITE_WIDE_DECODE    DT_CODE_DECODE_BLOCK
+#define DT_SITE_WIDE_DECODE_ID "ducktales.widescreen.decode-block"
+#define DT_SITE_WIDE_EDIT      DT_CODE_TILE_EDIT
+#define DT_SITE_WIDE_EDIT_ID   "ducktales.widescreen.tile-edit"
+/* Widescreen actors site (native/native_wide_residents.c, docs/WIDESCREEN.md
+ * "Window actors"): the resident pool's step, which writes object slots,
+ * enabled only while the pool runs. The frame loop's resume point after the
+ * object spawner (the RTS of JSR $AEA0 at $DBE1, and the row change's JMP at
+ * $E8DF): once per step of play. Where the decompiled FrameLoop_AfterSpawn runs
+ * instead, its C makes the call (Decomp_RaiseAfterSpawn). */
+#define DT_SITE_WIDE_ACTORS    DT_FLOW_AFTER_SPAWN
+#define DT_SITE_WIDE_ACTORS_ID "ducktales.widescreen.actors"
+
 /* The RTI of the NMI handler ($C000), its only exit: replace mode spends
  * there the cycles a replaced routine still owed when the NMI came
  * (docs/DECOMPILATION.md "Timing in replace mode"). */

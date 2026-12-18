@@ -175,6 +175,11 @@ void page_graphics(SDL_Window *win)
     AppDisplay d;
     app_display_get(&d);
     const AppDisplay was = d;
+#if DUCKTALES_NATIVE_PLAYER
+    const bool wide = d.widescreen != 0;
+#else
+    const bool wide = false;
+#endif
     ui::section("Display");
     ui::combo("Display mode", &d.fullscreen, MODES, 3, nullptr,
               "Windowed keeps the desktop around the game. Borderless full screen covers the screen and switches "
@@ -184,20 +189,46 @@ void page_graphics(SDL_Window *win)
                "The window's size as a multiple of the NES picture. Windowed mode only.");
     ImGui::EndDisabled();
     bool integer = d.integer_scale != 0;
+    ImGui::BeginDisabled(wide);
     if (ui::toggle("Integer scaling", &integer,
                    "Scale the picture by whole multiples only, so every pixel has the same size. Leaves a border "
                    "around the picture.")) {
         d.integer_scale = integer;
     }
+    ImGui::EndDisabled();
     ui::section("Picture");
+#if DUCKTALES_NATIVE_PLAYER
+    bool widescreen = wide;
+    if (ui::toggle("Widescreen", &widescreen,
+                   "In a window wider than the NES picture, show more of the level at the sides, drawn from the "
+                   "game's own level data, in whole-pixel steps with no crop. Enemies and items appear only in the "
+                   "middle part unless Widescreen actors is on. Title, menus, boss fights and transitions keep the "
+                   "NES picture. Changes only the picture.")) {
+        d.widescreen = widescreen;
+    }
+    bool actors = d.widescreen_actors != 0;
+    ImGui::BeginDisabled(!wide);
+    if (ui::toggle("Widescreen actors", &actors,
+                   "With Widescreen on, enemies and items appear and leave at the edges of the wider picture, "
+                   "and move, touch Scrooge and make their sounds there as in the middle. The game meets them "
+                   "earlier than on the NES. Boss fights keep the NES picture. Changes the game, not only the "
+                   "picture.")) {
+        d.widescreen_actors = actors;
+    }
+    ImGui::EndDisabled();
+#endif
+    ImGui::BeginDisabled(wide);
     ui::combo("Pixels", &d.pixels, PIXELS, APP_PIXELS_COUNT, nullptr,
               "Nearest keeps hard edges, but at sizes that are not whole multiples some pixels are wider than "
               "others. Sharp keeps the edges and evens the pixels out. Smooth blurs the picture.");
+    ImGui::EndDisabled();
     ui::combo("Pixel aspect", &d.aspect, ASPECT, APP_ASPECT_COUNT, nullptr,
               "Square shows the NES pixels as squares. 8:7 makes them slightly wider, as a television did.");
+    ImGui::BeginDisabled(wide);
     ui::combo("Crop overscan", &d.overscan, OVERSCAN, APP_OVERSCAN_COUNT, nullptr,
               "Hide the edges a television cut off: 8 lines at the top and bottom, or those and 8 columns on "
               "each side.");
+    ImGui::EndDisabled();
     ui::combo("HUD split line", &d.clean_split, SPLIT, 2, nullptr,
               "Clean removes the broken line where the HUD meets the level. Original shows it as the console "
               "did.");

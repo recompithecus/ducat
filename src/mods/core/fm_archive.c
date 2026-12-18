@@ -19,6 +19,9 @@
 #include <direct.h>
 #include <io.h>
 #include <windows.h>
+#else
+#include <dirent.h>
+#include <sys/stat.h>
 #endif
 
 #define ZIP_EOCD     0x06054b50u
@@ -143,6 +146,49 @@ void fm_list_dir(const char *dir, void (*fn)(void *user, const char *name, bool 
         fn(user, name, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+}
+#else
+FILE *fm_open_file(const char *path, const char *mode)
+{
+    return fopen(path, mode);
+}
+
+bool fm_is_dir(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+bool fm_make_dir(const char *path)
+{
+    if (fm_is_dir(path)) {
+        return true;
+    }
+    char parent[1024];
+    snprintf(parent, sizeof parent, "%s", path);
+    char *slash = strrchr(parent, '/');
+    if (slash && slash > parent && slash[1]) {
+        *slash = 0;
+        fm_make_dir(parent);
+    }
+    return mkdir(path, 0777) == 0 || fm_is_dir(path);
+}
+
+void fm_list_dir(const char *dir, void (*fn)(void *user, const char *name, bool folder), void *user)
+{
+    DIR *d = opendir(dir);
+    if (!d) {
+        return;
+    }
+    for (struct dirent *e; (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) {
+            continue;
+        }
+        char path[1100];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        fn(user, e->d_name, fm_is_dir(path));
+    }
+    closedir(d);
 }
 #endif
 

@@ -115,6 +115,9 @@ void nv_render_lines(const NvVideo *video, const NvRenderOptions *options, int f
                      uint8_t *bg_opaque);
 /* nv_render, and source (256x240) for each pixel. */
 void nv_render_source(const NvVideo *video, const NvRenderOptions *options, uint16_t *index, NvSource *source);
+/* nv_render_source for lines first..last only. */
+void nv_render_source_lines(const NvVideo *video, const NvRenderOptions *options, int first, int last, uint16_t *index,
+                            NvSource *source);
 
 /* Where the frame sets the sprite-0 hit ($2002 bit 6): the first pixel, in
  * drawing order, where OAM entry 0 and the background are both opaque (the

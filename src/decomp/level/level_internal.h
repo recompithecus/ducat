@@ -71,6 +71,8 @@ static inline void Bank_Select(uint8_t bank)
     Decomp_BusWrite((uint16_t)(DT_CODE_BANK_TABLE + bank), bank);
 }
 
+extern const LevelWatch *gLevelWatch;
+
 uint8_t Level_DecodeBlock(void);
 uint8_t Vram_EndQueue(unsigned end, uint8_t x);
 void Level_DrawStartColumns(void);

@@ -156,7 +156,7 @@ void FrameLoop(Regs *r)
             r->a = gPaused;
             Call(r, DT_CODE_OAM_CLEAR);
             SelectBank(r, DT_BANK_SPRITES);
-            Call(r, DT_B5_BUILD_OAM);
+            BuildOam(r);
             if (!Gosub(PauseText, r, DT_FLOW_PAUSED)) {
                 return;
             }
@@ -285,10 +285,12 @@ void FrameLoop_Sprites(Regs *r)
     Jsr(DT_B6_SPAWN, DT_FLOW_AFTER_SPAWN, 0);
 }
 
-/* $DBE4: a hazard's mode change. */
+/* $DBE4: the step at the site there (the Widescreen actors, an enhancement
+ * that is off by default), then a hazard's mode change. */
 void FrameLoop_AfterSpawn(Regs *r)
 {
     Decomp_Enter(DT_FLOW_AFTER_SPAWN, r->a, r->x, r->y);
+    Decomp_RaiseAfterSpawn();
     gPrevCameraX = gCameraX;
     gUnk2E = 0;
     gBlockOpened = 0;
@@ -492,7 +494,7 @@ void BossTrigger_Streamed(Regs *r)
         r->a = 0;
         Call(r, DT_CODE_OAM_CLEAR);
         SelectBank(r, DT_BANK_SPRITES);
-        Call(r, DT_B5_BUILD_OAM);
+        BuildOam(r);
         Yield(DT_FLOW_BOSS_NEXT);
         return;
     }
