@@ -54,7 +54,7 @@ void nw_plates_layout(const NwPlan *p, NwPlatesLayout *l)
     }
     l->field_w = field;
     l->field_x = (p->picture_w - field) / 2;
-    int above = p->origin_y > 0 ? p->origin_y / p->scale : 0;
+    int above = p->origin_y > 0 ? 2 * p->origin_y / p->scale2 : 0;
     int top = above - NW_PLATE_LETTERBOX_GAP - NW_PLATE_H;
     top = top < NW_PLATE_INSET ? NW_PLATE_INSET : top;
     int y = top - above;

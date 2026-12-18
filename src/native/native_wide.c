@@ -708,7 +708,7 @@ NwPlan nw_plan_padded(const NwPlan *plan, int pad_top)
 {
     NwPlan p = *plan;
     p.picture_h += pad_top;
-    p.origin_y -= pad_top * p.scale;
+    p.origin_y -= pad_top * p.scale2 / 2;
     return p;
 }
 

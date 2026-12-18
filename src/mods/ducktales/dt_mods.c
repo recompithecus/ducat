@@ -312,6 +312,29 @@ static const char *same_tile(const FmArchive *a, const FmNesTile *tiles, const i
     return twice;
 }
 
+/* A mod's art above 1x is of one density, and with use the one of the mods
+ * loaded before it: the picture is drawn on one grid (dt_mods_art.c). */
+static bool one_density(const FmNesTile *tiles, int tile_n, const PendingSprite *sprites, int sprite_n, bool use,
+                        char *err, size_t cap)
+{
+    int density = APP_ART_1X;
+    for (int i = 0; i < tile_n + sprite_n; i++) {
+        int d = i < tile_n ? tiles[i].w / 4 : sprites[i - tile_n].art.density;
+        if (d != APP_ART_1X && density != APP_ART_1X && d != density) {
+            snprintf(err, cap, "The mod has art at 1.5x and at 2x; a mod holds one density above 1x.");
+            return false;
+        }
+        density = d != APP_ART_1X ? d : density;
+    }
+    int loaded = app_mods_art_density();
+    if (density != APP_ART_1X && loaded != APP_ART_1X && loaded != density) {
+        snprintf(err, cap, "The mod's art is at %s, and a mod above it uses %s; one density above 1x is shown.",
+                 density == APP_ART_2X ? "2x" : "1.5x", loaded == APP_ART_2X ? "2x" : "1.5x");
+        return false;
+    }
+    return !use || dt_mods_art_loaded(density);
+}
+
 /* Reads and checks every asset of a mod, then uses it whole when use is set:
  * false with the reason. */
 static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
@@ -334,10 +357,11 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
         if (!n) {
             continue;
         }
-        bool twice = !_strnicmp(n, "tiles@2x/", 9), pal = !_strnicmp(n, "palettes/", 9);
-        bool tile = twice || !_strnicmp(n, "tiles/", 6);
+        const char *rest;
+        int tile_density = dt_mods_art_folder(n, "tiles", &rest);
+        bool tile = tile_density != 0, pal = !_strnicmp(n, "palettes/", 9);
         bool music = !_strnicmp(n, "music/", 6), sfx = !_strnicmp(n, "sfx/", 4);
-        bool sprite = !_strnicmp(n, "sprites/", 8) || !_strnicmp(n, "sprites@2x/", 11);
+        bool sprite = dt_mods_art_folder(n, "sprites", &rest) != 0;
         if (!tile && !pal && !music && !sfx && !sprite) {
             continue;
         }
@@ -355,7 +379,7 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
         int land = 0, id = 0;
         PendingSprite key = { 0 };
         if (sprite &&
-            !dt_mods_sprite_key(n, &key.kind, &key.frame, &key.flip, &key.art.ax, &key.art.ay, &key.art.scale)) {
+            !dt_mods_sprite_key(n, &key.kind, &key.frame, &key.flip, &key.art.ax, &key.art.ay, &key.art.density)) {
             snprintf(err, cap,
                      "%s: a sprite is sprites/<kind in 2 hex digits>/<frame in 2 hex digits>_<x>_<y>.png, "
                      "or _<x>_<y>_flip.png.",
@@ -417,11 +441,12 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
             if (!argb) {
                 snprintf(err, cap, "%s: not a readable PNG.", n);
                 ok = false;
-            } else if (w > NV_WIDTH * key.art.scale || h > NV_HEIGHT * key.art.scale || w % key.art.scale ||
-                       h % key.art.scale) {
+            } else if (w > NV_WIDTH * key.art.density / 2 || h > NV_HEIGHT * key.art.density / 2 ||
+                       (key.art.density == APP_ART_2X && (w % 2 || h % 2))) {
                 free(argb);
-                snprintf(err, cap, "%s: %dx%d; a sprite is at most %dx%d%s.", n, w, h, NV_WIDTH * key.art.scale,
-                         NV_HEIGHT * key.art.scale, key.art.scale > 1 ? ", with an even width and height" : "");
+                snprintf(err, cap, "%s: %dx%d; a sprite is at most %dx%d%s.", n, w, h, NV_WIDTH * key.art.density / 2,
+                         NV_HEIGHT * key.art.density / 2,
+                         key.art.density == APP_ART_2X ? ", with an even width and height" : "");
                 ok = false;
             } else if (!grown) {
                 free(argb);
@@ -441,10 +466,12 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
             if (!argb) {
                 snprintf(err, cap, "%s: not a readable PNG.", n);
                 ok = false;
-            } else if (w != (twice ? 16 : 8) || h != w) {
+            } else if (w != 4 * tile_density || h != w) {
                 free(argb);
-                snprintf(err, cap, "%s: %dx%d; replacement tiles must be 8x8 for now, and 16x16 in tiles@2x/.", n, w,
-                         h);
+                snprintf(err, cap,
+                         "%s: %dx%d; replacement tiles must be 8x8 for now, 12x12 in tiles@1.5x/ and 16x16 in "
+                         "tiles@2x/.",
+                         n, w, h);
                 ok = false;
             } else {
                 FmNesTile *grown = realloc(tiles, (size_t)(tile_n + 1) * sizeof *grown);
@@ -504,9 +531,9 @@ static bool load_mod(AppMod *m, bool use, char *err, size_t cap)
         ok = false;
     }
     fm_archive_close(&a);
+    ok = ok && one_density(tiles, tile_n, sprites, sprite_n, use, err, cap);
     if (ok && use) {
         for (int i = 0; i < tile_n; i++) {
-            dt_mods_art_loaded(tiles[i].w / 8);
             fm_nes_tile_insert(&tiles[i]);
         }
         for (int i = 0; i < sprite_n; i++) {

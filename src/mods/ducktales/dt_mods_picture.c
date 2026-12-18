@@ -10,7 +10,8 @@
  *              is neither Land Select's nor the title's, else global.pal
  *   sprites    a pixel a sprite replacement drew (keep) is left as it is:
  *              that object's art wins over tile replacements and palettes
- *   2x tiles   a background tile with a 16x16 replacement (tiles@2x/) is
+ *   denser     a background tile with a 16x16 or 12x12 replacement
+ *   tiles      (tiles@2x/, tiles@1.5x/) is
  *              left as the game draws it here, and entered in the guest's
  *              art table instead (dt_mods_art.c), also under a sprite
  *              replacement's pixels; a sprite's tile stays as the game draws it
@@ -182,11 +183,9 @@ void app_mods_video_apply(const NvVideo *video, const NvRenderOptions *options, 
                 fm_nes_dump_tile(&video->chr[tile * 16], group >= 4, hashes[tile], palette, base);
             }
             const FmNesTile *art = cache[slot];
-            if (art && art->w == 16 && twice && group < 4) {
-                twice[p] = (AppModsArt){
-                    &art->argb[NV_SOURCE_ROW(s) * 32 + NV_SOURCE_COLUMN(s) * 2], 16, 1, 0, out, out
-                };
-            } else if (art && art->w != 16 && !kept) {
+            if (art && art->w != 8 && twice && group < 4) {
+                twice[p] = dt_mods_art_tile(art, NV_SOURCE_ROW(s), NV_SOURCE_COLUMN(s), out);
+            } else if (art && art->w == 8 && !kept) {
                 uint32_t c =
                     art->argb[(int)NV_SOURCE_ROW(s) * art->h / 8 * art->w + (int)NV_SOURCE_COLUMN(s) * art->w / 8];
                 if ((c >> 24) >= 0x80) {

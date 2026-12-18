@@ -44,9 +44,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-static AppPresentation s_p = { APP_PACING_AUTO, 1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0, 0,
-                               APP_HUD_ORIGINAL };
-static int s_widescreen_run = -1, s_widescreen_actors_run = -1, s_hud_run = -1;
+static AppPresentation s_p = { APP_PACING_AUTO,  1, APP_OVERSCAN_OFF, APP_PIXELS_NEAREST, APP_ASPECT_SQUARE, 0, 0,
+                               APP_HUD_ORIGINAL, 0 };
+static int s_widescreen_run = -1, s_widescreen_actors_run = -1, s_hud_run = -1, s_art_fit_run = -1;
 
 static const char *const PACING[] = { "auto", "vsync", "steady" };
 static const char *const SPLIT[] = { "original", "clean" };
@@ -55,6 +55,7 @@ static const char *const PIXELS[] = { "nearest", "sharp", "smooth" };
 static const char *const ASPECT[] = { "square", "8:7" };
 static const char *const WIDESCREEN[] = { "off", "on" };
 static const char *const HUD[] = { "original", "compact", "hidden" };
+static const char *const ART_FIT[] = { "fill", "whole", "nearest" };
 
 static const struct {
     const char *key;
@@ -70,6 +71,7 @@ static const struct {
     { "Widescreen", WIDESCREEN, 2, offsetof(AppPresentation, widescreen) },
     { "WidescreenActors", WIDESCREEN, 2, offsetof(AppPresentation, widescreen_actors) },
     { "HudMode", HUD, APP_HUD_COUNT, offsetof(AppPresentation, hud_mode) },
+    { "ArtFit", ART_FIT, 3, offsetof(AppPresentation, art_fit) },
 };
 
 #define KEY_COUNT (sizeof KEYS / sizeof KEYS[0])
@@ -141,6 +143,27 @@ bool app_present_widescreen_actors(void)
 void app_present_override_widescreen_actors(int on)
 {
     s_widescreen_actors_run = on < 0 ? -1 : on != 0;
+}
+
+int app_present_art_fit(void)
+{
+    return s_art_fit_run >= 0 ? s_art_fit_run : s_p.art_fit;
+}
+
+bool app_present_parse_art_fit(const char *name, int *fit)
+{
+    for (int f = 0; f < 3; f++) {
+        if (!strcmp(name, ART_FIT[f])) {
+            *fit = f;
+            return true;
+        }
+    }
+    return false;
+}
+
+void app_present_override_art_fit(int fit)
+{
+    s_art_fit_run = fit < 0 || fit > 2 ? -1 : fit;
 }
 
 int app_present_hud_mode(void)

@@ -55,13 +55,16 @@
  *               order, 8 sprites a line, the replaced slots' entries swapped
  *               for their pictures; the machine's own picture is shown as
  *               long as no replaced slot is on screen
- *   2x art      a replacement from sprites@2x/ (AppModsSprite.scale 2) is
- *               placed and cut by the same rules, a game pixel at a time:
- *               the pixel is the art's where any of its 2x2 art pixels is
- *               opaque. Its game pixel carries alpha 0xFE, and the art
- *               table (app_mods_art_begin) gets its art pixels, the fade and
+ *   denser art  a replacement from sprites@2x/ or sprites@1.5x/
+ *               (AppModsSprite.density) is placed on the art's units
+ *               (app_mods.h: its anchor's top left corner on the corner of
+ *               the object's position, exactly, whatever the anchor) and
+ *               cut by the same rules, a game pixel at a time: the pixel is
+ *               the art's where any art pixel that lies in it, wholly or in
+ *               part, is opaque. Its game pixel carries alpha 0xFE, and the
+ *               art table (app_mods_art_begin) gets its art, the fade and
  *               what shows behind it (the next sprite, else the
- *               background), for the 2x picture (dt_mods_art.c)
+ *               background), for the denser picture (dt_mods_art.c)
  *   dump        --mods-dump: every slot frame in the list is drawn unflipped
  *               with the lines' pattern table and palettes, once
  */
@@ -85,8 +88,9 @@
 #define HUD_RECORDS  16
 #define LIST_MAX     (64 + 3 * HUD_RECORDS + DT_OBJ_SLOTS * SLOT_SPRITES)
 
-/* An OAM sprite, or with art a sprite replacement: art column c of row r
- * at (left + step * c, top + r), rows above clip cut, attr bit 5 behind;
+/* An OAM sprite, or with art a sprite replacement: in the art's units
+ * (app_mods.h), unit u of an art row is at unit left + step * u of the line
+ * and its rows start at unit top; rows above clip cut, attr bit 5 behind;
  * pieces are the sprites it replaces, counted for the line limit. */
 typedef struct Sprite {
     uint8_t y, tile, attr, x;
@@ -123,16 +127,17 @@ static bool s_last_valid;
 static uint32_t s_background[256 * 240];
 static uint8_t s_keep[256 * 240];
 static int s_fade;        /* $10 steps the shown sprite colours are below the master palette, 0-4 */
-static AppModsArt *s_art; /* the picture's 2x art table, NULL at scale 1 */
+static AppModsArt *s_art; /* the picture's denser art table, NULL at APP_ART_1X */
 
-/* One line's columns while it is drawn, front first: hi is the 2x art a
- * sprite replacement put there, below (1, or 2 behind the background) and
- * under the next sprite behind it. */
+/* One line's columns while it is drawn, front first: hi is the denser art a
+ * sprite replacement put there (lx, ly: its unit under the column's corner),
+ * below (1, or 2 behind the background) and under the next sprite behind
+ * it. */
 typedef struct {
     uint32_t color[256], under[256];
     uint8_t taken[256], behind[256], art[256], below[256];
-    const uint32_t *hi[256];
-    int stride[256];
+    const AppModsSprite *hi[256];
+    int16_t lx[256], ly[256];
     int8_t step[256];
 } Line;
 
@@ -360,11 +365,11 @@ static int add_slot(const Replay *r, int s, int count, Sprite *list, int n, int 
     bool mirror;
     const AppModsSprite *art = app_mods_sprite(f->kind, f->id, f->flip, &mirror);
     if (art) {
-        int k = art->scale > 1 ? art->scale : 1;
+        int game = APP_ART_GAME(art->density), pixel = APP_ART_PIXEL(art->density);
         list[n] = (Sprite){ 0xFF, 0, f->behind ? 0x20 : 0, 0, false, art };
-        list[n].left = mirror ? f->x + flip_axis(f->id) - 1 + art->ax / k : f->x - art->ax / k;
+        list[n].left = mirror ? game * (f->x + flip_axis(f->id)) - 1 + pixel * art->ax : game * f->x - pixel * art->ax;
         list[n].step = mirror ? -1 : 1;
-        list[n].top = f->y + 1 - art->ay / k;
+        list[n].top = game * (f->y + 1) - pixel * art->ay;
         list[n].clip = f->band ? DT_HUD_BAND_Y + 1 : 0;
         list[n].pieces = r->slot[s];
         list[n].piece_n = count;
@@ -464,17 +469,28 @@ static bool put(Line *l, int px, uint32_t color, bool behind)
     return false;
 }
 
-/* The colour of a game pixel of art k art pixels wide and high at q (w a
- * row): the first opaque one's, 0 when none is. */
-static uint32_t art_color(const uint32_t *q, int w, int k)
+/* The colour of the game pixel whose top left unit is unit (lx, ly) of a
+ * (step: its next unit to the right): the first opaque art pixel's among
+ * those its units lie in, 0 when none is. */
+static uint32_t art_color(const AppModsSprite *a, int lx, int ly, int step)
 {
-    for (int i = 0; i < k * k; i++) {
-        uint32_t c = q[i / k * w + i % k];
+    int game = APP_ART_GAME(a->density), pixel = APP_ART_PIXEL(a->density);
+    for (int i = 0; i < game * game; i++) {
+        int ux = lx + step * (i % game), uy = ly + i / game;
+        if (ux < 0 || uy < 0 || ux / pixel >= a->w || uy / pixel >= a->h) {
+            continue;
+        }
+        uint32_t c = a->argb[uy / pixel * a->w + ux / pixel];
         if ((c >> 24) >= 0x80) {
             return c;
         }
     }
     return 0;
+}
+
+static int floor_div(int a, int b)
+{
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
 }
 
 /* A sprite replacement's row on line y (h: the line's sprite height): its
@@ -483,7 +499,7 @@ static uint32_t art_color(const uint32_t *q, int w, int k)
 static void draw_art(Line *l, const Sprite *s, int y, int h, int limit, uint8_t mask, int *on_line)
 {
     const AppModsSprite *a = s->art;
-    int k = a->scale > 1 ? a->scale : 1, r = y - s->top;
+    int game = APP_ART_GAME(a->density), pixel = APP_ART_PIXEL(a->density), ly = game * y - s->top;
     uint8_t cut[256] = { 0 };
     for (int i = 0; i < s->piece_n; i++) {
         const Sprite *p = &s->pieces[i];
@@ -496,25 +512,29 @@ static void draw_art(Line *l, const Sprite *s, int y, int h, int limit, uint8_t 
             cut[p->x + c] = cut[p->x + c] > mark ? cut[p->x + c] : mark;
         }
     }
-    if (r < 0 || r >= a->h / k || y < s->clip) {
+    if (ly + game <= 0 || ly >= pixel * a->h || y < s->clip) {
         return;
     }
-    const uint32_t *row = &a->argb[r * k * a->w];
-    for (int c = 0; c < a->w / k; c++) {
-        int px = s->left + s->step * c;
-        uint32_t rgb = art_color(&row[c * k], a->w, k), keep = (uint32_t)(4 - s_fade);
-        if (px < 0 || px > 255 || cut[px] == 1 || (px < 8 && !(mask & 0x04)) || (rgb >> 24) < 0x80) {
+    /* the game columns the art's units 0 to pixel * w - 1 reach, left to right */
+    int far = s->left + s->step * (pixel * a->w - 1);
+    int px0 = floor_div(s->step > 0 ? s->left : far, game), px1 = floor_div(s->step > 0 ? far : s->left, game);
+    for (int px = px0 < 0 ? 0 : px0; px <= px1 && px <= 255; px++) {
+        int lx = s->step * (game * px - s->left);
+        uint32_t rgb = art_color(a, lx, ly, s->step), keep = (uint32_t)(4 - s_fade);
+        if (cut[px] == 1 || (px < 8 && !(mask & 0x04)) || (rgb >> 24) < 0x80) {
             continue;
         }
-        uint32_t color = (k > 1 ? 0xFE000000u : 0xFF000000u) | ((rgb >> 16 & 0xFF) * keep / 4) << 16 |
-                         ((rgb >> 8 & 0xFF) * keep / 4) << 8 | (rgb & 0xFF) * keep / 4;
+        uint32_t color = (a->density != APP_ART_1X ? 0xFE000000u : 0xFF000000u) |
+                         ((rgb >> 16 & 0xFF) * keep / 4) << 16 | ((rgb >> 8 & 0xFF) * keep / 4) << 8 |
+                         (rgb & 0xFF) * keep / 4;
         if (!put(l, px, color, (s->attr & 0x20) != 0)) {
             continue;
         }
         l->art[px] = 1;
-        if (k > 1 && s_art) {
-            l->hi[px] = &row[c * k + (s->step < 0 ? k - 1 : 0)];
-            l->stride[px] = a->w;
+        if (a->density != APP_ART_1X && s_art) {
+            l->hi[px] = a;
+            l->lx[px] = (int16_t)lx;
+            l->ly[px] = (int16_t)ly;
             l->step[px] = (int8_t)s->step;
         }
     }
@@ -587,8 +607,10 @@ static int draw(uint32_t *out, const Sprite *list, int n, uint16_t hud_table, in
             s_keep[p] = l.art[x];
             if (l.hi[x]) {
                 bool below = l.below[x] && !(l.below[x] == 2 && opaque[p]);
-                s_art[p] = (AppModsArt){ l.hi[x],         l.stride[x], l.step[x],
-                                         (uint8_t)s_fade, l.color[x],  below ? l.under[x] : bg[x] };
+                const AppModsSprite *a = l.hi[x];
+                s_art[p] = (AppModsArt){ a->argb,         (int16_t)a->w, (int16_t)a->h,
+                                         l.lx[x],         l.ly[x],       l.step[x],
+                                         (uint8_t)s_fade, l.color[x],    below ? l.under[x] : bg[x] };
             }
         }
     }

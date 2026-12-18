@@ -7,6 +7,17 @@
  * guest's background; parked objects where they wait. The list is made
  * before the frame, with the RAM and the park list the shown OAM goes with.
  * Owns no setting.
+ *
+ *   edges    the objects' edges are those of the picture the window shows
+ *            without denser art (mods/app_mods.h), whatever art is loaded:
+ *            denser art gives game pixels another size, so the picture
+ *            holds more columns (or fewer), and the objects live in the
+ *            span the window has without it: columns past it are drawn
+ *            but hold no new object, and objects live on in columns the
+ *            picture no longer reaches. A pack then changes nothing in
+ *            the machine (docs/WIDESCREEN.md "Denser art").
+ *            nw_window_actors_shown_edges(true) uses the shown picture's
+ *            columns instead, to measure
  */
 #include "native/native_wide_window_actors.h"
 
@@ -22,6 +33,28 @@ static uint8_t s_before[0x800];
 static NwActorSprite s_list[NW_ACTOR_SPRITES_MAX];
 static int s_count, s_crossing, s_band;
 static long s_frames;
+static bool s_shown_edges;
+
+void nw_window_actors_shown_edges(bool on)
+{
+    s_shown_edges = on;
+}
+
+/* The edges of the picture this drawable shows without denser art, for the
+ * view the shown picture was composed for. */
+static void plain_edges(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const NwShown *shown,
+                        NwResidentsEdge *edge)
+{
+    const NwResult *r = &shown->result;
+    NwPlan plain;
+    NwPlanInput in = { drawable_w, drawable_h, aspect_num, aspect_den, 0, 0 };
+    if (s_shown_edges || !edge->wide || !nw_plan(&in, &plain) || plain.picture_w == shown->columns) {
+        return;
+    }
+    NwSpan s = nw_slide(r->view_x, r->bound_left, r->bound_right, plain.picture_w, plain.budget_left);
+    edge->margin_left = s.guest_x;
+    edge->margin_right = plain.picture_w - s.guest_x - NW_GUEST_WIDTH;
+}
 
 void nw_window_actors_enable(bool on)
 {
@@ -61,6 +94,7 @@ void nw_window_actors_after_frame(int drawable_w, int drawable_h, int aspect_num
         const NwResult *r = &shown.result;
         edge = (NwResidentsEdge){ nw_result_edges(r), shown.columns - r->span.guest_x - NW_GUEST_WIDTH, r->bound_right,
                                   r->span.guest_x, r->bound_left };
+        plain_edges(drawable_w, drawable_h, aspect_num, aspect_den, &shown, &edge);
     }
     nw_objects_set_edge(&edge);
     nw_objects_log_frame(s_frames);

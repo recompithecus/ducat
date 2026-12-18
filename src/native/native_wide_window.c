@@ -5,11 +5,13 @@
  * A picture is composed once per machine frame and plan, with the actors
  * nw_window_set_actors gave (native_wide_window_actors.c). Owns no setting.
  *
- *   2x art   while 2x art is loaded (mods/app_mods.h app_mods_art_scale) the
- *            plan's scale is a whole number of window pixels per art pixel,
- *            and the picture shown is the composed one at the art's density
- *            (app_mods_art_compose): the level data's tiles from
- *            nw_compose_art, the guest's tiles and sprites from the mods
+ *   denser   while 2x or 1.5x art is loaded (mods/app_mods.h
+ *   art      app_mods_art_density) the plan gives an art pixel a whole
+ *            number of window pixels (native_wide_plan.h, with the fit
+ *            nw_window_set_art_fit gave), and the picture shown is the
+ *            composed one on the plan's grid (app_mods_art_compose): the
+ *            level data's tiles from nw_compose_art, the guest's tiles and
+ *            sprites from the mods
  */
 #include "native/native_wide_window.h"
 
@@ -21,13 +23,16 @@
 
 #include "cyc_render.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define BLACK 0xFF000000u
 
 static NvVideo s_video;
 static uint32_t s_picture[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
-static uint32_t s_art[4 * (NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * (NW_GUEST_HEIGHT + NW_PLATES_PAD_MAX)];
+static uint32_t *s_art; /* the picture on the plan's grid, s_art_w x s_art_h (NULL: none) */
+static size_t s_art_cap;
+static int s_art_w, s_art_h, s_art_fit;
 static AppModsArt s_world[(NW_GUEST_WIDTH + 2 * NW_MAX_MARGIN) * NW_GUEST_HEIGHT];
 static NwPlan s_plan;
 static NwResult s_result;
@@ -86,14 +91,14 @@ static void compose(const uint32_t *guest, bool hud_records)
                   s_actors.before ? s_actors.band_count : 0,
                   false,
                   s_time_off };
-    f.art = app_mods_art_scale() > 1;
+    f.art = app_mods_art_density() != APP_ART_1X;
     int raw_w = 0, raw_h = 0;
     const uint32_t *raw = modes ? cyc_render_present(&raw_w, &raw_h) : NULL;
     f.argb_raw = raw && raw_w == NW_GUEST_WIDTH && raw_h == NW_GUEST_HEIGHT ? raw : NULL;
     nw_compose(&f, &s_plan, s_picture, &s_result);
 }
 
-/* s_art: the composed picture at the art's density. */
+/* s_art: the composed picture on the plan's grid. */
 static void compose_art(void)
 {
     NwArt a;
@@ -110,8 +115,25 @@ static void compose_art(void)
                           s_result.wide ? s_result.playfield_top : 0,
                           world ? s_world : NULL,
                           world && a.band,
-                          world ? a.cover : NULL };
-    app_mods_art_compose(&f, s_art);
+                          world ? a.cover : NULL,
+                          s_plan.grid_num,
+                          s_plan.grid_den,
+                          pad * s_plan.grid_num % s_plan.grid_den };
+    app_mods_art_size(&f, &s_art_w, &s_art_h);
+    size_t need = (size_t)s_art_w * (size_t)s_art_h;
+    if (need > s_art_cap) {
+        free(s_art);
+        s_art = malloc(need * sizeof *s_art);
+        s_art_cap = s_art ? need : 0;
+    }
+    if (!s_art || !app_mods_art_compose(&f, s_art)) {
+        s_art_w = s_art_h = 0;
+    }
+}
+
+void nw_window_set_art_fit(int fit)
+{
+    s_art_fit = fit >= 0 && fit < NW_ART_FIT_COUNT ? fit : NW_ART_FILL;
 }
 
 void nw_window_set_hud(int hud_mode, bool time_off)
@@ -147,8 +169,8 @@ void nw_window_set_actors(const NwWindowActors *actors)
 bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_den, const uint32_t *guest,
                      bool hud_records, NwShown *out)
 {
-    int art = app_mods_art_scale();
-    NwPlanInput in = { drawable_w, drawable_h, aspect_num, aspect_den, art };
+    int art = app_mods_art_density();
+    NwPlanInput in = { drawable_w, drawable_h, aspect_num, aspect_den, art, art == APP_ART_1_5X ? s_art_fit : 0 };
     if (!guest) {
         return false;
     }
@@ -165,7 +187,7 @@ bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_
     if (!same_plan || generation != s_generation || s_hud_mode != s_composed_mode ||
         s_time_off != s_composed_time_off) {
         compose(guest, hud_records);
-        if (art > 1) {
+        if (art != APP_ART_1X) {
             compose_art();
         }
         s_generation = generation;
@@ -174,14 +196,22 @@ bool nw_window_frame(int drawable_w, int drawable_h, int aspect_num, int aspect_
         s_valid = true;
     }
     NwPlan shown = nw_plan_padded(&s_plan, s_result.pad_top);
-    out->pixels = art > 1 ? s_art : s_picture;
-    out->w = shown.picture_w * (art > 1 ? 2 : 1);
-    out->h = shown.picture_h * (art > 1 ? 2 : 1);
+    bool dense = art != APP_ART_1X && s_art && s_art_w > 0;
+    out->pixels = dense ? s_art : s_picture;
+    out->w = dense ? s_art_w : shown.picture_w;
+    out->h = dense ? s_art_h : shown.picture_h;
     out->columns = shown.picture_w;
     out->dst_x = shown.origin_x;
     out->dst_y = shown.origin_y;
     out->dst_w = (int)((long long)shown.picture_w * shown.scale * shown.aspect_num / shown.aspect_den);
     out->dst_h = shown.picture_h * shown.scale;
+    if (dense && shown.grid_zoom > 0) {
+        /* grid pixels are whole window pixels: the rows above the picture's 240 lines too */
+        int zoom = shown.grid_zoom;
+        out->dst_y = s_plan.origin_y - zoom * (s_result.pad_top * shown.grid_num / shown.grid_den);
+        out->dst_w = (int)((long long)s_art_w * zoom * shown.aspect_num / shown.aspect_den);
+        out->dst_h = s_art_h * zoom;
+    }
     out->result = s_result;
     return true;
 }
