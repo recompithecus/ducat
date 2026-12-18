@@ -55,7 +55,7 @@ margins are placed at the scroll that the guest frame was drawn with, not at the
 | `tests/wide_pause_test.c` | Unit test of the pause screen's plates and the whole-screen checks (no ROM) |
 | `tests/wide_routes_test.py` | Route checks with the ROM (`ducktales_native`): the tile edits after a row scroll, Widescreen actors' collision and the boss records ("Results: invisible blocks") |
 | `tools/wide_continuity.py` | Read-only measure: the gameplay frames that are not wide, by cause and frame range |
-| `src/mods/ducktales/dt_mods_art.c` | 2x art: the composed picture at two art pixels per game pixel ("2x art"; the pack format is in [MODS.md](MODS.md)) |
+| `src/mods/ducktales/dt_mods_art.c` | Denser art: the composed picture on the grid of 2x or 1.5x art ("2x art", "Denser art"; the pack format is in [MODS.md](MODS.md)) |
 
 ## Window solver
 
@@ -2340,12 +2340,12 @@ the window present the picture at two art pixels per game pixel. Nothing in the 
 the solver, the room, the picture, the HUD modes and the actors still work in game pixels, and
 the art pass runs on the finished picture. With no 2x file loaded none of this runs.
 
-- **Solver.** `NwPlanInput.art_scale` (2 with 2x art): the scale k is twice the largest whole
+- **Solver.** `NwPlanInput.art` (4 with 2x art): the scale k is twice the largest whole
   number of window pixels per art pixel that fits, floor(min(width / (512 x aspect), height /
   480)). 2688x1216: k 4 (2 per art pixel), canvas 672x304, 208 + 208 columns (k 5 and 537 columns
   without). 1920x1080: k 4, 480 columns, as without. When not one whole window pixel per art pixel
-  fits, the plain k. `nw_window_frame` asks `app_mods_art_scale`, so the window's picture and
-  Widescreen actors' edges use the same plan.
+  fits, the plain k. `nw_window_frame` asks `app_mods_art_density` for the picture's plan.
+  Widescreen actors' edges no longer follow it ("Denser art").
 - **What the composition keeps** (`NwFrame.art`, `nw_compose_art`). The level data's picture before
   any sprite, with each pixel's tile (`nv_render_source` on every page; the edge fill copies its
   source's), nothing where a margin actor was drawn (the actors go through the overlay canvas, so
@@ -2374,7 +2374,8 @@ Limits found (2026-12-17):
   the world behind the plate, not the plate.
 - **Original HUD.** The band's HUD tiles are never replaced in a wide frame (the groups move).
 - **672 columns at 2688x1216** (537 before): every room narrower than 672 pixels now gets the edge
-  fill, and Widescreen actors hold more objects at once; "Results: 2x art" has the counts.
+  fill. Widescreen actors held more objects at once in this spike ("Results: 2x art" has the
+  counts); since "Denser art" their edges are the 537 columns' again.
 - **Extra rows.** 64 game rows stay black at 2688x1216 (128 window rows above the picture, where
   Compact puts its plates, and 128 below), 30 at 1920x1080.
 - **Cost.** Not optimised: every picture clears the art tables and the cover mask whole, and every
@@ -2433,3 +2434,141 @@ code), and No sprite flicker off.
   rows above and below the 240 stay black.
 - **TOTAL in Compact and Hidden.** It shows only on frames that keep the guest's HUD (and in
   Original); the game itself shows no TOTAL on its pause screen.
+
+## Denser art
+
+Status: spike (2026-12-17). "2x art" generalised to a density given as art pixels per two game
+pixels (`APP_ART_1X` 2, `APP_ART_1_5X` 3, `APP_ART_2X` 4; MODS.md "Denser art" has the pack
+format, `sprites@1.5x/` and `tiles@1.5x/`). With no denser file loaded none of this runs.
+
+- **Units.** A game pixel is `APP_ART_GAME` units wide and an art pixel `APP_ART_PIXEL`: 2 and 1 at
+  2x, 3 and 2 at 1.5x. Every edge of a game pixel and of an art pixel lies on a unit, so a sprite
+  replacement is placed exactly, whatever its anchor: the compositor (`host/ducktales_sprites.c`)
+  keeps `left` and `top` of a replacement in units (game x position less pixel x anchor), a game
+  pixel belongs to the picture where an art pixel lying in any of its units is opaque, and its
+  table entry (`AppModsArt`) names the art picture and the unit of it under the game pixel's top
+  left corner (`lx`, `ly`, `dir` -1 mirrored). At 1.5x an art pixel can lie across two game
+  pixels, so the entry cannot be a fixed block of art pixels as the 2x spike's was.
+- **Grid** (`AppModsArtFrame.num`, `den`, `skip_y`; `app_mods_art_compose`). The picture is drawn
+  on a grid of num / den output pixels per game pixel: output pixel o shows the game pixel
+  floor(o x den / num) and, where that pixel has art, the art pixel under o's edge. 2/1 is the 2x
+  spike's picture (the fan 2x pack's pictures and RAM equal e44c6f3's, "Results: 1.5x art"). 3/1
+  is thirds of a game pixel, where a 1.5x art pixel is two output pixels. 9/2 is the window's own
+  pixels at 1920x1080 and 2688x1216: an art pixel is exactly three of them, a game pixel five and
+  four in turn. `skip_y` lets the rows above the picture (Compact's plates) be any number without
+  moving the picture's first row off a whole output row.
+- **Solver** (`nw_plan`, `NwPlanInput.art`, `art_fit`; `NwPlan.scale2`, `grid_num`, `grid_den`,
+  `grid_zoom`). An art pixel is the largest whole number z of window pixels that fits, never
+  stretched. 2x: k = 2z. 1.5x: a game pixel is 1.5 z, so `scale2` (window pixels per two game
+  pixels) is 3z, and the plates' layout and the padded plan use it in place of 2 x `scale`. z even
+  (720, 1440 and 2160 rows): the grid is 3/1 with zoom z / 2 and every pixel is even. z odd:
+  `NW_ART_FILL` (default; `[Game] ArtFit`, `--art-fit`) keeps z on the window's grid (3z / 2, zoom
+  1); `NW_ART_WHOLE` takes z - 1; `NW_ART_NEAREST` keeps z on the art's own grid (3/2, zoom z),
+  where a game pixel is two art pixels or one. Pixel aspect 8:7 takes whole.
+
+  | Window | No pack | 2x | 1.5x fill (default) | 1.5x whole | 1.5x nearest |
+  |---|---|---|---|---|---|
+  | 1920x1080: window pixels per game pixel | 4 | 4 | 4 and 5 (4.5) | 3 | 6 and 3 (4.5) |
+  | per art pixel | - | 2 | 3 | 2 | 3 |
+  | rows used, black rows | 960, 120 | 960, 120 | 1080, 0 | 720, 360 | 1080, 0 |
+  | game columns across | 480 | 480 | 426 | 640 | 426 |
+  | 2688x1216: window pixels per game pixel | 5 | 4 | 4 and 5 (4.5) | 3 | 6 and 3 (4.5) |
+  | per art pixel | - | 2 | 3 | 2 | 3 |
+  | rows used, black rows | 1200, 16 | 960, 256 | 1080, 136 | 720, 496 | 1080, 136 |
+  | game columns across | 537 | 672 | 597 | 896 | 597 |
+
+- **The actors' edges do not follow the art** (`plain_edges` in `native_wide_window_actors.c`).
+  The 2x spike found that a pack changed the machine at 2688x1216: the picture was 672 columns,
+  and Widescreen actors' edges were the picture's. Cause: the edges came from the plan of the
+  shown picture, and the art's density changes that plan. Now the edges are computed for the plan
+  the window has without denser art (`nw_plan` with no art, then `nw_slide` for the view the
+  picture was composed for), whatever is loaded. Columns the picture shows past that span are
+  drawn, with the objects that are live there, but no record spawns in them until the span
+  reaches it; where the picture is narrower (fill at 1920x1080: 426 of 480), objects live 27
+  columns past each side. The run with a pack is then the run without it at that window.
+  `--actor-edges shown` (not a setting) gives the old behaviour, to measure.
+  Cost: with a pack that widens the picture, an object first appears inside the picture, at the
+  edge of the window's own span (67 columns in from each side with 2x at 2688x1216, 30 with 1.5x
+  fill, 180 with 1.5x whole), not at the picture's edge. Not chosen: a fixed cap on the columns
+  (it would change runs without a pack on wide windows, and the object table has no clean limit,
+  below).
+- **The object table by picture width** (no pack; a property of Widescreen actors, not of art).
+  `full_amazon` from route frame 420 for 2,400 frames, window 4c x 960 for c columns
+  ("Results: 1.5x art"). A record that found no free slot and nothing to park (`full`) happens at
+  every width, 480 included. An object near the guest's columns that could get no slot
+  (`park_none`) does not happen up to 597 columns and does from 640; it is rare to 768 and
+  frequent from 832. So a cap, if one is wanted for windows wider than 21:9, belongs at about 600
+  columns. None is built: it would change today's runs at 2560x1080 (640 columns) and wider.
+
+Limits found (2026-12-17), beside those of "2x art":
+
+- **Fill's uneven game pixels stay in place on the window.** A plain pixel of the world is 4 or 5
+  window pixels by its window column, so it changes width as the world scrolls. Seen in stills
+  only as grass blades of two widths at 400 %; not judged in motion.
+- **Whole is small on both proof shapes**: 720 of 1080 and of 1216 rows, and 896 columns at
+  2688x1216, where most rooms get the edge fill.
+- **Cost.** Fill composes at the window's size (1917x1080 output pixels at 1920x1080, where 2x
+  composes 960x480): "Results: 1.5x art".
+- **Without Widescreen** 1.5x is the 768x720 picture (3 window pixels per game pixel at both
+  shapes, where no pack gets 4 and 5).
+- **Feet with fill.** The picture's rows fall on half window pixels when a game row is odd, so
+  Scrooge's lowest row is drawn half a window pixel (0.11 game pixels) below the game's own.
+
+## Results: 1.5x art (2026-12-17, aka, ROMLESS builds on Linux)
+
+Window runs in Xvfb with the frame harness of "Results: 2x art", Widescreen, Widescreen actors and
+HudMode compact, the Amazon's first room from route frame 550 for 780 frames with the route's
+input, every frame read back. Packs: Scrooge cut from a fan sprite sheet at 1x, 2x and 1.5x (21
+frames, not in Git). Control: e44c6f3's build. Proof:
+`~/code/sandbox/ducat/proof/2026-12-17-hires-spike/x15/`.
+
+| Check | Result |
+|---|---|
+| Builds (GCC Release): `ducktales_native`, the window player, the 14 unit tests | exit 0; 14 of 14 ok. `wide_plan_test` holds the 1.5x plans of the table above and 2560x1440, 3840x2160, 1280x720, 640x480, 8:7 and 300x250 |
+| `tests/wide_routes_test.py` | 6 of 6 pass |
+| clang-format 23.1.5, the 20 changed C files | no change |
+| No pack against e44c6f3, both shapes | pictures, RAM hash and objects log identical on 780 of 780 frames |
+| The 1x pack against e44c6f3, both shapes | the same |
+| The 2x pack with `--actor-edges shown` against e44c6f3, both shapes | the same: the generalised compositor and grid draw the 2x spike's picture |
+| RAM with a pack against no pack at the same window, both shapes: 2x, 1.5x fill, whole, nearest, 1x, and the packs whose frames are empty | RAM hash and objects log identical on 930 of 930 frames, every run |
+| RAM with a pack and `--actor-edges shown` against no pack in a window with the same columns: 1.5x fill 426 (1704x960) and 597 (2388x960), whole 640 (2560x960) and 896 (3584x960), 2x 672 (2688x960) | identical, 5 of 5: the density alone changes nothing; the picture's width does (597 against 537 columns differs from the first frame) |
+| One transparent 1.5x file (and one 2x file) against the pack, shown edges, 2688x1216 | identical RAM: the pictures change nothing |
+| A pack with a 1.5x and a 2x file | refused: *The mod has art at 1.5x and at 2x; a mod holds one density above 1x* |
+| Widescreen off, 1.5x and 2x packs, both shapes | RAM equals the run without a pack (350 frames); the 1.5x picture is 768x720 window pixels |
+
+Scrooge standing (window pixels; game pixels in brackets), measured as the pixels that differ from
+a run whose pack holds empty frames:
+
+| | No pack | 2x pack | 1.5x pack, fill | 1.5x pack, whole |
+|---|---|---|---|---|
+| 1920x1080 | 92x116 (23x29) | 68x94 (17x23.5), 81 % of the game's height | 102x141 (22.67x31.33), 108 % | 68x94 (22.67x31.33), 108 % |
+| 2688x1216 | 115x145 (23x29) | 68x94, 81 % | 102x141, 108 % | 68x94, 108 % |
+
+His lowest row is the game's own on every ground frame kept (stand, walk, push, duck, landed,
+swing, hurt, both facings) with whole, and half a window pixel below it with fill; the pogo's
+squashed frame, whose bottom is an odd number of game pixels below its anchor, ends a third of a
+game pixel above.
+
+Object table by picture width, no pack (`full_amazon` from route frame 420, 2,400 frames):
+
+| Columns | 480 | 537 | 597 | 640 | 672 | 704 | 736 | 768 | 832 | 896 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `full` | 2 | 2 | 2 | 2 | 4 | 2 | 2 | 2 | 4 | 5 | 9 |
+| `parks` | 9 | 6 | 8 | 12 | 13 | 16 | 16 | 17 | 19 | 19 | 16 |
+| `park_drops` | 2 | 1 | 1 | 0 | 3 | 4 | 6 | 6 | 7 | 7 | 6 |
+| `park_none` | 0 | 0 | 0 | 5 | 3 | 5 | 0 | 3 | 81 | 114 | 280 |
+
+Picture build per frame (the harness's timer around `nw_window_frame` after each frame; Ryzen 5
+7600X, one thread, 779 frames, mean / median / 95th percentile, no readback; the texture upload is
+not in it):
+
+| Window | No pack | 2x pack | 1.5x fill | 1.5x whole | 1.5x nearest |
+|---|---|---|---|---|---|
+| 1920x1080 | 2.91 / 2.84 / 4.00 ms | 4.68 / 4.77 / 5.86 | 5.11 / 5.13 / 6.26 | 5.91 / 5.71 / 7.52 | 4.40 / 4.37 / 5.20 |
+| 2688x1216 | 3.19 / 3.09 / 3.76 ms | 6.14 / 5.66 / 8.78 | 6.41 / 6.05 / 8.43 | 7.22 / 7.14 / 7.60 | 5.48 / 5.23 / 6.84 |
+
+Not run: 1.5x tiles in a pack (the loader and the tile entries are written and built; no 12x12
+tile was drawn in a run), an odd 2x anchor, two packs of different densities in one list, the
+Windows builds and their tests, the ARM64 build, the phone, Hidden and Original HUD with 1.5x art,
+row scrolls, fades and blinks of a 1.5x sprite, No sprite flicker off, live resize between an odd
+and an even art pixel.

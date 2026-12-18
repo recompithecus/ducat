@@ -7,7 +7,14 @@ All notable changes to DuckTales Recompiled are recorded here. The format follow
 
 ### Added
 
-- 2x art, a spike (docs/MODS.md "2x art", docs/WIDESCREEN.md "2x art"): a mod's `tiles@2x/` (16x16
+- 1.5x art, a spike (docs/MODS.md "Denser art", docs/WIDESCREEN.md "Denser art"): a mod's
+  `tiles@1.5x/` (12x12) and `sprites@1.5x/` are drawn at three art pixels per two game pixels, with
+  anchors placed exactly. An art pixel is always a whole number of window pixels; where that
+  number is odd (3 at 1920x1080 and 2688x1216), `[Game] ArtFit` or `--art-fit` chooses `fill`
+  (default: game pixels 4 and 5 window pixels in turn), `whole` (art 2, game 3) or `nearest`. A mod
+  holds one density above 1x. With Widescreen actors, the objects' edges are those of the window
+  without denser art, so a 2x or 1.5x pack no longer changes the game at 2688x1216.
+- 2x art, a spike (docs/MODS.md "Denser art", docs/WIDESCREEN.md "2x art"): a mod's `tiles@2x/` (16x16
   background tiles) and `sprites@2x/` (object frames with the picture and anchor in art pixels) are
   drawn at two art pixels per game pixel, and everything else is the game pixel doubled. The
   window's whole scale then counts art pixels (2688x1216: 4 window pixels per game pixel and 672
